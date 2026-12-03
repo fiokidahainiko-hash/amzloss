@@ -303,6 +303,25 @@ function initAuth() {
   });
 }
 
+function calculateFacialMetrics(landmarks) {
+  const distance = (first, second) => Math.hypot(
+    landmarks[first].x - landmarks[second].x,
+    landmarks[first].y - landmarks[second].y
+  );
+  const jawlineRatio = distance(234, 454) / Math.max(distance(33, 263), Number.EPSILON);
+  const faceCenterX = (landmarks[234].x + landmarks[454].x) / 2;
+  const symmetryPairs = [[116, 345], [33, 263], [234, 454]];
+  const asymmetry = symmetryPairs.reduce((total, [left, right]) => {
+    return total + Math.abs((landmarks[left].x + landmarks[right].x) / 2 - faceCenterX);
+  }, 0) / symmetryPairs.length;
+  const symmetryScore = Math.max(0, Math.min(100, Math.round(100 - asymmetry * 400)));
+
+  return {
+    symmetryScore,
+    jawlineRatio: Number(jawlineRatio.toFixed(2))
+  };
+}
+
 async function startCameraScan() {
   const startButton = document.getElementById("start-camera-btn");
   const loading = document.getElementById("camera-loading");
@@ -364,10 +383,12 @@ async function startCameraScan() {
     if (status) status.textContent = "AI Ready. Look at the camera";
 
     const context = canvas.getContext("2d");
-    const drawingUtils = new vision.DrawingUtils(context);
+    let detectedFrames = 0;
+    let scannerPhase = 0;
 
     const detectFrame = () => {
       frameCount += 1;
+      scannerPhase += 0.035;
       if (frameCount % 60 === 0) {
         console.log("[FaceScan] detectFrame running", { frameCount, readyState: video.readyState, width: video.videoWidth, height: video.videoHeight });
       }
@@ -378,17 +399,29 @@ async function startCameraScan() {
         }
         const results = faceLandmarker.detectForVideo(video, performance.now());
         context.clearRect(0, 0, canvas.width, canvas.height);
-        
+        const scanY = (Math.sin(scannerPhase) * 0.42 + 0.5) * canvas.height;
+        const scanGradient = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
+        scanGradient.addColorStop(0, "rgba(122, 103, 204, 0)");
+        scanGradient.addColorStop(0.5, "rgba(122, 103, 204, 0.72)");
+        scanGradient.addColorStop(1, "rgba(122, 103, 204, 0)");
+        context.fillStyle = scanGradient;
+        context.fillRect(0, scanY - 18, canvas.width, 36);
+
         if (results.faceLandmarks?.length) {
           const landmarks = results.faceLandmarks[0];
-          console.log("FACE DETECTED! Drawing mesh.");
-          drawingUtils.drawConnectors(landmarks, vision.FaceLandmarker.FACE_LANDMARKS_TESSELATION, { color: "#00FF00", lineWidth: 2 });
-          drawingUtils.drawLandmarks(landmarks, { color: "#FFFFFF", lineWidth: 2, radius: 2 });
-          
-          if (status) status.textContent = "Face Detected! Analyzing...";
-          if (completeButton) completeButton.disabled = false;
-          
-          localStorage.setItem("scanResults", JSON.stringify({ symmetry: "85%", symmetryScore: 85, puffiness: "moderate", target: "Jawline" }));
+          const metrics = calculateFacialMetrics(landmarks);
+          detectedFrames += 1;
+          localStorage.setItem("scanResults", JSON.stringify({
+            ...metrics,
+            puffiness: "moderate",
+            target: "Jawline"
+          }));
+
+          if (status) status.textContent = `Analyzing... Symmetry: ${metrics.symmetryScore}%`;
+          if (detectedFrames >= 30) {
+            if (status) status.textContent = "Analysis Complete!";
+            if (completeButton) completeButton.disabled = false;
+          }
         }
       }
       window.requestAnimationFrame(detectFrame);
