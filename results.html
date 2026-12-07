@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Your personalized facial wellness routine from Debloat.">
-  <title>Your Personalized Routine | Debloat</title>
+  <title>Your Facial Analysis | Debloat</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
@@ -19,14 +18,8 @@
     </nav>
 
     <section class="results-card" aria-labelledby="results-title">
-      <svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg" aria-label="Facial analysis visualizer">
-        <path id="outline" d="M50 10 C20 10, 10 40, 10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60 C90 40, 80 10, 50 10 Z" />
-        <path id="jaw" d="M10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60" class="zone" />
-        <path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50" class="zone" />
-        <path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40" class="zone" />
-        <path id="forehead" d="M30 20 Q50 15 70 20" class="zone" />
-        <path id="neck" d="M40 110 L40 120 M60 110 L60 120" class="zone" />
-      </svg>
+      
+      <!-- LOADING STATE -->
       <div id="routine-loading" class="routine-state">
         <span class="loading-orb" aria-hidden="true"></span>
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Creating your plan</p>
@@ -34,6 +27,7 @@
         <p>We’re turning your answers into a gentle three-phase facial wellness routine.</p>
       </div>
 
+      <!-- ERROR STATE -->
       <div id="routine-error" class="routine-state" hidden>
         <span class="error-mark" aria-hidden="true">!</span>
         <p class="eyebrow">Something went wrong</p>
@@ -42,35 +36,75 @@
         <button class="primary-button" id="retry-routine" type="button">Retry <span class="button-arrow" aria-hidden="true">&#8635;</span></button>
       </div>
 
-      <section id="analysis-scorecard" aria-labelledby="analysis-scorecard-title">
-        <div class="analysis-dashboard-grid">
-          <div class="analysis-primary">
-            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>AI facial analysis</p>
-            <h2 id="analysis-scorecard-title">Face Symmetry: <span id="ui-symmetry">--%</span></h2>
-            <p id="ai-insight" class="ai-insight">Analyzing your facial proportions and bilateral balance.</p>
-            <div class="jawline-summary"><span>Jawline ratio</span><strong id="ui-jawline">--</strong></div>
-          </div>
-          <div class="zone-breakdown">
-            <h3>6-zone breakdown</h3>
-            <div class="zone-row"><span>Eye level</span><div class="zone-bar"><i id="zone-eyes"></i></div><b id="zone-eyes-value">--%</b></div>
-            <div class="zone-row"><span>Nose deviation</span><div class="zone-bar"><i id="zone-nose"></i></div><b id="zone-nose-value">--%</b></div>
-            <div class="zone-row"><span>Mouth parity</span><div class="zone-bar"><i id="zone-mouth"></i></div><b id="zone-mouth-value">--%</b></div>
-            <div class="zone-row"><span>Jaw angle</span><div class="zone-bar"><i id="zone-jaw"></i></div><b id="zone-jaw-value">--%</b></div>
-            <div class="zone-row"><span>Brow arch</span><div class="zone-bar"><i id="zone-brows"></i></div><b id="zone-brows-value">--%</b></div>
-            <div class="zone-row"><span>Cheek width</span><div class="zone-bar"><i id="zone-cheeks"></i></div><b id="zone-cheeks-value">--%</b></div>
-          </div>
-        </div>
-        <p class="analysis-score-note">Based on your live facial scan.</p>
-      </section>
-
+      <!-- CONTENT STATE -->
       <div id="routine-content" hidden>
-        <div class="results-heading">
-          <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Your personalized plan</p>
-          <h1 id="routine-title">A routine made<br><span>for your face.</span></h1>
-          <p id="routine-summary" class="routine-summary"></p>
+        
+        <div class="dashboard-grid">
+          <!-- Left Column: The AI Math -->
+          <div class="analysis-col">
+            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>AI Facial Analysis</p>
+            <h1 id="routine-title" class="symmetry-title">Face Symmetry: <span id="ui-symmetry-score">--%</span></h1>
+            <p id="routine-summary" class="routine-summary">Analyzing...</p>
+            <div class="jawline-ratio-box">
+              <span>Jawline Ratio</span>
+              <strong id="ui-jawline-ratio">--</strong>
+            </div>
+          </div>
+
+          <!-- Right Column: The 6-Zone Breakdown -->
+          <div class="zones-col">
+            <h2>6-Zone Breakdown</h2>
+            <div class="zone-bar">
+              <span class="zone-label">Eye level</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-eyes" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-eyes">0%</span>
+            </div>
+            <div class="zone-bar">
+              <span class="zone-label">Nose deviation</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-nose" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-nose">0%</span>
+            </div>
+            <div class="zone-bar">
+              <span class="zone-label">Mouth parity</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-mouth" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-mouth">0%</span>
+            </div>
+            <div class="zone-bar">
+              <span class="zone-label">Jaw angle</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-jaw" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-jaw">0%</span>
+            </div>
+            <div class="zone-bar">
+              <span class="zone-label">Brow arch</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-brows" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-brows">0%</span>
+            </div>
+            <div class="zone-bar">
+              <span class="zone-label">Cheek width</span>
+              <div class="bar-bg"><div class="bar-fill" id="bar-cheeks" style="width: 0%;"></div></div>
+              <span class="zone-val" id="val-cheeks">0%</span>
+            </div>
+          </div>
         </div>
-        <div id="routine-phases" class="routine-phases" aria-live="polite"></div>
-        <p class="wellness-disclaimer">This routine is for general wellness education, not medical diagnosis or treatment. Stop if an exercise causes pain.</p>
+
+        <!-- VISUALIZER & ROUTINE -->
+        <div class="routine-section">
+          <div class="visualizer-container">
+            <svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg">
+              <path id="outline" d="M50 10 C20 10, 10 40, 10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60 C90 40, 80 10, 50 10 Z" />
+              <path id="jaw" d="M10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60" class="zone" />
+              <path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50" class="zone" />
+              <path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40" class="zone" />
+              <path id="forehead" d="M30 20 Q50 15 70 20" class="zone" />
+              <path id="neck" d="M40 110 L40 120 M60 110 L60 120" class="zone" />
+            </svg>
+            <p>Hover over exercises to see targeted zones.</p>
+          </div>
+          
+          <div id="routine-phases" class="routine-phases" aria-live="polite"></div>
+        </div>
+        
+        <p class="wellness-disclaimer">This routine is for general wellness education, not medical diagnosis or treatment.</p>
       </div>
     </section>
   </main>
