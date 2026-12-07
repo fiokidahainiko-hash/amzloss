@@ -649,6 +649,72 @@ body.modal-open {
   line-height: 1.55;
 }
 
+.quality-warning-modal[hidden] {
+  display: none;
+}
+
+.quality-warning-modal {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  padding: 20px;
+  place-items: center;
+  background: rgba(10, 16, 30, 0.68);
+  backdrop-filter: blur(10px);
+}
+
+.quality-warning-card {
+  width: min(100%, 430px);
+  padding: 32px;
+  color: #eef2ff;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #202941, #111827);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+  text-align: center;
+}
+
+.quality-warning-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 16px;
+  place-items: center;
+  color: #f5ce82;
+  border: 1px solid rgba(245, 206, 130, 0.35);
+  border-radius: 50%;
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.quality-warning-card h2 {
+  margin: 0 0 12px;
+  color: #fff;
+  font-family: var(--font-display);
+}
+
+.quality-warning-card p {
+  color: #c4cde1;
+  line-height: 1.6;
+}
+
+.quality-warning-note {
+  color: #f5ce82 !important;
+  font-size: 0.78rem;
+}
+
+.quality-warning-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.quality-warning-actions .secondary-button,
+.quality-warning-actions .primary-button {
+  justify-content: center;
+}
+
 .scan-stage .camera-panel {
   width: min(100%, 390px);
   margin: 0 auto;

@@ -58,6 +58,21 @@
 
       <p id="error-message" class="scan-error" role="alert" hidden></p>
 
+      <div id="quality-warning-modal" class="quality-warning-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="quality-warning-title">
+        <div class="quality-warning-card">
+          <span class="quality-warning-icon" aria-hidden="true">!</span>
+          <h2 id="quality-warning-title">Low Quality Scan Detected</h2>
+          <p id="quality-warning-reason">Poor lighting detected.</p>
+          <p class="quality-warning-note">Continuing may result in inaccurate analysis.</p>
+          <div class="quality-warning-actions">
+            <button id="quality-switch-device" class="secondary-button" type="button">Switch Device (QR Code)</button>
+            <button id="quality-continue" class="primary-button" type="button">Continue Anyway</button>
+          </div>
+        </div>
+      </div>
+
+      <canvas id="quality-canvas" width="50" height="50" hidden></canvas>
+
       <p id="scan-status" class="scan-status" role="status" aria-live="polite">Preparing private face tracking...</p>
       <p class="scan-privacy"><span class="lock-icon" aria-hidden="true">⌁</span> Your camera stays on this device. No images are uploaded.</p>
       <div id="scan-complete-loading" class="scan-complete-loading" hidden>Symmetry: 85%. Debloat Target: Jawline. Generating your plan...</div>

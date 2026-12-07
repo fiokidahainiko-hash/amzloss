@@ -414,6 +414,30 @@ function assessFaceQuality(landmarks) {
   };
 }
 
+function showQualityWarning(reason) {
+  const modal = document.getElementById("quality-warning-modal");
+  const reasonElement = document.getElementById("quality-warning-reason");
+  if (!modal || modal.dataset.dismissed === "true") return;
+  reasonElement.textContent = reason;
+  modal.hidden = false;
+}
+
+function initQualityWarning() {
+  const modal = document.getElementById("quality-warning-modal");
+  document.getElementById("quality-continue")?.addEventListener("click", () => {
+    if (modal) {
+      modal.dataset.dismissed = "true";
+      modal.hidden = true;
+    }
+    const results = JSON.parse(localStorage.getItem("scanResults") || "{}");
+    localStorage.setItem("scanResults", JSON.stringify({ ...results, qualityWarning: true }));
+  });
+  document.getElementById("quality-switch-device")?.addEventListener("click", () => {
+    if (modal) modal.hidden = true;
+    showCameraWarning("Scan this QR code with your phone to continue.");
+  });
+}
+
 function calculateFacialMetrics(landmarks) {
   const point = (index) => landmarks[index];
   const distance = (first, second) => Math.hypot(
@@ -452,6 +476,8 @@ async function startCameraScan() {
   const canvas = document.getElementById("face-overlay");
   const status = document.getElementById("scan-status");
   const completeButton = document.getElementById("complete-scan");
+  const qualityCanvas = document.getElementById("quality-canvas");
+  const qualityContext = qualityCanvas?.getContext("2d", { willReadFrequently: true });
 
   if (!startButton || !container || !video || !canvas) {
     alert("Error: Missing HTML elements.");
@@ -468,6 +494,9 @@ async function startCameraScan() {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
     console.log("[FaceScan] Camera permission granted.");
     if (status) status.textContent = "Camera ON";
+    if (video.videoWidth < 640 || video.videoHeight < 480) {
+      showQualityWarning("Camera resolution is too low for accurate analysis.");
+    }
     video.srcObject = stream;
     
     // Force the video container to show before anything else
@@ -520,6 +549,23 @@ async function startCameraScan() {
           canvas.height = video.videoHeight;
         }
         const results = faceLandmarker.detectForVideo(video, performance.now());
+        if (frameCount % 30 === 0 && qualityContext && qualityCanvas) {
+          qualityContext.drawImage(video, 0, 0, qualityCanvas.width, qualityCanvas.height);
+          const pixels = qualityContext.getImageData(0, 0, qualityCanvas.width, qualityCanvas.height).data;
+          let brightness = 0;
+          let brightPixels = 0;
+          for (let index = 0; index < pixels.length; index += 4) {
+            const luminance = (pixels[index] * 0.299) + (pixels[index + 1] * 0.587) + (pixels[index + 2] * 0.114);
+            brightness += luminance;
+            if (luminance > 245) brightPixels += 1;
+          }
+          const averageBrightness = brightness / (pixels.length / 4);
+          if (averageBrightness < 40 || averageBrightness > 220) {
+            showQualityWarning("Poor lighting detected.");
+          } else if (brightPixels / (pixels.length / 4) > 0.2) {
+            showQualityWarning("Glasses or screen glare detected. Please remove glasses for accurate results.");
+          }
+        }
         context.clearRect(0, 0, canvas.width, canvas.height);
         const gridSize = 48;
         context.strokeStyle = "rgba(210, 235, 240, 0.12)";
@@ -620,6 +666,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initSurvey();
   initResults();
   initScan();
+  initQualityWarning();
 
   const startCameraButton = document.getElementById("start-camera-btn");
   if (startCameraButton) {
