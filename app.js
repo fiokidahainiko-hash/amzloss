@@ -186,7 +186,7 @@ const MOCK_ROUTINE = {
 
 function renderRoutine(routine) {
   const summary = document.getElementById("routine-summary");
-  const phases = document.getElementById("routine-phases");
+  const phases = document.getElementById("routine-phases") || document.getElementById("routine-container");
   if (summary) summary.textContent = routine.summary;
   if (phases) phases.replaceChildren();
 
@@ -345,10 +345,17 @@ You must respond ONLY in valid JSON format matching this schema:
 }
 
 function initResults() {
-  if (!document.getElementById("routine-content")) return;
+  const loading = document.getElementById("routine-loading") || document.getElementById("loading");
+  const content = document.getElementById("routine-content") || document.getElementById("content");
+  if (!content) return;
+  if (loading) loading.hidden = false;
+  content.hidden = true;
   renderAnalysisScorecard();
   document.getElementById("retry-routine")?.addEventListener("click", generateRoutine);
-  generateRoutine();
+  generateRoutine().finally(() => {
+    if (loading) loading.hidden = true;
+    content.hidden = false;
+  });
 }
 
 function initScan() {
