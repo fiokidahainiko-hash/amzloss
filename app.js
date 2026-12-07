@@ -363,22 +363,33 @@ function assessFaceQuality(landmarks) {
 }
 
 function calculateFacialMetrics(landmarks) {
+  const point = (index) => landmarks[index];
   const distance = (first, second) => Math.hypot(
-    landmarks[first].x - landmarks[second].x,
-    landmarks[first].y - landmarks[second].y
+    point(first).x - point(second).x,
+    point(first).y - point(second).y
   );
-  const jawlineRatio = distance(234, 454) / Math.max(distance(33, 263), Number.EPSILON);
-  const faceCenterX = (landmarks[234].x + landmarks[454].x) / 2;
-  const symmetryPairs = [[116, 345], [33, 263], [234, 454]];
-  const asymmetry = symmetryPairs.reduce((total, [left, right]) => {
-    return total + Math.abs((landmarks[left].x + landmarks[right].x) / 2 - faceCenterX);
-  }, 0) / symmetryPairs.length;
-  const symmetryScore = Math.max(0, Math.min(100, Math.round(100 - asymmetry * 400)));
-
-  return {
-    symmetryScore,
-    jawlineRatio: Number(jawlineRatio.toFixed(2))
+  const scoreDifference = (difference, scale = 0.12) => Math.max(0, Math.min(100, Math.round(100 - (difference / scale) * 100)));
+  const angle = (first, vertex, third) => {
+    const a = { x: point(first).x - point(vertex).x, y: point(first).y - point(vertex).y };
+    const b = { x: point(third).x - point(vertex).x, y: point(third).y - point(vertex).y };
+    return Math.atan2(Math.abs(a.x * b.y - a.y * b.x), a.x * b.x + a.y * b.y);
   };
+  const faceMidline = (point(234).x + point(454).x) / 2;
+  const jawlineRatio = distance(234, 454) / Math.max(distance(33, 263), Number.EPSILON);
+
+  // Each score is a normalized bilateral comparison using stable landmark pairs.
+  const eyeLevel = scoreDifference(Math.abs(
+    Math.atan2(point(33).y - point(263).y, point(33).x - point(263).x)
+  ), 0.08);
+  const noseDeviation = scoreDifference(Math.abs(point(1).x - faceMidline), 0.08);
+  const mouthParity = scoreDifference(Math.abs(point(61).y - point(291).y), 0.08);
+  const jawAngle = scoreDifference(Math.abs(angle(234, 152, 172) - angle(454, 152, 397)), 0.35);
+  const browArch = scoreDifference(Math.abs(point(105).y - point(334).y), 0.1);
+  const cheekWidth = scoreDifference(Math.abs(distance(234, 1) - distance(454, 1)), 0.12);
+  const zoneScores = { eyes: eyeLevel, nose: noseDeviation, mouth: mouthParity, jaw: jawAngle, brows: browArch, cheeks: cheekWidth };
+  const symmetryScore = Math.round(Object.values(zoneScores).reduce((total, score) => total + score, 0) / Object.values(zoneScores).length);
+
+  return { symmetryScore, jawlineRatio: Number(jawlineRatio.toFixed(2)), zoneScores };
 }
 
 async function startCameraScan() {
@@ -526,6 +537,7 @@ async function startCameraScan() {
           detectedFrames += 1;
           localStorage.setItem("scanResults", JSON.stringify({
             ...metrics,
+            zoneScores: metrics.zoneScores,
             puffiness: "moderate",
             target: "Jawline"
           }));
