@@ -161,29 +161,26 @@ function initSurvey() {
 }
 
 const MOCK_ROUTINE = {
-  summary: "A gentle jawline-focused routine based on your private scan.",
+  summary: "A complete, goal-focused routine built from your private facial analysis.",
   phases: [
-    {
-      phaseName: "Warm-up",
-      duration: "2 minutes",
-      exercises: [
-        { name: "Neck release", instructions: "Relax your shoulders and slowly tilt your head from side to side.", reps: "5 gentle repetitions" }
-      ]
-    },
-    {
-      phaseName: "Main",
-      duration: "4 minutes",
-      exercises: [
-        { name: "Jawline lift", instructions: "Look slightly upward, gently extend your lower jaw, and hold without straining.", reps: "3 holds of 10 seconds" }
-      ]
-    },
-    {
-      phaseName: "Cool-down",
-      duration: "1 minute",
-      exercises: [
-        { name: "Facial reset", instructions: "Breathe slowly while releasing tension in your jaw, lips, and cheeks.", reps: "5 slow breaths" }
-      ]
-    }
+    { phaseName: "Warm-up", duration: "4 minutes", exercises: [
+      { name: "Neck lengthener", visualType: "neck", targetArea: "Neck", instructions: "Sit tall and gently lengthen the back of your neck while lowering your shoulders.", reps: "6 slow breaths" },
+      { name: "Brow release", visualType: "forehead", targetArea: "Forehead", instructions: "Lift your brows softly, then release all forehead tension with a slow exhale.", reps: "8 repetitions" },
+      { name: "Eye focus reset", visualType: "eye", targetArea: "Eyes", instructions: "Look left, center, right, and center without moving your head.", reps: "5 cycles" },
+      { name: "Cheek warm-up", visualType: "cheek", targetArea: "Cheeks", instructions: "Inflate both cheeks gently, then move the air from side to side.", reps: "30 seconds" }
+    ] },
+    { phaseName: "Main", duration: "8 minutes", exercises: [
+      { name: "Jawline lift", visualType: "jaw", targetArea: "Jawline", instructions: "Look slightly upward, extend the lower jaw, and hold without straining.", reps: "3 holds of 10 seconds" },
+      { name: "Cheek sculpt", visualType: "cheek", targetArea: "Cheeks", instructions: "Smile gently while lifting the cheek muscles toward the eyes, then release.", reps: "12 repetitions" },
+      { name: "Eye tightening hold", visualType: "eye", targetArea: "Eyes", instructions: "Place relaxed fingers beside the eyes and softly narrow the eyes against light resistance.", reps: "8 holds of 5 seconds" },
+      { name: "Forehead smoother", visualType: "forehead", targetArea: "Forehead", instructions: "Place fingertips above the brows and gently smooth upward while relaxing the brow.", reps: "10 repetitions" }
+    ] },
+    { phaseName: "Cool-down", duration: "4 minutes", exercises: [
+      { name: "Platysma release", visualType: "neck", targetArea: "Neck", instructions: "Tilt the head back slightly, lengthen the throat, and breathe into the release.", reps: "5 breaths" },
+      { name: "Jaw unwind", visualType: "jaw", targetArea: "Jawline", instructions: "Let the jaw hang loose and massage the hinge with small circular movements.", reps: "45 seconds" },
+      { name: "Temple calm", visualType: "eye", targetArea: "Eyes", instructions: "Massage the temples lightly while keeping the eyelids soft and the breath slow.", reps: "30 seconds" },
+      { name: "Full-face reset", visualType: "cheek", targetArea: "Cheeks", instructions: "Relax the cheeks, lips, and brow completely for a calm neutral expression.", reps: "6 slow breaths" }
+    ] }
   ]
 };
 
@@ -238,6 +235,13 @@ function renderRoutine(routine) {
       reps.textContent = exercise.reps || "As comfortable";
       details.append(name, target, instructions, reps);
       item.append(visual, details);
+      item.addEventListener("mouseenter", () => {
+        document.querySelectorAll("#face-visualizer .zone").forEach((path) => path.classList.remove("active"));
+        document.getElementById(exercise.visualType)?.classList.add("active");
+      });
+      item.addEventListener("mouseleave", () => {
+        document.querySelectorAll("#face-visualizer .zone").forEach((path) => path.classList.remove("active"));
+      });
       list.append(item);
     });
 
