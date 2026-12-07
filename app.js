@@ -161,6 +161,12 @@ function initSurvey() {
 }
 
 const MOCK_ROUTINE = {
+  programTitle: "Your 21-Day Facial Wellness Plan",
+  days: Array.from({ length: 7 }, (_, index) => ({
+    dayNumber: index + 1,
+    focus: index < 2 ? "Release and prepare" : index < 5 ? "Build control" : "Integrate and reset",
+    exercises: [{ name: "Gentle facial reset", visualType: index % 2 ? "cheek" : "jaw", targetArea: "Facial focus", instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps: `${6 + index} minutes` }]
+  })),
   summary: "A complete, goal-focused routine built from your private facial analysis.",
   phases: [
     { phaseName: "Warm-up", duration: "4 minutes", exercises: [
@@ -186,75 +192,69 @@ const MOCK_ROUTINE = {
 
 function renderRoutine(routine) {
   const summary = document.getElementById("routine-summary");
-  const phases = document.getElementById("routine-phases") || document.getElementById("routine-container");
-  if (summary) summary.textContent = routine.summary;
-  if (phases) phases.replaceChildren();
+  const container = document.getElementById("routine-phases") || document.getElementById("routine-container");
+  if (!container) return;
+  if (summary) summary.textContent = routine.summary || routine.programTitle || "Your personalized daily routine.";
+  container.replaceChildren();
 
-  routine.phases.slice(0, 3).forEach((phase, index) => {
-    const card = document.createElement("article");
-    card.className = "phase-card";
+  const days = Array.isArray(routine.days) ? routine.days.slice(0, 7) : [];
+  if (!days.length && Array.isArray(routine.phases)) {
+    days.push(...routine.phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.phaseName || "Practice", exercises: phase.exercises || [] })));
+  }
+  if (!days.length) return;
 
-    const label = document.createElement("span");
-    label.className = "phase-label";
-    label.textContent = `Phase ${index + 1}`;
-
+  const timeline = document.createElement("nav");
+  timeline.className = "routine-timeline";
+  timeline.setAttribute("aria-label", "Programme days");
+  const exercisesPanel = document.createElement("section");
+  exercisesPanel.className = "day-exercises";
+  const renderDay = (day, button) => {
+    timeline.querySelectorAll(".day-tab").forEach((tab) => tab.classList.remove("is-active"));
+    button.classList.add("is-active");
+    exercisesPanel.replaceChildren();
     const heading = document.createElement("h2");
-    heading.textContent = phase.phaseName || "Practice";
-
-    const duration = document.createElement("span");
-    duration.className = "phase-duration";
-    duration.textContent = phase.duration || "As comfortable";
-
+    heading.textContent = `Day ${day.dayNumber}: ${day.focus || "Practice"}`;
+    exercisesPanel.append(heading);
     const list = document.createElement("ul");
     list.className = "exercise-list";
-    (Array.isArray(phase.exercises) ? phase.exercises : []).forEach((exercise) => {
+    (Array.isArray(day.exercises) ? day.exercises : []).forEach((exercise) => {
       const item = document.createElement("li");
       item.className = "exercise-item";
-
-      const visual = document.createElement("div");
-      visual.className = `exercise-visual ${exercise.visualType ? `active-${exercise.visualType.replace(/_/g, "-")}` : ""}`;
-      visual.innerHTML = `<svg class="exercise-wireframe" viewBox="0 0 240 280" role="img" aria-label="Facial exercise visualization">
-        <use href="assets/face-wireframe.svg#jaw-line" />
-        <use href="assets/face-wireframe.svg#cheek-line" />
-        <use href="assets/face-wireframe.svg#eye-line" />
-        <use href="assets/face-wireframe.svg#neck-line" />
-        <path class="exercise-arrow" d="M30 205 l-8 -8 m8 8 l9 -7 M210 205 l8 -8 m-8 8 l-9 -7" />
-      </svg>`;
-
       const details = document.createElement("div");
       details.className = "exercise-details";
       const name = document.createElement("strong");
       name.textContent = exercise.name || "Exercise";
       const target = document.createElement("span");
       target.className = "exercise-target";
-      target.textContent = exercise.targetArea || "Facial focus";
+      target.textContent = exercise.targetArea || exercise.visualType || "Facial focus";
       const instructions = document.createElement("p");
-      instructions.textContent = exercise.instructions || "Follow a gentle, comfortable range of motion.";
+      instructions.textContent = exercise.instructions || "Move slowly and stay comfortable.";
       const reps = document.createElement("span");
       reps.className = "exercise-reps";
-      reps.textContent = exercise.reps || "As comfortable";
+      reps.textContent = exercise.reps || exercise.duration || "As comfortable";
       details.append(name, target, instructions, reps);
-      item.append(visual, details);
-      const clearZoneAnimations = () => {
-        document.querySelectorAll("#face-visualizer .zone").forEach((path) => {
-          path.classList.remove("active", "animate-jaw", "animate-cheek", "animate-eye");
-        });
-      };
-      item.addEventListener("mouseenter", () => {
-        clearZoneAnimations();
-        const visualType = exercise.visualType;
-        const zone = document.getElementById(visualType);
-        if (zone && ["jaw", "cheek", "eye"].includes(visualType)) {
-          zone.classList.add("active", `animate-${visualType}`);
-        }
-      });
-      item.addEventListener("mouseleave", clearZoneAnimations);
+      item.append(details);
+      const zone = document.getElementById(exercise.visualType || exercise.zone);
+      const clear = () => document.querySelectorAll("#face-visualizer path").forEach((path) => { path.className.baseVal = ""; });
+      const activate = () => { clear(); if (zone) zone.classList.add(`active-${exercise.visualType || exercise.zone}`); };
+      item.addEventListener("mouseenter", activate);
+      item.addEventListener("focus", activate);
+      item.addEventListener("mouseleave", clear);
+      item.addEventListener("blur", clear);
       list.append(item);
     });
-
-    card.append(label, heading, duration, list);
-    if (phases) phases.append(card);
+    exercisesPanel.append(list);
+  };
+  days.forEach((day, index) => {
+    const button = document.createElement("button");
+    button.className = "day-tab";
+    button.type = "button";
+    button.textContent = `Day ${day.dayNumber || index + 1}`;
+    button.addEventListener("click", () => renderDay(day, button));
+    timeline.append(button);
+    if (index === 0) renderDay(day, button);
   });
+  container.append(timeline, exercisesPanel);
 }
 
 function renderAnalysisScorecard() {
@@ -305,28 +305,28 @@ async function generateRoutine() {
     const scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
     
-    const systemPrompt = `You are an expert facial fitness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
-You must curate a 3-phase routine (Warm-up, Main, Cool-down) that directly targets this goal.
-- If the goal is "Slimmer Face", focus heavily on lymphatic drainage and cheek fat burning exercises.
-- If the goal is "Jawline", focus heavily on masseter and platysma muscle engagement.
-- If the goal is "Reduce Puffiness", focus on inversion poses and gua sha techniques.
-Do not include generic exercises. Every exercise must directly address the primary goal.
+    const systemPrompt = `You are an evidence-informed facial wellness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
+Create a 21-day habit-building plan, not a one-off routine. Return the first 7 days only so the app can reveal the plan progressively. Make the days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate.
+Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
-You must respond ONLY in valid JSON format matching this schema:
+You must respond ONLY in valid JSON matching this exact schema:
 {
-  "summary": "A brief encouraging message referencing their specific goal.",
-  "phases": [{
-    "phaseName": "Phase 1: Release",
-    "duration": "1 min",
+  "programTitle": "21-Day ... Plan",
+  "summary": "A concise, goal-specific explanation of the plan.",
+  "days": [{
+    "dayNumber": 1,
+    "focus": "Release and prepare",
+    "duration": "12 minutes",
     "exercises": [{
       "name": "Exercise Name",
-      "targetArea": "Jawline/Cheeks/Eyes",
-      "instructions": "How to do it...",
-      "reps": "10 reps",
-      "visualType": "jaw"
+      "targetArea": "Jawline/Cheeks/Eyes/Forehead/Neck",
+      "instructions": "Clear, safe steps...",
+      "reps": "2 sets of 8",
+      "visualType": "jaw|cheek|eye|forehead|neck"
     }]
   }]
-}`;
+}
+Return exactly 7 day objects with dayNumber values 1 through 7.`;
     const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
 
     // FETCHING FROM CLOUDFLARE WORKER
@@ -356,7 +356,9 @@ You must respond ONLY in valid JSON format matching this schema:
     jsonString = jsonString.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     
     const routine = JSON.parse(jsonString);
-    
+    if (!routine.programTitle || !Array.isArray(routine.days)) {
+      throw new Error("AI returned an invalid 21-day programme.");
+    }
     renderRoutine(routine);
     loading.hidden = true;
     content.hidden = false;

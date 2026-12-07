@@ -108,8 +108,12 @@
     function showFaceMotion(zone) { clearFaceMotion(); const path = document.getElementById(zone); if (path) path.classList.add("active-" + zone); }
 
     function normalizeRoutine(candidate, fallback) {
-      if (!candidate || !Array.isArray(candidate.phases)) return fallback;
       const allowed = ["jaw", "cheek", "eye", "forehead", "neck"];
+      if (candidate && Array.isArray(candidate.days)) {
+        const days = candidate.days.slice(0, 7).map((day, index) => ({ dayNumber: Number(day.dayNumber) || index + 1, focus: String(day.focus || "Daily practice"), exercises: Array.isArray(day.exercises) ? day.exercises.map((exercise) => ({ name: String(exercise.name || "Gentle facial exercise"), zone: allowed.includes(exercise.visualType) ? exercise.visualType : "cheek", instructions: String(exercise.instructions || "Move slowly and stay comfortable."), reps: String(exercise.reps || exercise.duration || "As comfortable") })) : [] }));
+        if (days.length === 7 && days.every((day) => day.exercises.length)) return { programTitle: candidate.programTitle || "Your 21-Day Plan", focus: candidate.summary || fallback.focus, days };
+      }
+      if (!candidate || !Array.isArray(candidate.phases)) return fallback;
       const phases = candidate.phases.slice(0, 3).map((phase, index) => ({
         title: phase.phaseName || ["Phase 1: Prepare", "Phase 2: Focus", "Phase 3: Reset"][index],
         exercises: Array.isArray(phase.exercises) ? phase.exercises.slice(0, 4).map((exercise) => ({
@@ -119,7 +123,10 @@
           reps: String(exercise.reps || "As comfortable")
         })) : []
       }));
-      return phases.every((phase) => phase.exercises.length) ? { focus: candidate.summary || fallback.focus, durationDays: Math.max(21, Math.min(42, Number(candidate.durationDays) || 28)), dailyMinutes: candidate.dailyMinutes || "10-15 minutes", phases } : fallback;
+      if (phases.every((phase) => phase.exercises.length)) {
+        return { programTitle: candidate.programTitle || "Your 21-Day Plan", focus: candidate.summary || fallback.focus, durationDays: Math.max(21, Math.min(42, Number(candidate.durationDays) || 21)), dailyMinutes: candidate.dailyMinutes || "10-15 minutes", days: phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.title || phase.phaseName, exercises: phase.exercises })) };
+      }
+      return fallback;
     }
 
     async function askCurator(profile, scan, goal) {
@@ -129,8 +136,8 @@
         body: JSON.stringify({
           model: "openai/gpt-oss-20b",
           messages: [
-            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Build a complete daily programme lasting 21-42 days, not a one-off 2-10 minute routine. Include durationDays, dailyMinutes (vary appropriately across days), and exactly three phases with 2-4 gentle exercises per phase. Use the survey goal and measured scan scores to make the plan specific to weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck. Use established low-risk wellness guidance, not invented medical claims." },
-            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { summary: "string", phases: [{ phaseName: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
+            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Build a 21-day habit-building plan and return exactly the first 7 daily objects. Each day must have dayNumber, focus, duration, and 2-4 gentle exercises. Vary the daily duration and focus appropriately; do not make every session 2-10 minutes. Use survey answers and scan scores to tailor weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck." },
+            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { programTitle: "string", summary: "string", days: [{ dayNumber: "number 1-7", focus: "string", duration: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
           ],
           response_format: { type: "json_object" }
         })
@@ -195,7 +202,7 @@
       localStorage.setItem("debloatProgram", JSON.stringify(program));
       document.getElementById("program-duration").textContent = `${program.durationDays}-day daily programme`;
       document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + program.durationDays * 86400000 - Date.now()) / 86400000));
-      document.getElementById("ui-summary").textContent = `${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
+      document.getElementById("ui-summary").textContent = `${routine.programTitle ? routine.programTitle + ". " : ""}${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
       const root = document.getElementById("routine-container");
       const phases = routine.phases || [{ title: "Phase 1: Prepare", exercises: routine.warmup }, { title: "Phase 2: Focus", exercises: routine.main }, { title: "Phase 3: Reset", exercises: routine.cool }];
       phases.forEach((phase) => { const group = document.createElement("section"); group.className = "phase-group"; const heading = document.createElement("h3"); heading.className = "phase-title"; heading.textContent = phase.title || phase.phaseName; group.appendChild(heading); (phase.exercises || []).forEach((exercise) => { const card = document.createElement("article"); card.className = "exercise-card"; card.tabIndex = 0; card.innerHTML = `<h4>${exercise.name}</h4><p>${exercise.instructions}</p><span class="reps">${exercise.reps}</span>`; card.addEventListener("mouseenter", () => showFaceMotion(exercise.zone)); card.addEventListener("focus", () => showFaceMotion(exercise.zone)); card.addEventListener("mouseleave", clearFaceMotion); card.addEventListener("blur", clearFaceMotion); group.appendChild(card); }); root.appendChild(group); });
