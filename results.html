@@ -22,18 +22,17 @@
       <!-- LOADING STATE -->
       <div id="routine-loading" class="routine-state">
         <span class="loading-orb" aria-hidden="true"></span>
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Creating your plan</p>
+        <p class="eyebrow">Creating your plan</p>
         <h1 id="results-title">Your routine is<br><span>taking shape.</span></h1>
         <p>We’re turning your answers into a gentle three-phase facial wellness routine.</p>
       </div>
 
       <!-- ERROR STATE -->
       <div id="routine-error" class="routine-state" hidden>
-        <span class="error-mark" aria-hidden="true">!</span>
         <p class="eyebrow">Something went wrong</p>
         <h1>We couldn’t create<br><span>your routine yet.</span></h1>
         <p id="routine-error-message">Please check your connection and try again.</p>
-        <button class="primary-button" id="retry-routine" type="button">Retry <span class="button-arrow" aria-hidden="true">&#8635;</span></button>
+        <button class="primary-button" id="retry-routine" type="button">Retry</button>
       </div>
 
       <!-- CONTENT STATE -->
@@ -42,8 +41,8 @@
         <div class="dashboard-grid">
           <!-- Left Column: The AI Math -->
           <div class="analysis-col">
-            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>AI Facial Analysis</p>
-            <h1 id="routine-title" class="symmetry-title">Face Symmetry: <span id="ui-symmetry-score">--%</span></h1>
+            <p class="eyebrow">AI FACIAL ANALYSIS</p>
+            <h1 class="symmetry-title">Face Symmetry: <span id="ui-symmetry-score">--%</span></h1>
             <p id="routine-summary" class="routine-summary">Analyzing...</p>
             <div class="jawline-ratio-box">
               <span>Jawline Ratio</span>
@@ -54,6 +53,7 @@
           <!-- Right Column: The 6-Zone Breakdown -->
           <div class="zones-col">
             <h2>6-Zone Breakdown</h2>
+            
             <div class="zone-bar">
               <span class="zone-label">Eye level</span>
               <div class="bar-bg"><div class="bar-fill" id="bar-eyes" style="width: 0%;"></div></div>
@@ -96,7 +96,6 @@
               <path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50" class="zone" />
               <path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40" class="zone" />
               <path id="forehead" d="M30 20 Q50 15 70 20" class="zone" />
-              <path id="neck" d="M40 110 L40 120 M60 110 L60 120" class="zone" />
             </svg>
             <p>Hover over exercises to see targeted zones.</p>
           </div>
@@ -104,7 +103,6 @@
           <div id="routine-phases" class="routine-phases" aria-live="polite"></div>
         </div>
         
-        <p class="wellness-disclaimer">This routine is for general wellness education, not medical diagnosis or treatment.</p>
       </div>
     </section>
   </main>
