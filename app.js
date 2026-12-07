@@ -235,13 +235,20 @@ function renderRoutine(routine) {
       reps.textContent = exercise.reps || "As comfortable";
       details.append(name, target, instructions, reps);
       item.append(visual, details);
+      const clearZoneAnimations = () => {
+        document.querySelectorAll("#face-visualizer .zone").forEach((path) => {
+          path.classList.remove("active", "animate-jaw", "animate-cheek", "animate-eye");
+        });
+      };
       item.addEventListener("mouseenter", () => {
-        document.querySelectorAll("#face-visualizer .zone").forEach((path) => path.classList.remove("active"));
-        document.getElementById(exercise.visualType)?.classList.add("active");
+        clearZoneAnimations();
+        const visualType = exercise.visualType;
+        const zone = document.getElementById(visualType);
+        if (zone && ["jaw", "cheek", "eye"].includes(visualType)) {
+          zone.classList.add("active", `animate-${visualType}`);
+        }
       });
-      item.addEventListener("mouseleave", () => {
-        document.querySelectorAll("#face-visualizer .zone").forEach((path) => path.classList.remove("active"));
-      });
+      item.addEventListener("mouseleave", clearZoneAnimations);
       list.append(item);
     });
 

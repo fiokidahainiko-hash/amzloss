@@ -150,6 +150,48 @@ body.results-page {
   stroke: #00e5ff !important;
   stroke-width: 3 !important;
   filter: drop-shadow(0 0 10px #00e5ff);
+<<<<<<< HEAD
+=======
+}
+
+@keyframes jawMove {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(8px); }
+}
+
+@keyframes cheekMove {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.2) translateY(-4px); }
+}
+
+@keyframes eyeSquint {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.5); }
+}
+
+.face-svg .zone.animate-jaw {
+  animation: jawMove 2s infinite ease-in-out;
+  transform-origin: 50% 80%;
+  stroke: #00e5ff !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 10px #00e5ff);
+}
+
+.face-svg .zone.animate-cheek {
+  animation: cheekMove 2s infinite ease-in-out;
+  transform-origin: 50% 50%;
+  stroke: #00e5ff !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 10px #00e5ff);
+}
+
+.face-svg .zone.animate-eye {
+  animation: eyeSquint 2s infinite ease-in-out;
+  transform-origin: 50% 35%;
+  stroke: #00e5ff !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 10px #00e5ff);
+>>>>>>> f0eef41 (Animate exercise zones and reinforce dark UI)
 }
 
 /* Exercise Cards */
@@ -180,7 +222,8 @@ body.results-page {
 
 .exercise-list li {
   background: #121826 !important;
-  padding: 15px;
+  color: #fff !important;
+  padding: 20px;
   border-radius: 6px;
   margin-bottom: 10px;
   cursor: pointer;
@@ -210,4 +253,8 @@ body.results-page {
   color: #b829ff !important;
   font-weight: 600;
   font-size: 0.85rem;
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> f0eef41 (Animate exercise zones and reinforce dark UI)
