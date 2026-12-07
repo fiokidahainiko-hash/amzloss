@@ -304,6 +304,7 @@ async function generateRoutine() {
     const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
     const scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
+    
     const systemPrompt = `You are an expert facial fitness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
 You must curate a 3-phase routine (Warm-up, Main, Cool-down) that directly targets this goal.
 - If the goal is "Slimmer Face", focus heavily on lymphatic drainage and cheek fat burning exercises.
@@ -322,25 +323,56 @@ You must respond ONLY in valid JSON format matching this schema:
       "targetArea": "Jawline/Cheeks/Eyes",
       "instructions": "How to do it...",
       "reps": "10 reps",
-      "visualType": "jaw_lift"
+      "visualType": "jaw"
     }]
   }]
 }`;
     const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
 
-    // The site is currently in local mock mode. Keep these prompts ready for the
-    // hosted AI adapter while using the same goal to make UI previews relevant.
-    console.debug("[Routine] Curated prompt prepared", { primaryGoal, systemPrompt, userPrompt });
-    await new Promise((resolve) => window.setTimeout(resolve, 800));
-    const previewRoutine = structuredClone(MOCK_ROUTINE);
-    previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
-    renderRoutine(previewRoutine);
+    // FETCHING FROM CLOUDFLARE WORKER
+    const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-8b-instant",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt }
+        ],
+        response_format: { type: "json_object" }
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`API Error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    let jsonString = data.choices[0].message.content;
+    
+    // Clean up possible markdown formatting from the AI
+    jsonString = jsonString.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    
+    const routine = JSON.parse(jsonString);
+    
+    renderRoutine(routine);
     loading.hidden = true;
     content.hidden = false;
   } catch (error) {
+    console.error("[Routine] Failed to generate AI routine:", error);
+    
+    // Fallback to mock routine if the API fails
+    console.warn("[Routine] Falling back to mock routine.");
+    const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
+    const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
+    const previewRoutine = structuredClone(MOCK_ROUTINE);
+    previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
+    renderRoutine(previewRoutine);
+    
     loading.hidden = true;
-    errorPanel.hidden = false;
-    if (errorMessage) errorMessage.textContent = "AI request failed. Please check your connection.";
+    content.hidden = false;
   }
 }
 
@@ -471,7 +503,6 @@ function calculateFacialMetrics(landmarks) {
   const faceMidline = (point(234).x + point(454).x) / 2;
   const jawlineRatio = distance(234, 454) / Math.max(distance(33, 263), Number.EPSILON);
 
-  // Each score is a normalized bilateral comparison using stable landmark pairs.
   const eyeLevel = scoreDifference(Math.abs(
     Math.atan2(point(33).y - point(263).y, point(33).x - point(263).x)
   ), 0.08);
@@ -517,7 +548,6 @@ async function startCameraScan() {
     }
     video.srcObject = stream;
     
-    // Force the video container to show before anything else
     container.hidden = false;
     container.style.display = "block"; 
     
@@ -528,7 +558,6 @@ async function startCameraScan() {
     if (status) status.textContent = "Camera ON. Downloading AI model...";
     let vision;
     try {
-      // Dynamically load the MediaPipe module.
       vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm");
     } catch (err) {
       throw new Error("Failed to download MediaPipe: " + err.message);
@@ -539,7 +568,6 @@ async function startCameraScan() {
       "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
     );
 
-    // THE CRITICAL FIX: Using "CPU" instead of "GPU" so it doesn't crash Android
     const faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
       baseOptions: {
         modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",

@@ -88,23 +88,57 @@
     function clearFaceMotion() { document.querySelectorAll("#face-visualizer path").forEach((path) => path.className.baseVal = ""); }
     function showFaceMotion(zone) { clearFaceMotion(); const path = document.getElementById(zone); if (path) path.classList.add("active-" + zone); }
 
-    document.addEventListener("DOMContentLoaded", () => {
+    function normalizeRoutine(candidate, fallback) {
+      if (!candidate || !Array.isArray(candidate.phases)) return fallback;
+      const allowed = ["jaw", "cheek", "eye", "forehead", "neck"];
+      const phases = candidate.phases.slice(0, 3).map((phase, index) => ({
+        title: phase.phaseName || ["Phase 1: Prepare", "Phase 2: Focus", "Phase 3: Reset"][index],
+        exercises: Array.isArray(phase.exercises) ? phase.exercises.slice(0, 4).map((exercise) => ({
+          name: String(exercise.name || "Gentle facial exercise"),
+          zone: allowed.includes(exercise.visualType) ? exercise.visualType : (allowed.includes(exercise.zone) ? exercise.zone : "cheek"),
+          instructions: String(exercise.instructions || "Move slowly and stay within a comfortable range."),
+          reps: String(exercise.reps || "As comfortable")
+        })) : []
+      }));
+      return phases.every((phase) => phase.exercises.length) ? { focus: candidate.summary || fallback.focus, phases } : fallback;
+    }
+
+    async function askCurator(profile, scan, goal) {
+      const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "llama-3.1-8b-instant",
+          messages: [
+            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Use the survey goal and measured scan scores to create exactly three phases with 2-4 gentle exercises per phase. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck. Make the plan specific to the user's weakest scan zones and goal. Use established low-risk wellness guidance, not invented medical claims." },
+            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { summary: "string", phases: [{ phaseName: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
+          ],
+          response_format: { type: "json_object" }
+        })
+      });
+      if (!response.ok) throw new Error(`Curator request failed: ${response.status}`);
+      const payload = await response.json();
+      const raw = payload?.choices?.[0]?.message?.content || payload?.content || payload;
+      return typeof raw === "string" ? JSON.parse(raw.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim()) : raw;
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
       const data = readStorage("scanResults");
       const profile = readStorage("userProfile");
       const goal = profile.mainGoal || profile.primaryGoal || "Improve Symmetry";
-      const selected = ROUTINES[goal] || ROUTINES["Improve Symmetry"];
+      const fallback = ROUTINES[goal] || ROUTINES["Improve Symmetry"];
       const zones = { eyes: 90, nose: 90, mouth: 90, jaw: 90, brows: 90, cheeks: 90, ...(data.zoneScores || {}) };
       const weakest = Object.entries(zones).sort((a, b) => Number(a[1]) - Number(b[1]))[0][0];
       const zoneToExercise = { eyes: "eye", nose: "forehead", mouth: "cheek", jaw: "jaw", brows: "forehead", cheeks: "cheek" };
-
       document.getElementById("ui-symmetry").textContent = `${Number(data.symmetryScore) || 85}%`;
       document.getElementById("ui-jawline").textContent = Number(data.jawlineRatio) ? Number(data.jawlineRatio).toFixed(2) : "1.20";
-      document.getElementById("ui-summary").textContent = `Your ${goal.toLowerCase()} plan focuses on ${selected.focus}. The scan's gentlest improvement area is ${weakest}.`;
       Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
-
-      const phases = [{ title: "Phase 1: Prepare", exercises: selected.warmup }, { title: "Phase 2: Focus", exercises: selected.main }, { title: "Phase 3: Reset", exercises: selected.cool }];
+      let routine = fallback;
+      try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
+      document.getElementById("ui-summary").textContent = `${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
       const root = document.getElementById("routine-container");
-      phases.forEach((phase) => { const group = document.createElement("section"); group.className = "phase-group"; const heading = document.createElement("h3"); heading.className = "phase-title"; heading.textContent = phase.title; group.appendChild(heading); phase.exercises.forEach((exercise) => { const card = document.createElement("article"); card.className = "exercise-card"; card.dataset.zone = exercise.zone; card.tabIndex = 0; card.innerHTML = `<h4>${exercise.name}</h4><p>${exercise.instructions}</p><span class="reps">${exercise.reps}</span>`; card.addEventListener("mouseenter", () => showFaceMotion(exercise.zone)); card.addEventListener("focus", () => showFaceMotion(exercise.zone)); card.addEventListener("mouseleave", clearFaceMotion); card.addEventListener("blur", clearFaceMotion); group.appendChild(card); }); root.appendChild(group); });
+      const phases = routine.phases || [{ title: "Phase 1: Prepare", exercises: routine.warmup }, { title: "Phase 2: Focus", exercises: routine.main }, { title: "Phase 3: Reset", exercises: routine.cool }];
+      phases.forEach((phase) => { const group = document.createElement("section"); group.className = "phase-group"; const heading = document.createElement("h3"); heading.className = "phase-title"; heading.textContent = phase.title || phase.phaseName; group.appendChild(heading); (phase.exercises || []).forEach((exercise) => { const card = document.createElement("article"); card.className = "exercise-card"; card.tabIndex = 0; card.innerHTML = `<h4>${exercise.name}</h4><p>${exercise.instructions}</p><span class="reps">${exercise.reps}</span>`; card.addEventListener("mouseenter", () => showFaceMotion(exercise.zone)); card.addEventListener("focus", () => showFaceMotion(exercise.zone)); card.addEventListener("mouseleave", clearFaceMotion); card.addEventListener("blur", clearFaceMotion); group.appendChild(card); }); root.appendChild(group); });
       showFaceMotion(zoneToExercise[weakest] || "cheek");
       document.getElementById("loading").hidden = true;
       document.getElementById("content").hidden = false;
