@@ -34,7 +34,7 @@
     .visualizer { position:sticky; top:20px; height:max-content; padding:22px; border-radius:12px; background:var(--panel); text-align:center; }.visualizer p { color:var(--muted); font-size:.75rem; line-height:1.5; }
     .face-svg { width:100%; max-width:170px; height:auto; }.face-svg path { fill:none; stroke:#4a5568; stroke-width:1.5; transition:all .3s; }.face-svg path.active-jaw,.face-svg path.active-cheek,.face-svg path.active-eye { stroke:var(--cyan); stroke-width:3; filter:drop-shadow(0 0 9px var(--cyan)); }
     @keyframes jawMove { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} } @keyframes cheekMove { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(1.2) translateY(-4px)} } @keyframes eyeSquint { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.5)} }
-    .face-svg path.active-jaw { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 80%; }.face-svg path.active-cheek { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 50%; }.face-svg path.active-eye { animation:eyeSquint 2s infinite ease-in-out; transform-origin:50% 35%; }
+    .face-svg path.active-jaw { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 80%; }.face-svg path.active-cheek { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 50%; }.face-svg path.active-eye { animation:eyeSquint 2s infinite ease-in-out; transform-origin:50% 35%; }.face-svg path.active-neck { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 100%; }.face-svg path.active-forehead { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 30%; }
     .phase-group { margin-bottom:28px; }.phase-title { margin:0 0 14px; padding-bottom:10px; color:var(--cyan); border-bottom:1px solid var(--line); font-size:1.1rem; }
     .exercise-card { margin-bottom:12px; padding:16px 20px; border:1px solid var(--line); border-left:4px solid var(--cyan); border-radius:8px; background:var(--panel); cursor:pointer; transition:transform .2s,box-shadow .2s; }.exercise-card:hover { transform:translateX(5px); box-shadow:-5px 0 16px rgba(0,229,255,.18); }.exercise-card h4{margin:0 0 6px;color:#fff;font-size:1rem}.exercise-card p{margin:0 0 9px;color:var(--muted);font-size:.87rem;line-height:1.5}.exercise-card .reps{color:var(--purple);font-size:.8rem;font-weight:700}
     @media (max-width:768px) { .dashboard-card{padding:24px 18px}.grid-layout,.routine-layout{grid-template-columns:1fr;gap:28px}.visualizer{position:static}.bar-row{grid-template-columns:92px 1fr 38px}.results-shell{width:min(100% - 24px,600px)} }
@@ -49,13 +49,66 @@
         <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
           <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
         </section></div>
-        <div class="routine-layout"><aside class="visualizer"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/></svg><p>Hover over exercises to see targeted zones.</p></aside><div id="routine-container"></div></div>
+        <div class="routine-layout"><aside class="visualizer"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/><path id="forehead" d="M27 27 Q50 18 73 27"/><path id="neck" d="M32 105 L32 118 M68 105 L68 118"/></svg><p>Hover over exercises to see targeted zones.</p></aside><div id="routine-container"></div></div>
       </div>
     </section>
   </main>
   <script>
-    const routine = [{phase:'Phase 1: Warm-up',exercises:[{name:'Neck Release',desc:'Relax your shoulders and slowly tilt your head side to side.',reps:'5 reps',zone:'neck'},{name:'Brow Release',desc:'Lift and release the brow while breathing slowly.',reps:'8 reps',zone:'eye'}]},{phase:'Phase 2: Main Sculpt',exercises:[{name:'Jawline Lift',desc:'Look slightly upward, extend your lower jaw, and hold.',reps:'3 holds',zone:'jaw'},{name:'Cheek Lifter',desc:'Smile gently while lifting your cheek muscles toward your eyes.',reps:'10 reps',zone:'cheek'},{name:'Eye Tightener',desc:'Close your eyes softly for three seconds, then release.',reps:'8 reps',zone:'eye'}]},{phase:'Phase 3: Cool-down',exercises:[{name:'Facial Reset',desc:'Breathe slowly while releasing tension in your jaw and cheeks.',reps:'5 breaths',zone:'none'}]}];
-    document.addEventListener('DOMContentLoaded',()=>{const data=JSON.parse(localStorage.getItem('scanResults')||'{}'),profile=JSON.parse(localStorage.getItem('userProfile')||'{}');document.getElementById('ui-symmetry').textContent=(data.symmetryScore||88)+'%';document.getElementById('ui-jawline').textContent=data.jawlineRatio||1.25;document.getElementById('ui-summary').textContent=`A gentle routine curated for your ${profile.primaryGoal||'Debloat'} goal.`;const zones=data.zoneScores||{eyes:95,nose:90,mouth:98,jaw:88,brows:92,cheeks:85};Object.entries(zones).forEach(([z,v])=>{document.getElementById('bar-'+z).style.width=v+'%';document.getElementById('val-'+z).textContent=v+'%'});const root=document.getElementById('routine-container');routine.forEach(block=>{const group=document.createElement('div');group.className='phase-group';group.innerHTML='<h3 class="phase-title">'+block.phase+'</h3>';block.exercises.forEach(ex=>{const card=document.createElement('div');card.className='exercise-card';card.dataset.zone=ex.zone;card.innerHTML='<h4>'+ex.name+'</h4><p>'+ex.desc+'</p><span class="reps">'+ex.reps+'</span>';card.onmouseenter=()=>{document.querySelectorAll('.face-svg path').forEach(p=>p.classList.remove('active-jaw','active-cheek','active-eye'));if(['jaw','cheek','eye'].includes(ex.zone))document.getElementById(ex.zone).classList.add('active-'+ex.zone)};card.onmouseleave=()=>document.querySelectorAll('.face-svg path').forEach(p=>p.classList.remove('active-jaw','active-cheek','active-eye'));group.appendChild(card)});root.appendChild(group)});document.getElementById('loading').hidden=true;document.getElementById('content').hidden=false});
+    // Evidence-informed local curation: the survey and private scan determine the plan.
+    // No facial images leave the device. A server-side AI provider can be added later
+    // without changing this renderer; never expose an API key in this page.
+    const ROUTINES = {
+      "Slimmer Face": {
+        focus: "gentle de-puffing and cheek mobility",
+        warmup: [{ name: "Neck drainage release", zone: "neck", instructions: "Sit tall, lower your shoulders, and make five slow strokes from under each ear toward the collarbone with clean hands.", reps: "5 slow passes per side" }, { name: "Cheek air sweep", zone: "cheek", instructions: "Inflate both cheeks gently, then move the air from left to right without straining.", reps: "30 seconds" }],
+        main: [{ name: "Cheek lifter", zone: "cheek", instructions: "Smile softly, lift the cheek muscles toward the eyes, hold briefly, then fully release.", reps: "2 sets of 8" }, { name: "Jaw glide", zone: "jaw", instructions: "Keep the tongue relaxed, slide the lower jaw a few millimetres left and right, and stop if there is pain.", reps: "8 gentle cycles" }],
+        cool: [{ name: "Full-face reset", zone: "cheek", instructions: "Relax the lips, cheeks, brow, and jaw while taking six slow breaths.", reps: "6 breaths" }]
+      },
+      "Defined Jawline": {
+        focus: "jaw and neck control",
+        warmup: [{ name: "Neck lengthener", zone: "neck", instructions: "Sit tall, lengthen the back of the neck, lower the shoulders, and breathe without lifting the chin.", reps: "6 breaths" }, { name: "Jaw hinge release", zone: "jaw", instructions: "Place fingertips over the jaw hinge and make tiny circles while keeping the teeth apart.", reps: "30 seconds" }],
+        main: [{ name: "Jawline lift", zone: "jaw", instructions: "Look slightly upward, extend the lower jaw comfortably, hold, then return to neutral without clenching.", reps: "3 holds of 8 seconds" }, { name: "Platysma lengthener", zone: "neck", instructions: "Lift the chin slightly, draw the corners of the mouth down gently, and breathe into the front of the neck.", reps: "5 holds" }],
+        cool: [{ name: "Jaw unwind", zone: "jaw", instructions: "Let the jaw hang loose, keep the tongue relaxed, and massage the hinge with small circles.", reps: "45 seconds" }]
+      },
+      "Reduce Puffiness": {
+        focus: "relaxation and gentle lymphatic-style movement",
+        warmup: [{ name: "Collarbone breathing", zone: "neck", instructions: "Take slow nasal breaths and lightly sweep from below the ears toward the collarbones.", reps: "6 breaths" }, { name: "Eye and cheek reset", zone: "eye", instructions: "Blink slowly, soften the eye area, then gently puff and release the cheeks.", reps: "8 cycles" }],
+        main: [{ name: "Cheek drainage sweep", zone: "cheek", instructions: "With clean hands and very light pressure, sweep from beside the nose toward the ears, then down the neck.", reps: "5 passes per side" }, { name: "Brow release", zone: "forehead", instructions: "Place relaxed fingers above the brows, glide outward, and release forehead tension.", reps: "8 repetitions" }],
+        cool: [{ name: "Calm face breathing", zone: "eye", instructions: "Close the eyes softly, unclench the jaw, and take six slow breaths.", reps: "6 breaths" }]
+      },
+      "Improve Symmetry": {
+        focus: "balanced, controlled movement",
+        warmup: [{ name: "Neutral alignment", zone: "neck", instructions: "Keep the head stacked over the shoulders and take slow breaths while relaxing both sides evenly.", reps: "6 breaths" }, { name: "Eye focus reset", zone: "eye", instructions: "Look left, centre, right, and centre without moving the head.", reps: "5 cycles" }],
+        main: [{ name: "Balanced cheek lift", zone: "cheek", instructions: "Smile gently and lift both cheeks evenly; release slowly and avoid pulling one side harder.", reps: "2 sets of 8" }, { name: "Controlled jaw glide", zone: "jaw", instructions: "Move the jaw slowly left and right through a small comfortable range, keeping the shoulders still.", reps: "8 cycles" }],
+        cool: [{ name: "Symmetry reset", zone: "forehead", instructions: "Relax both brows, cheeks, and jaw together while breathing slowly.", reps: "6 breaths" }]
+      }
+    };
+
+    function readStorage(key) { try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch { return {}; } }
+    function clearFaceMotion() { document.querySelectorAll("#face-visualizer path").forEach((path) => path.className.baseVal = ""); }
+    function showFaceMotion(zone) { clearFaceMotion(); const path = document.getElementById(zone); if (path) path.classList.add("active-" + zone); }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const data = readStorage("scanResults");
+      const profile = readStorage("userProfile");
+      const goal = profile.mainGoal || profile.primaryGoal || "Improve Symmetry";
+      const selected = ROUTINES[goal] || ROUTINES["Improve Symmetry"];
+      const zones = { eyes: 90, nose: 90, mouth: 90, jaw: 90, brows: 90, cheeks: 90, ...(data.zoneScores || {}) };
+      const weakest = Object.entries(zones).sort((a, b) => Number(a[1]) - Number(b[1]))[0][0];
+      const zoneToExercise = { eyes: "eye", nose: "forehead", mouth: "cheek", jaw: "jaw", brows: "forehead", cheeks: "cheek" };
+
+      document.getElementById("ui-symmetry").textContent = `${Number(data.symmetryScore) || 85}%`;
+      document.getElementById("ui-jawline").textContent = Number(data.jawlineRatio) ? Number(data.jawlineRatio).toFixed(2) : "1.20";
+      document.getElementById("ui-summary").textContent = `Your ${goal.toLowerCase()} plan focuses on ${selected.focus}. The scan's gentlest improvement area is ${weakest}.`;
+      Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
+
+      const phases = [{ title: "Phase 1: Prepare", exercises: selected.warmup }, { title: "Phase 2: Focus", exercises: selected.main }, { title: "Phase 3: Reset", exercises: selected.cool }];
+      const root = document.getElementById("routine-container");
+      phases.forEach((phase) => { const group = document.createElement("section"); group.className = "phase-group"; const heading = document.createElement("h3"); heading.className = "phase-title"; heading.textContent = phase.title; group.appendChild(heading); phase.exercises.forEach((exercise) => { const card = document.createElement("article"); card.className = "exercise-card"; card.dataset.zone = exercise.zone; card.tabIndex = 0; card.innerHTML = `<h4>${exercise.name}</h4><p>${exercise.instructions}</p><span class="reps">${exercise.reps}</span>`; card.addEventListener("mouseenter", () => showFaceMotion(exercise.zone)); card.addEventListener("focus", () => showFaceMotion(exercise.zone)); card.addEventListener("mouseleave", clearFaceMotion); card.addEventListener("blur", clearFaceMotion); group.appendChild(card); }); root.appendChild(group); });
+      showFaceMotion(zoneToExercise[weakest] || "cheek");
+      document.getElementById("loading").hidden = true;
+      document.getElementById("content").hidden = false;
+    });
   </script>
 </body>
 </html>
