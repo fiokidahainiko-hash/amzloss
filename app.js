@@ -231,6 +231,8 @@ function renderRoutine(routine) {
 function renderAnalysisScorecard() {
   const symmetryElement = document.getElementById("ui-symmetry");
   const jawlineElement = document.getElementById("ui-jawline");
+  const symmetryDial = document.getElementById("symmetry-dial");
+  const jawlineFill = document.getElementById("jawline-meter-fill");
   if (!symmetryElement || !jawlineElement) return;
 
   let scanResults = {};
@@ -244,6 +246,16 @@ function renderAnalysisScorecard() {
   const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
   symmetryElement.textContent = `${symmetryScore}%`;
   jawlineElement.textContent = jawlineRatio.toFixed(2);
+  if (symmetryDial) {
+    const trustColor = symmetryScore > 80 ? "#78cdb1" : symmetryScore >= 50 ? "#e8bd68" : "#c9828e";
+    symmetryDial.style.setProperty("--symmetry", `${symmetryScore * 3.6}deg`);
+    symmetryDial.style.setProperty("--trust-color", trustColor);
+    symmetryDial.dataset.trust = symmetryScore > 80 ? "good" : symmetryScore >= 50 ? "fair" : "low";
+  }
+  if (jawlineFill) {
+    const jawlinePercent = Math.max(0, Math.min(100, jawlineRatio / 2 * 100));
+    jawlineFill.style.width = `${jawlinePercent}%`;
+  }
 }
 
 async function generateRoutine() {
@@ -418,13 +430,41 @@ async function startCameraScan() {
         }
         const results = faceLandmarker.detectForVideo(video, performance.now());
         context.clearRect(0, 0, canvas.width, canvas.height);
-        const scanY = (Math.sin(scannerPhase) * 0.42 + 0.5) * canvas.height;
-        const scanGradient = context.createLinearGradient(0, scanY - 18, 0, scanY + 18);
-        scanGradient.addColorStop(0, "rgba(122, 103, 204, 0)");
-        scanGradient.addColorStop(0.5, "rgba(122, 103, 204, 0.72)");
-        scanGradient.addColorStop(1, "rgba(122, 103, 204, 0)");
-        context.fillStyle = scanGradient;
-        context.fillRect(0, scanY - 18, canvas.width, 36);
+        const gridSize = 48;
+        context.strokeStyle = "rgba(210, 235, 240, 0.12)";
+        context.lineWidth = 1;
+        for (let x = 0; x <= canvas.width; x += gridSize) {
+          context.beginPath();
+          context.moveTo(x, 0);
+          context.lineTo(x, canvas.height);
+          context.stroke();
+        }
+        for (let y = 0; y <= canvas.height; y += gridSize) {
+          context.beginPath();
+          context.moveTo(0, y);
+          context.lineTo(canvas.width, y);
+          context.stroke();
+        }
+
+        if (results.faceLandmarks?.length) {
+          const landmarks = results.faceLandmarks[0];
+          const faceX = Math.min(...landmarks.map((point) => point.x)) * canvas.width;
+          const faceY = Math.min(...landmarks.map((point) => point.y)) * canvas.height;
+          const faceRight = Math.max(...landmarks.map((point) => point.x)) * canvas.width;
+          const faceBottom = Math.max(...landmarks.map((point) => point.y)) * canvas.height;
+          const centerX = (faceX + faceRight) / 2;
+          const centerY = (faceY + faceBottom) / 2;
+          const radius = Math.max(faceRight - faceX, faceBottom - faceY) * 0.58;
+          context.beginPath();
+          context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+          context.strokeStyle = "rgba(220, 250, 250, 0.72)";
+          context.lineWidth = 1.5;
+          context.stroke();
+          context.beginPath();
+          context.arc(centerX, centerY, radius + 8 + Math.sin(scannerPhase) * 3, 0, Math.PI * 2);
+          context.strokeStyle = "rgba(170, 225, 225, 0.22)";
+          context.stroke();
+        }
 
         if (results.faceLandmarks?.length) {
           const landmarks = results.faceLandmarks[0];

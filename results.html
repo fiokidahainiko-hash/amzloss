@@ -38,13 +38,19 @@
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Live facial analysis</p>
         <h2 id="analysis-scorecard-title">Your scan at a glance</h2>
         <div class="analysis-score-grid">
-          <div class="analysis-score-card">
+          <div class="analysis-score-card symmetry-card">
             <span class="analysis-score-label">Symmetry Score</span>
-            <strong id="ui-symmetry">--%</strong>
+            <div class="symmetry-dial" id="symmetry-dial" aria-label="Symmetry score">
+              <div class="symmetry-dial-inner"><strong id="ui-symmetry">--%</strong></div>
+            </div>
           </div>
-          <div class="analysis-score-card">
+          <div class="analysis-score-card jawline-card">
             <span class="analysis-score-label">Jawline Ratio</span>
             <strong id="ui-jawline">--</strong>
+            <div class="jawline-meter" role="progressbar" aria-label="Jawline ratio">
+              <span id="jawline-meter-fill"></span>
+            </div>
+            <small>Normalized facial proportion</small>
           </div>
         </div>
         <p class="analysis-score-note">Based on your live facial scan.</p>
