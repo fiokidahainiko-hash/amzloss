@@ -111,7 +111,7 @@
       const allowed = ["jaw", "cheek", "eye", "forehead", "neck"];
       if (candidate && Array.isArray(candidate.days)) {
         const days = candidate.days.map((day, index) => ({ dayNumber: Number(day.dayNumber) || index + 1, focus: String(day.focus || "Daily practice"), duration: String(day.duration || "As comfortable"), exercises: Array.isArray(day.exercises) ? day.exercises.map((exercise) => ({ name: String(exercise.name || "Gentle facial exercise"), zone: allowed.includes(exercise.visualType) ? exercise.visualType : "cheek", instructions: String(exercise.instructions || "Move slowly and stay comfortable."), reps: String(exercise.reps || exercise.duration || "As comfortable") })) : [] }));
-        if (days.length >= 21 && days.every((day) => day.exercises.length)) return { programTitle: candidate.programTitle || "Your Personalized Plan", focus: candidate.summary || fallback.focus, durationDays: Number(candidate.durationDays) || days.length, days };
+        if (days.length >= 1 && days.every((day) => day.exercises.length)) return { programTitle: candidate.programTitle || "Your Personalized Plan", focus: candidate.summary || fallback.focus, durationDays: Number(candidate.durationDays) || days.length, days };
       }
       if (!candidate || !Array.isArray(candidate.phases)) return fallback;
       const phases = candidate.phases.slice(0, 3).map((phase, index) => ({
@@ -136,8 +136,8 @@
         body: JSON.stringify({
           model: "openai/gpt-oss-20b",
           messages: [
-            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Determine the appropriate programme length for this user, with a minimum of 21 days and longer when appropriate. Return every day in the programme, each with dayNumber, focus, duration, and 2-4 gentle exercises. Vary daily duration and focus; do not make every session 2-10 minutes. Do not repeat exercise names across days unless repetition is deliberately needed for progression, recovery, or habit reinforcement, and explain that progression. Use survey answers and scan scores to tailor weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck." },
-            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { programTitle: "string", summary: "string", durationDays: "number >= 21", days: [{ dayNumber: "sequential number", focus: "string", duration: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
+            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Determine the appropriate programme length for this user; it may be shorter or longer than 21 days. Return every day in the programme, each with dayNumber, focus, duration, and 2-4 gentle exercises. Vary daily duration and focus; do not make every session 2-10 minutes. Do not repeat exercise names across days unless repetition is deliberately needed for progression, recovery, or habit reinforcement, and explain that progression. Use survey answers and scan scores to tailor weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck." },
+            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { programTitle: "string", summary: "string", durationDays: "number chosen by the AI", days: [{ dayNumber: "sequential number", focus: "string", duration: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
           ],
           response_format: { type: "json_object" }
         })
