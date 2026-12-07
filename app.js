@@ -272,8 +272,40 @@ async function generateRoutine() {
   errorPanel.hidden = true;
 
   try {
+    const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
+    const scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
+    const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
+    const systemPrompt = `You are an expert facial fitness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
+You must curate a 3-phase routine (Warm-up, Main, Cool-down) that directly targets this goal.
+- If the goal is "Slimmer Face", focus heavily on lymphatic drainage and cheek fat burning exercises.
+- If the goal is "Jawline", focus heavily on masseter and platysma muscle engagement.
+- If the goal is "Reduce Puffiness", focus on inversion poses and gua sha techniques.
+Do not include generic exercises. Every exercise must directly address the primary goal.
+
+You must respond ONLY in valid JSON format matching this schema:
+{
+  "summary": "A brief encouraging message referencing their specific goal.",
+  "phases": [{
+    "phaseName": "Phase 1: Release",
+    "duration": "1 min",
+    "exercises": [{
+      "name": "Exercise Name",
+      "targetArea": "Jawline/Cheeks/Eyes",
+      "instructions": "How to do it...",
+      "reps": "10 reps",
+      "visualType": "jaw_lift"
+    }]
+  }]
+}`;
+    const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
+
+    // The site is currently in local mock mode. Keep these prompts ready for the
+    // hosted AI adapter while using the same goal to make UI previews relevant.
+    console.debug("[Routine] Curated prompt prepared", { primaryGoal, systemPrompt, userPrompt });
     await new Promise((resolve) => window.setTimeout(resolve, 800));
-    renderRoutine(MOCK_ROUTINE);
+    const previewRoutine = structuredClone(MOCK_ROUTINE);
+    previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
+    renderRoutine(previewRoutine);
     loading.hidden = true;
     content.hidden = false;
   } catch (error) {
