@@ -4,309 +4,58 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Your Facial Analysis | Debloat</title>
-  <link rel="stylesheet" href="style.css">
-  
-  <!-- PREMIUM FONTS -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet">
-
-  <!-- ISOLATED STYLES FOR RESULTS PAGE ONLY -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
   <style>
-    body.results-page {
-      background-color: #0b0f19 !important;
-      color: #ffffff !important;
-      font-family: 'Inter', system-ui, sans-serif;
-      margin: 0;
-      padding: 0;
-    }
-    .results-shell {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 40px 20px;
-    }
-    .site-nav {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 40px;
-    }
-    .brand { color: #fff; text-decoration: none; font-weight: bold; font-size: 1.5rem; }
-    .brand-dot { color: #00e5ff; }
-    .text-link { color: #a0abc0; text-decoration: none; }
-    
-    /* DASHBOARD CARD */
-    .dashboard-card {
-      background: #121826;
-      border: 1px solid #2a3449;
-      border-radius: 16px;
-      padding: 40px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    }
-    .eyebrow {
-      color: #00e5ff;
-      font-size: 0.85rem;
-      font-weight: 700;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      margin-bottom: 10px;
-    }
-    .grid-layout {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 40px;
-      margin-bottom: 40px;
-    }
-    @media (max-width: 768px) {
-      .grid-layout { grid-template-columns: 1fr; }
-    }
-
-    /* LEFT COLUMN: SCORE */
-    .symmetry-score {
-      font-family: 'Playfair Display', serif;
-      font-size: 3rem;
-      font-weight: 600;
-      margin: 0 0 15px 0;
-      color: #fff;
-    }
-    .ai-summary {
-      color: #a0abc0;
-      line-height: 1.6;
-      font-size: 1rem;
-      margin-bottom: 20px;
-    }
-    .jaw-box {
-      background: #1a2235;
-      padding: 20px;
-      border-radius: 8px;
-      border-left: 4px solid #b829ff;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: #a0abc0;
-    }
-    .jaw-box strong { color: #b829ff; font-size: 1.5rem; }
-
-    /* RIGHT COLUMN: 6-ZONE BARS */
-    .zones-title { font-size: 1.2rem; margin-top: 0; margin-bottom: 20px; color: #fff; }
-    .bar-row { display: flex; align-items: center; margin-bottom: 15px; gap: 15px; }
-    .bar-label { width: 120px; font-size: 0.9rem; color: #fff; }
-    .bar-track { flex-grow: 1; height: 8px; background: #2a3449; border-radius: 4px; overflow: hidden; }
-    .bar-fill { height: 100%; background: linear-gradient(90deg, #00e5ff, #b829ff); width: 0%; transition: width 1s ease; }
-    .bar-val { width: 40px; text-align: right; font-weight: 600; color: #fff; font-size: 0.9rem; }
-
-    /* BOTTOM SECTION: SVG & ROUTINE */
-    .routine-layout {
-      display: grid;
-      grid-template-columns: 280px 1fr;
-      gap: 40px;
-      border-top: 1px solid #2a3449;
-      padding-top: 40px;
-    }
-    @media (max-width: 768px) {
-      .routine-layout { grid-template-columns: 1fr; }
-    }
-
-    /* SVG FACE VISUALIZER */
-    .visualizer {
-      background: #1a2235;
-      padding: 20px;
-      border-radius: 12px;
-      text-align: center;
-      position: sticky;
-      top: 20px;
-    }
-    .face-svg { width: 100%; max-width: 150px; height: auto; margin: 0 auto; display: block; }
-    .face-svg path { fill: none; stroke: #4a5568; stroke-width: 2; transition: all 0.3s; }
-    
-    /* ANIMATIONS */
-    @keyframes jawMove { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
-    @keyframes cheekMove { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.2) translateY(-5px); } }
-    @keyframes eyeSquint { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.5); } }
-    
-    .face-svg path.active-jaw { animation: jawMove 2s infinite ease-in-out; transform-origin: 50% 80%; stroke: #00e5ff !important; stroke-width: 3 !important; filter: drop-shadow(0 0 8px #00e5ff); }
-    .face-svg path.active-cheek { animation: cheekMove 2s infinite ease-in-out; transform-origin: 50% 50%; stroke: #00e5ff !important; stroke-width: 3 !important; filter: drop-shadow(0 0 8px #00e5ff); }
-    .face-svg path.active-eye { animation: eyeSquint 2s infinite ease-in-out; transform-origin: 50% 35%; stroke: #00e5ff !important; stroke-width: 3 !important; filter: drop-shadow(0 0 8px #00e5ff); }
-
-    /* EXERCISE CARDS */
-    .phase-group { margin-bottom: 30px; }
-    .phase-title { color: #00e5ff; font-size: 1.2rem; margin-bottom: 15px; border-bottom: 1px solid #2a3449; padding-bottom: 10px; }
-    .exercise-card {
-      background: #121826;
-      border: 1px solid #2a3449;
-      border-radius: 8px;
-      padding: 15px 20px;
-      margin-bottom: 10px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .exercise-card:hover {
-      border-color: #00e5ff;
-      transform: translateX(5px);
-      box-shadow: -5px 0 15px rgba(0,229,255,0.1);
-    }
-    .exercise-card h4 { margin: 0 0 5px 0; color: #fff; font-size: 1.1rem; }
-    .exercise-card p { margin: 0 0 10px 0; color: #a0abc0; font-size: 0.9rem; line-height: 1.4; }
-    .exercise-card .reps { color: #b829ff; font-weight: 600; font-size: 0.85rem; }
+    :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; }
+    * { box-sizing:border-box; }
+    body.results-page { margin:0; min-width:320px; color:#fff; background:var(--bg); font-family:Inter,system-ui,sans-serif; }
+    .results-shell { width:min(100% - 32px,1100px); margin:auto; padding:32px 0 72px; }
+    .site-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:32px; }
+    .brand,.text-link { color:#fff; text-decoration:none; }
+    .brand { font-size:1.25rem; font-weight:700; letter-spacing:-.04em; }
+    .brand-dot { color:var(--cyan); }.text-link { color:var(--muted); font-size:.82rem; }
+    .dashboard-card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:40px; box-shadow:0 24px 70px rgba(0,0,0,.35); }
+    [hidden] { display:none !important; }
+    .loading { min-height:240px; display:grid; place-content:center; text-align:center; color:var(--muted); }
+    .loading h2 { color:var(--cyan); }
+    .grid-layout { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-bottom:40px; }
+    .eyebrow { margin:0 0 12px; color:var(--cyan); font-size:.78rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+    .symmetry-score { margin:0 0 16px; color:#fff; font:700 clamp(2.2rem,5vw,3.5rem)/1.1 'Playfair Display',Georgia,serif; }
+    .ai-summary { margin:0 0 22px; color:var(--muted); line-height:1.6; }
+    .jaw-box { display:flex; justify-content:space-between; padding:18px 20px; border-left:4px solid var(--purple); border-radius:8px; background:var(--panel); color:var(--muted); }
+    .jaw-box strong { color:var(--purple); font-size:1.4rem; }
+    .zones-title { margin:0 0 22px; color:#fff; }
+    .bar-row { display:grid; grid-template-columns:120px 1fr 42px; gap:12px; align-items:center; margin:16px 0; }
+    .bar-label,.bar-val { color:#fff; font-size:.78rem; font-weight:600; }.bar-val{text-align:right;}
+    .bar-track { height:8px; overflow:hidden; border-radius:8px; background:var(--line); }.bar-fill { width:0; height:100%; border-radius:8px; background:linear-gradient(90deg,var(--cyan),var(--purple)); transition:width 1s ease; }
+    .routine-layout { display:grid; grid-template-columns:250px 1fr; gap:40px; padding-top:40px; border-top:1px solid var(--line); }
+    .visualizer { position:sticky; top:20px; height:max-content; padding:22px; border-radius:12px; background:var(--panel); text-align:center; }.visualizer p { color:var(--muted); font-size:.75rem; line-height:1.5; }
+    .face-svg { width:100%; max-width:170px; height:auto; }.face-svg path { fill:none; stroke:#4a5568; stroke-width:1.5; transition:all .3s; }.face-svg path.active-jaw,.face-svg path.active-cheek,.face-svg path.active-eye { stroke:var(--cyan); stroke-width:3; filter:drop-shadow(0 0 9px var(--cyan)); }
+    @keyframes jawMove { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} } @keyframes cheekMove { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(1.2) translateY(-4px)} } @keyframes eyeSquint { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.5)} }
+    .face-svg path.active-jaw { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 80%; }.face-svg path.active-cheek { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 50%; }.face-svg path.active-eye { animation:eyeSquint 2s infinite ease-in-out; transform-origin:50% 35%; }
+    .phase-group { margin-bottom:28px; }.phase-title { margin:0 0 14px; padding-bottom:10px; color:var(--cyan); border-bottom:1px solid var(--line); font-size:1.1rem; }
+    .exercise-card { margin-bottom:12px; padding:16px 20px; border:1px solid var(--line); border-left:4px solid var(--cyan); border-radius:8px; background:var(--panel); cursor:pointer; transition:transform .2s,box-shadow .2s; }.exercise-card:hover { transform:translateX(5px); box-shadow:-5px 0 16px rgba(0,229,255,.18); }.exercise-card h4{margin:0 0 6px;color:#fff;font-size:1rem}.exercise-card p{margin:0 0 9px;color:var(--muted);font-size:.87rem;line-height:1.5}.exercise-card .reps{color:var(--purple);font-size:.8rem;font-weight:700}
+    @media (max-width:768px) { .dashboard-card{padding:24px 18px}.grid-layout,.routine-layout{grid-template-columns:1fr;gap:28px}.visualizer{position:static}.bar-row{grid-template-columns:92px 1fr 38px}.results-shell{width:min(100% - 24px,600px)} }
   </style>
 </head>
 <body class="results-page">
-  <div class="results-shell">
-    <nav class="site-nav">
-      <a class="brand" href="index.html">✦ debloat<span class="brand-dot">.</span></a>
-      <a class="text-link" href="survey.html">Retake survey</a>
-    </nav>
-
-    <div class="dashboard-card">
-      
-      <!-- LOADING -->
-      <div id="loading" style="text-align: center; padding: 50px;">
-        <h2 style="color: #00e5ff;">Analyzing your scan...</h2>
-        <p style="color: #a0abc0;">Curating your personalized routine.</p>
-      </div>
-
-      <!-- CONTENT -->
+  <main class="results-shell">
+    <nav class="site-nav"><a class="brand" href="index.html">✦ debloat<span class="brand-dot">.</span></a><a class="text-link" href="survey.html">Retake survey</a></nav>
+    <section class="dashboard-card">
+      <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
-        
-        <div class="grid-layout">
-          <!-- LEFT: SCORES -->
-          <div>
-            <div class="eyebrow">AI FACIAL ANALYSIS</div>
-            <h1 class="symmetry-score">Face Symmetry: <span id="ui-symmetry">--%</span></h1>
-            <p class="ai-summary" id="ui-summary">Loading summary...</p>
-            <div class="jaw-box">
-              <span>Jawline Ratio</span>
-              <strong id="ui-jawline">--</strong>
-            </div>
-          </div>
-
-          <!-- RIGHT: BARS -->
-          <div>
-            <h3 class="zones-title">6-Zone Breakdown</h3>
-            
-            <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div>
-            <div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div>
-            <div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div>
-            <div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div>
-            <div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div>
-            <div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
-          </div>
-        </div>
-
-        <!-- BOTTOM: VISUALIZER & ROUTINE -->
-        <div class="routine-layout">
-          <div class="visualizer">
-            <svg id="face" viewBox="0 0 100 120" class="face-svg">
-              <path id="outline" d="M50 10 C20 10, 10 40, 10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60 C90 40, 80 10, 50 10 Z" />
-              <path id="jaw" d="M10 60 C10 90, 30 110, 50 110 C70 110, 90 90, 90 60" />
-              <path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50" />
-              <path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40" />
-            </svg>
-            <p style="color: #a0abc0; font-size: 0.8rem; margin-top: 15px;">Hover over exercises to see targeted zones.</p>
-          </div>
-          
-          <div id="routine-container"></div>
-        </div>
-
+        <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
+          <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
+        </section></div>
+        <div class="routine-layout"><aside class="visualizer"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/></svg><p>Hover over exercises to see targeted zones.</p></aside><div id="routine-container"></div></div>
       </div>
-    </div>
-  </div>
-
-  <!-- ISOLATED SCRIPT -->
+    </section>
+  </main>
   <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      // 1. Load Data
-      const scanData = JSON.parse(localStorage.getItem("scanResults") || "{}");
-      const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
-
-      const symmetry = scanData.symmetryScore || 88;
-      const jawRatio = scanData.jawlineRatio || 1.25;
-      const goal = userProfile.primaryGoal || "Debloat";
-      const zones = scanData.zoneScores || { eyes: 95, nose: 90, mouth: 98, jaw: 88, brows: 92, cheeks: 85 };
-
-      // 2. Populate Scores
-      document.getElementById("ui-symmetry").textContent = symmetry + "%";
-      document.getElementById("ui-jawline").textContent = jawRatio;
-      document.getElementById("ui-summary").textContent = `A gentle routine curated for your ${goal} goal. Your strongest zone is your mouth parity, while your jaw angle is an area for gentle improvement.`;
-
-      // 3. Populate Bars
-      Object.keys(zones).forEach(zone => {
-        const bar = document.getElementById("bar-" + zone);
-        const val = document.getElementById("val-" + zone);
-        if (bar && val) {
-          setTimeout(() => {
-            bar.style.width = zones[zone] + "%";
-            val.textContent = zones[zone] + "%";
-          }, 300);
-        }
-      });
-
-      // 4. Routine Data
-      const routine = [
-        {
-          phase: "Phase 1: Warm-up",
-          exercises: [
-            { name: "Neck Release", desc: "Relax your shoulders and slowly tilt your head side to side.", reps: "5 reps", zone: "none" }
-          ]
-        },
-        {
-          phase: "Phase 2: Main Sculpt",
-          exercises: [
-            { name: "Jawline Lift", desc: "Look slightly upward, gently extend your lower jaw, and hold.", reps: "3 holds", zone: "jaw" },
-            { name: "Cheek Lifter", desc: "Smile gently while lifting your cheek muscles toward your eyes.", reps: "10 reps", zone: "cheek" },
-            { name: "Eye Tightener", desc: "Close your eyes tightly for 3 seconds, then relax completely.", reps: "8 reps", zone: "eye" }
-          ]
-        },
-        {
-          phase: "Phase 3: Cool-down",
-          exercises: [
-            { name: "Facial Reset", desc: "Breathe slowly while releasing tension in your jaw, lips, and cheeks.", reps: "5 breaths", zone: "none" }
-          ]
-        }
-      ];
-
-      // 5. Render Routine
-      const container = document.getElementById("routine-container");
-      routine.forEach(block => {
-        const div = document.createElement("div");
-        div.className = "phase-group";
-        let html = `<h3 class="phase-title">${block.phase}</h3>`;
-        block.exercises.forEach(ex => {
-          html += `
-            <div class="exercise-card" data-zone="${ex.zone}">
-              <h4>${ex.name}</h4>
-              <p>${ex.desc}</p>
-              <span class="reps">${ex.reps}</span>
-            </div>
-          `;
-        });
-        div.innerHTML = html;
-        container.appendChild(div);
-      });
-
-      // 6. Hover Animation Logic
-      document.querySelectorAll(".exercise-card").forEach(card => {
-        card.addEventListener("mouseenter", () => {
-          document.querySelectorAll(".face-svg path").forEach(p => {
-            p.classList.remove("active-jaw", "active-cheek", "active-eye");
-          });
-          const zone = card.getAttribute("data-zone");
-          if (zone === "jaw") document.getElementById("jaw").classList.add("active-jaw");
-          if (zone === "cheek") document.getElementById("cheek").classList.add("active-cheek");
-          if (zone === "eye") document.getElementById("eye").classList.add("active-eye");
-        });
-        
-        card.addEventListener("mouseleave", () => {
-          document.querySelectorAll(".face-svg path").forEach(p => {
-            p.classList.remove("active-jaw", "active-cheek", "active-eye");
-          });
-        });
-      });
-
-      // 7. Remove Loading
-      document.getElementById("loading").hidden = true;
-      document.getElementById("content").hidden = false;
-    });
+    const routine = [{phase:'Phase 1: Warm-up',exercises:[{name:'Neck Release',desc:'Relax your shoulders and slowly tilt your head side to side.',reps:'5 reps',zone:'neck'},{name:'Brow Release',desc:'Lift and release the brow while breathing slowly.',reps:'8 reps',zone:'eye'}]},{phase:'Phase 2: Main Sculpt',exercises:[{name:'Jawline Lift',desc:'Look slightly upward, extend your lower jaw, and hold.',reps:'3 holds',zone:'jaw'},{name:'Cheek Lifter',desc:'Smile gently while lifting your cheek muscles toward your eyes.',reps:'10 reps',zone:'cheek'},{name:'Eye Tightener',desc:'Close your eyes softly for three seconds, then release.',reps:'8 reps',zone:'eye'}]},{phase:'Phase 3: Cool-down',exercises:[{name:'Facial Reset',desc:'Breathe slowly while releasing tension in your jaw and cheeks.',reps:'5 breaths',zone:'none'}]}];
+    document.addEventListener('DOMContentLoaded',()=>{const data=JSON.parse(localStorage.getItem('scanResults')||'{}'),profile=JSON.parse(localStorage.getItem('userProfile')||'{}');document.getElementById('ui-symmetry').textContent=(data.symmetryScore||88)+'%';document.getElementById('ui-jawline').textContent=data.jawlineRatio||1.25;document.getElementById('ui-summary').textContent=`A gentle routine curated for your ${profile.primaryGoal||'Debloat'} goal.`;const zones=data.zoneScores||{eyes:95,nose:90,mouth:98,jaw:88,brows:92,cheeks:85};Object.entries(zones).forEach(([z,v])=>{document.getElementById('bar-'+z).style.width=v+'%';document.getElementById('val-'+z).textContent=v+'%'});const root=document.getElementById('routine-container');routine.forEach(block=>{const group=document.createElement('div');group.className='phase-group';group.innerHTML='<h3 class="phase-title">'+block.phase+'</h3>';block.exercises.forEach(ex=>{const card=document.createElement('div');card.className='exercise-card';card.dataset.zone=ex.zone;card.innerHTML='<h4>'+ex.name+'</h4><p>'+ex.desc+'</p><span class="reps">'+ex.reps+'</span>';card.onmouseenter=()=>{document.querySelectorAll('.face-svg path').forEach(p=>p.classList.remove('active-jaw','active-cheek','active-eye'));if(['jaw','cheek','eye'].includes(ex.zone))document.getElementById(ex.zone).classList.add('active-'+ex.zone)};card.onmouseleave=()=>document.querySelectorAll('.face-svg path').forEach(p=>p.classList.remove('active-jaw','active-cheek','active-eye'));group.appendChild(card)});root.appendChild(group)});document.getElementById('loading').hidden=true;document.getElementById('content').hidden=false});
   </script>
 </body>
 </html>
