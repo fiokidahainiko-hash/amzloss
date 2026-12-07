@@ -24,6 +24,15 @@
       <h1 id="scan-title">Facial <span>Scan</span></h1>
       <p class="scan-subtitle">Position your face in the circle and ensure good lighting.</p>
 
+      <div class="scan-instructions" aria-labelledby="instruction-title">
+        <p id="instruction-title" class="scan-instructions-title">For the most accurate analysis:</p>
+        <ul>
+          <li>Remove glasses and tie back hair</li>
+          <li>Ensure even, front-facing lighting</li>
+          <li>Keep a neutral expression and look straight ahead</li>
+        </ul>
+      </div>
+
       <div class="scan-stage">
         <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
         <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
@@ -36,7 +45,6 @@
             <span class="scan-corner corner-top-right" aria-hidden="true"></span>
             <span class="scan-corner corner-bottom-left" aria-hidden="true"></span>
             <span class="scan-corner corner-bottom-right" aria-hidden="true"></span>
-            <span class="scan-line" aria-hidden="true"></span>
           </div>
           <p class="camera-panel-title">Camera ready. Your preview stays on this device.</p>
         </div>

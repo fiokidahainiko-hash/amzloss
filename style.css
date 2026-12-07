@@ -390,6 +390,38 @@ body.modal-open {
   line-height: 1.65;
 }
 
+.scan-instructions {
+  margin: 26px auto 22px;
+  padding: 20px 22px;
+  color: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(190, 205, 239, 0.18);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #202941, #121a2c);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.2);
+  text-align: left;
+}
+
+.scan-instructions-title {
+  margin: 0 0 12px;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.scan-instructions ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+  color: #c7d1e8;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.scan-instructions li::marker {
+  color: #a6c2ff;
+}
+
 .scan-stage {
   min-height: 350px;
   display: grid;
@@ -1005,6 +1037,12 @@ h1 span {
 #camera-container {
   position: relative;
   border-color: rgba(88, 120, 216, 0.24);
+  animation: camera-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes camera-pulse {
+  0%, 100% { box-shadow: 0 18px 45px rgba(42, 63, 111, 0.1), 0 0 0 0 rgba(154, 139, 212, 0); }
+  50% { box-shadow: 0 18px 45px rgba(42, 63, 111, 0.14), 0 0 0 8px rgba(154, 139, 212, 0.1); }
 }
 
 #camera-video {

@@ -334,6 +334,34 @@ function initAuth() {
   });
 }
 
+function assessFaceQuality(landmarks) {
+  const xs = landmarks.map((point) => point.x);
+  const ys = landmarks.map((point) => point.y);
+  const left = Math.min(...xs);
+  const right = Math.max(...xs);
+  const top = Math.min(...ys);
+  const bottom = Math.max(...ys);
+  const width = right - left;
+  const centerX = (left + right) / 2;
+  const centerY = (top + bottom) / 2;
+  const eyeDeltaX = landmarks[263].x - landmarks[33].x;
+  const eyeDeltaY = landmarks[263].y - landmarks[33].y;
+  const roll = Math.abs(Math.atan2(eyeDeltaY, eyeDeltaX));
+
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    width,
+    centerX,
+    centerY,
+    isCloseEnough: width >= 0.3,
+    isCentered: Math.abs(centerX - 0.5) <= 0.15 && Math.abs(centerY - 0.5) <= 0.18,
+    isStraight: roll <= 0.14
+  };
+}
+
 function calculateFacialMetrics(landmarks) {
   const distance = (first, second) => Math.hypot(
     landmarks[first].x - landmarks[second].x,
@@ -468,6 +496,32 @@ async function startCameraScan() {
 
         if (results.faceLandmarks?.length) {
           const landmarks = results.faceLandmarks[0];
+          const quality = assessFaceQuality(landmarks);
+          context.setLineDash([8, 5]);
+          context.beginPath();
+          context.rect(quality.left * canvas.width, quality.top * canvas.height, quality.width * canvas.width, (quality.bottom - quality.top) * canvas.height);
+          context.strokeStyle = "rgba(220, 250, 250, 0.42)";
+          context.lineWidth = 1;
+          context.stroke();
+          context.setLineDash([]);
+
+          if (completeButton) completeButton.disabled = true;
+          if (!quality.isCloseEnough) {
+            if (status) status.textContent = "Move closer to the camera";
+            window.requestAnimationFrame(detectFrame);
+            return;
+          }
+          if (!quality.isCentered) {
+            if (status) status.textContent = "Center your face in the frame";
+            window.requestAnimationFrame(detectFrame);
+            return;
+          }
+          if (!quality.isStraight) {
+            if (status) status.textContent = "Please keep your head straight";
+            window.requestAnimationFrame(detectFrame);
+            return;
+          }
+
           const metrics = calculateFacialMetrics(landmarks);
           detectedFrames += 1;
           localStorage.setItem("scanResults", JSON.stringify({
