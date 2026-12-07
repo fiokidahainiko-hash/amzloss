@@ -26,7 +26,15 @@
     .ai-summary { margin:0 0 22px; color:var(--muted); line-height:1.6; }
     .jaw-box { display:flex; justify-content:space-between; padding:18px 20px; border-left:4px solid var(--purple); border-radius:8px; background:var(--panel); color:var(--muted); }
     .jaw-box strong { color:var(--purple); font-size:1.4rem; }
-    .zones-title { margin:0 0 22px; color:#fff; }
+    .program-panel { margin-top:20px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+     .program-panel > div:first-child { display:flex; justify-content:space-between; gap:15px; align-items:center; }
+     .program-label { display:block; color:var(--muted); font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; }
+     .program-panel strong { color:#fff; font-size:1rem; }
+     .countdown-box { text-align:right; }.countdown-box span { display:block; color:var(--muted); font-size:.7rem; }.countdown-box strong { color:var(--cyan); font-size:1.35rem; }
+     #program-status { margin:14px 0; color:var(--muted); font-size:.78rem; line-height:1.5; }
+     .program-actions { display:flex; gap:8px; flex-wrap:wrap; }.program-button { padding:10px 12px; color:#061018; border:0; border-radius:8px; background:linear-gradient(90deg,var(--cyan),var(--purple)); font-size:.72rem; font-weight:700; cursor:pointer; }.program-button.secondary { color:#fff; border:1px solid var(--line); background:transparent; }
+     .review-modal[hidden] { display:none; }.review-modal { position:fixed; inset:0; z-index:5; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.72); }.review-card { width:min(100%,430px); padding:26px; border:1px solid var(--line); border-radius:14px; background:var(--card); }.review-card h2 { color:#fff; }.review-card textarea { width:100%; min-height:100px; margin:12px 0; padding:10px; color:#fff; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+     .zones-title { margin:0 0 22px; color:#fff; }
     .bar-row { display:grid; grid-template-columns:120px 1fr 42px; gap:12px; align-items:center; margin:16px 0; }
     .bar-label,.bar-val { color:#fff; font-size:.78rem; font-weight:600; }.bar-val{text-align:right;}
     .bar-track { height:8px; overflow:hidden; border-radius:8px; background:var(--line); }.bar-fill { width:0; height:100%; border-radius:8px; background:linear-gradient(90deg,var(--cyan),var(--purple)); transition:width 1s ease; }
@@ -37,7 +45,7 @@
     .face-svg path.active-jaw { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 80%; }.face-svg path.active-cheek { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 50%; }.face-svg path.active-eye { animation:eyeSquint 2s infinite ease-in-out; transform-origin:50% 35%; }.face-svg path.active-neck { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 100%; }.face-svg path.active-forehead { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 30%; }
     .phase-group { margin-bottom:28px; }.phase-title { margin:0 0 14px; padding-bottom:10px; color:var(--cyan); border-bottom:1px solid var(--line); font-size:1.1rem; }
     .exercise-card { margin-bottom:12px; padding:16px 20px; border:1px solid var(--line); border-left:4px solid var(--cyan); border-radius:8px; background:var(--panel); cursor:pointer; transition:transform .2s,box-shadow .2s; }.exercise-card:hover { transform:translateX(5px); box-shadow:-5px 0 16px rgba(0,229,255,.18); }.exercise-card h4{margin:0 0 6px;color:#fff;font-size:1rem}.exercise-card p{margin:0 0 9px;color:var(--muted);font-size:.87rem;line-height:1.5}.exercise-card .reps{color:var(--purple);font-size:.8rem;font-weight:700}
-    @media (max-width:768px) { .dashboard-card{padding:24px 18px}.grid-layout,.routine-layout{grid-template-columns:1fr;gap:28px}.visualizer{position:static}.bar-row{grid-template-columns:92px 1fr 38px}.results-shell{width:min(100% - 24px,600px)} }
+    @media (max-width:768px) { .dashboard-card{padding:24px 18px}.grid-layout,.routine-layout{grid-template-columns:1fr;gap:28px}.visualizer{position:static}.bar-row{grid-template-columns:92px 1fr 38px}.results-shell{width:min(100% - 24px,600px)}.program-panel > div:first-child{align-items:flex-start;flex-direction:column}.countdown-box{text-align:left}.program-actions{flex-direction:column}.program-button{width:100%} }
   </style>
 </head>
 <body class="results-page">
@@ -46,13 +54,14 @@
     <section class="dashboard-card">
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
-        <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
+        <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div><div class="program-panel"><div><span class="program-label">Your programme</span><strong id="program-duration">Planning your schedule...</strong></div><div class="countdown-box"><span>Days remaining</span><strong id="days-remaining">--</strong></div><p id="program-status">Your daily plan will be ready shortly.</p><div class="program-actions"><button id="reminder-button" class="program-button" type="button">Enable daily reminder</button><button id="review-button" class="program-button secondary" type="button">Leave a review</button></div></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
           <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
         </section></div>
         <div class="routine-layout"><aside class="visualizer"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/><path id="forehead" d="M27 27 Q50 18 73 27"/><path id="neck" d="M32 105 L32 118 M68 105 L68 118"/></svg><p>Hover over exercises to see targeted zones.</p></aside><div id="routine-container"></div></div>
       </div>
     </section>
   </main>
+  <div id="review-modal" class="review-modal" hidden><form id="review-form" class="review-card"><h2>How did your routine feel?</h2><p class="ai-summary">Your feedback helps us improve the experience.</p><label for="review-rating">Rating</label><select id="review-rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Needs work</option><option value="1">1 — Poor</option></select><textarea id="review-text" placeholder="Share your experience (optional)"></textarea><div class="program-actions"><button class="program-button" type="submit">Submit review</button><button id="review-close" class="program-button secondary" type="button">Not now</button></div></form></div>
   <script>
     // Evidence-informed local curation: the survey and private scan determine the plan.
     // No facial images leave the device. A server-side AI provider can be added later
@@ -100,7 +109,7 @@
           reps: String(exercise.reps || "As comfortable")
         })) : []
       }));
-      return phases.every((phase) => phase.exercises.length) ? { focus: candidate.summary || fallback.focus, phases } : fallback;
+      return phases.every((phase) => phase.exercises.length) ? { focus: candidate.summary || fallback.focus, durationDays: Math.max(21, Math.min(42, Number(candidate.durationDays) || 28)), dailyMinutes: candidate.dailyMinutes || "10-15 minutes", phases } : fallback;
     }
 
     async function askCurator(profile, scan, goal) {
@@ -110,7 +119,7 @@
         body: JSON.stringify({
           model: "openai/gpt-oss-20b",
           messages: [
-            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Use the survey goal and measured scan scores to create exactly three phases with 2-4 gentle exercises per phase. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck. Make the plan specific to the user's weakest scan zones and goal. Use established low-risk wellness guidance, not invented medical claims." },
+            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Build a complete daily programme lasting 21-42 days, not a one-off 2-10 minute routine. Include durationDays, dailyMinutes (vary appropriately across days), and exactly three phases with 2-4 gentle exercises per phase. Use the survey goal and measured scan scores to make the plan specific to weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck. Use established low-risk wellness guidance, not invented medical claims." },
             { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { summary: "string", phases: [{ phaseName: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
           ],
           response_format: { type: "json_object" }
@@ -127,6 +136,21 @@
       const profile = readStorage("userProfile");
       const goal = profile.mainGoal || profile.primaryGoal || "Improve Symmetry";
       const fallback = ROUTINES[goal] || ROUTINES["Improve Symmetry"];
+      const savedProgram = readStorage("debloatProgram");
+      const durationDays = Number(savedProgram.durationDays) || 28;
+      const startDate = savedProgram.startDate || new Date().toISOString();
+      const endDate = new Date(new Date(startDate).getTime() + durationDays * 86400000);
+      const daysRemaining = Math.max(0, Math.ceil((endDate - new Date()) / 86400000));
+      document.getElementById("program-duration").textContent = `${durationDays}-day daily programme`;
+      document.getElementById("days-remaining").textContent = daysRemaining;
+      document.getElementById("program-status").textContent = daysRemaining ? "Complete today's routine gently and consistently." : "Your programme is complete. You can start a new plan from the survey.";
+      const reminderButton = document.getElementById("reminder-button");
+      if (savedProgram.reminders) reminderButton.textContent = "Daily reminders enabled";
+      reminderButton.addEventListener("click", async () => { if (!("Notification" in window)) { document.getElementById("program-status").textContent = "This browser does not support notifications."; return; } const permission = await Notification.requestPermission(); if (permission === "granted") { savedProgram.reminders = true; localStorage.setItem("debloatProgram", JSON.stringify(savedProgram)); reminderButton.textContent = "Daily reminders enabled"; document.getElementById("program-status").textContent = "Reminder permission enabled. Keep this site installed or open for browser reminders."; } });
+      const reviewModal = document.getElementById("review-modal");
+      document.getElementById("review-button").addEventListener("click", () => { reviewModal.hidden = false; });
+      document.getElementById("review-close").addEventListener("click", () => { reviewModal.hidden = true; });
+      document.getElementById("review-form").addEventListener("submit", (event) => { event.preventDefault(); const reviews = readStorage("debloatReviews"); const entries = Array.isArray(reviews.entries) ? reviews.entries : []; entries.push({ rating: document.getElementById("review-rating").value, text: document.getElementById("review-text").value.trim(), createdAt: new Date().toISOString() }); localStorage.setItem("debloatReviews", JSON.stringify({ entries })); reviewModal.hidden = true; document.getElementById("program-status").textContent = "Thanks for sharing your feedback."; });
       const zones = { eyes: 90, nose: 90, mouth: 90, jaw: 90, brows: 90, cheeks: 90, ...(data.zoneScores || {}) };
       const weakest = Object.entries(zones).sort((a, b) => Number(a[1]) - Number(b[1]))[0][0];
       const zoneToExercise = { eyes: "eye", nose: "forehead", mouth: "cheek", jaw: "jaw", brows: "forehead", cheeks: "cheek" };
@@ -135,6 +159,10 @@
       Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
       let routine = fallback;
       try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
+      const program = { durationDays: routine.durationDays || durationDays, startDate, reminders: Boolean(savedProgram.reminders) };
+      localStorage.setItem("debloatProgram", JSON.stringify(program));
+      document.getElementById("program-duration").textContent = `${program.durationDays}-day daily programme`;
+      document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + program.durationDays * 86400000 - Date.now()) / 86400000));
       document.getElementById("ui-summary").textContent = `${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
       const root = document.getElementById("routine-container");
       const phases = routine.phases || [{ title: "Phase 1: Prepare", exercises: routine.warmup }, { title: "Phase 2: Focus", exercises: routine.main }, { title: "Phase 3: Reset", exercises: routine.cool }];
