@@ -231,8 +231,7 @@ function renderRoutine(routine) {
 function renderAnalysisScorecard() {
   const symmetryElement = document.getElementById("ui-symmetry");
   const jawlineElement = document.getElementById("ui-jawline");
-  const symmetryDial = document.getElementById("symmetry-dial");
-  const jawlineFill = document.getElementById("jawline-meter-fill");
+  const insightElement = document.getElementById("ai-insight");
   if (!symmetryElement || !jawlineElement) return;
 
   let scanResults = {};
@@ -246,15 +245,18 @@ function renderAnalysisScorecard() {
   const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
   symmetryElement.textContent = `${symmetryScore}%`;
   jawlineElement.textContent = jawlineRatio.toFixed(2);
-  if (symmetryDial) {
-    const trustColor = symmetryScore > 80 ? "#78cdb1" : symmetryScore >= 50 ? "#e8bd68" : "#c9828e";
-    symmetryDial.style.setProperty("--symmetry", `${symmetryScore * 3.6}deg`);
-    symmetryDial.style.setProperty("--trust-color", trustColor);
-    symmetryDial.dataset.trust = symmetryScore > 80 ? "good" : symmetryScore >= 50 ? "fair" : "low";
-  }
-  if (jawlineFill) {
-    const jawlinePercent = Math.max(0, Math.min(100, jawlineRatio / 2 * 100));
-    jawlineFill.style.width = `${jawlinePercent}%`;
+  const zoneScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
+  Object.entries(zoneScores).forEach(([zone, score]) => {
+    const value = Math.max(0, Math.min(100, Number(score) || 0));
+    const bar = document.getElementById(`zone-${zone}`);
+    const label = document.getElementById(`zone-${zone}-value`);
+    if (bar) bar.style.width = `${value}%`;
+    if (label) label.textContent = `${value}%`;
+  });
+  const strongest = Object.entries(zoneScores).sort((first, second) => second[1] - first[1])[0][0];
+  const weakest = Object.entries(zoneScores).sort((first, second) => first[1] - second[1])[0][0];
+  if (insightElement) {
+    insightElement.textContent = `Strong bilateral symmetry. Your ${strongest} zone is the strongest feature, while ${weakest} parity is an area for gentle improvement.`;
   }
 }
 

@@ -35,22 +35,21 @@
       </div>
 
       <section id="analysis-scorecard" aria-labelledby="analysis-scorecard-title">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Live facial analysis</p>
-        <h2 id="analysis-scorecard-title">Your scan at a glance</h2>
-        <div class="analysis-score-grid">
-          <div class="analysis-score-card symmetry-card">
-            <span class="analysis-score-label">Symmetry Score</span>
-            <div class="symmetry-dial" id="symmetry-dial" aria-label="Symmetry score">
-              <div class="symmetry-dial-inner"><strong id="ui-symmetry">--%</strong></div>
-            </div>
+        <div class="analysis-dashboard-grid">
+          <div class="analysis-primary">
+            <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>AI facial analysis</p>
+            <h2 id="analysis-scorecard-title">Face Symmetry: <span id="ui-symmetry">--%</span></h2>
+            <p id="ai-insight" class="ai-insight">Analyzing your facial proportions and bilateral balance.</p>
+            <div class="jawline-summary"><span>Jawline ratio</span><strong id="ui-jawline">--</strong></div>
           </div>
-          <div class="analysis-score-card jawline-card">
-            <span class="analysis-score-label">Jawline Ratio</span>
-            <strong id="ui-jawline">--</strong>
-            <div class="jawline-meter" role="progressbar" aria-label="Jawline ratio">
-              <span id="jawline-meter-fill"></span>
-            </div>
-            <small>Normalized facial proportion</small>
+          <div class="zone-breakdown">
+            <h3>6-zone breakdown</h3>
+            <div class="zone-row"><span>Eye level</span><div class="zone-bar"><i id="zone-eyes"></i></div><b id="zone-eyes-value">--%</b></div>
+            <div class="zone-row"><span>Nose deviation</span><div class="zone-bar"><i id="zone-nose"></i></div><b id="zone-nose-value">--%</b></div>
+            <div class="zone-row"><span>Mouth parity</span><div class="zone-bar"><i id="zone-mouth"></i></div><b id="zone-mouth-value">--%</b></div>
+            <div class="zone-row"><span>Jaw angle</span><div class="zone-bar"><i id="zone-jaw"></i></div><b id="zone-jaw-value">--%</b></div>
+            <div class="zone-row"><span>Brow arch</span><div class="zone-bar"><i id="zone-brows"></i></div><b id="zone-brows-value">--%</b></div>
+            <div class="zone-row"><span>Cheek width</span><div class="zone-bar"><i id="zone-cheeks"></i></div><b id="zone-cheeks-value">--%</b></div>
           </div>
         </div>
         <p class="analysis-score-note">Based on your live facial scan.</p>

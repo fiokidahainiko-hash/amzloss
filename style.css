@@ -52,9 +52,18 @@ body.modal-open {
 
 .results-page {
   min-height: 100vh;
-  background:
-    radial-gradient(circle at 15% 10%, rgba(236, 233, 255, 0.9), transparent 27rem),
-    var(--page);
+  color: #eef2ff;
+  background: #0b0f19;
+}
+
+.results-page .site-nav,
+.results-page .text-link,
+.results-page .brand {
+  color: #eef2ff;
+}
+
+.results-page .brand-dot {
+  color: #9fe7ec;
 }
 
 .results-shell {
@@ -63,18 +72,26 @@ body.modal-open {
 }
 
 .results-card {
-  width: min(100% - 34px, 850px);
+  width: min(100% - 34px, 1040px);
   margin: 70px auto 0;
-  padding: clamp(28px, 5vw, 58px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  padding: clamp(32px, 6vw, 72px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 30px;
-  background: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 28px 80px rgba(42, 63, 111, 0.11);
-  backdrop-filter: blur(18px);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+}
+
+.results-card .routine-state,
+.results-card .results-heading,
+.results-card .wellness-disclaimer,
+.results-card .routine-summary {
+  color: #b8c2dc;
 }
 
 #analysis-scorecard {
-  --analysis-lilac: #9a8bd4;
+  --analysis-lilac: #a995f5;
+  color: #eef2ff;
   position: relative;
   overflow: hidden;
   margin: 0 0 34px;
@@ -84,6 +101,88 @@ body.modal-open {
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(238, 235, 255, 0.56));
   box-shadow: 0 18px 45px rgba(42, 63, 111, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(18px);
+}
+
+.analysis-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 42px;
+  align-items: center;
+}
+
+.analysis-primary h2 {
+  margin: 12px 0 18px;
+  color: #fff;
+  font-size: clamp(2rem, 5vw, 3.2rem);
+}
+
+.ai-insight {
+  max-width: 390px;
+  color: #aeb9d4;
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
+.jawline-summary {
+  display: flex;
+  justify-content: space-between;
+  max-width: 260px;
+  margin-top: 28px;
+  padding-top: 16px;
+  color: #8e9ab8;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.78rem;
+}
+
+.jawline-summary strong {
+  color: #a995f5;
+}
+
+.zone-breakdown {
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.zone-breakdown h3 {
+  margin: 0 0 20px;
+  color: #fff;
+  font-size: 0.85rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.zone-row {
+  display: grid;
+  grid-template-columns: 105px 1fr 38px;
+  gap: 10px;
+  align-items: center;
+  margin: 15px 0;
+  color: #aeb9d4;
+  font-size: 0.72rem;
+}
+
+.zone-row b {
+  color: #eef2ff;
+  text-align: right;
+}
+
+.zone-bar {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.zone-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #72d8e1, #a995f5, #f28ec7);
+  box-shadow: 0 0 12px rgba(169, 149, 245, 0.7);
+  transition: width 600ms ease;
 }
 
 #analysis-scorecard::after {
@@ -194,9 +293,21 @@ body.modal-open {
 .analysis-score-note {
   position: relative;
   z-index: 1;
-  margin: 16px 0 0;
-  color: var(--soft-muted);
+  margin: 24px 0 0;
+  color: #7f8bab;
   font-size: 0.72rem;
+}
+
+.results-page .phase-card {
+  color: #dce4f7;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.results-page .phase-card h2,
+.results-page .phase-card p,
+.results-page .phase-duration {
+  color: #dce4f7;
 }
 
 .routine-state,
