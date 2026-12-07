@@ -24,36 +24,39 @@
       <h1 id="scan-title">Facial <span>Scan</span></h1>
       <p class="scan-subtitle">Position your face in the circle and ensure good lighting.</p>
 
-      <div class="scan-instructions" aria-labelledby="instruction-title">
-        <p id="instruction-title" class="scan-instructions-title">For the most accurate analysis:</p>
-        <ul>
-          <li>Remove glasses and tie back hair</li>
-          <li>Ensure even, front-facing lighting</li>
-          <li>Keep a neutral expression and look straight ahead</li>
-        </ul>
-      </div>
+      <div class="scan-layout">
+        <div class="scan-stage">
+          <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
 
-      <div class="scan-stage">
-        <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
-        <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
-
-        <div id="camera-container" class="camera-panel" hidden>
-          <div class="scan-lens">
-            <video id="camera-video" autoplay muted playsinline aria-label="Live camera preview"></video>
-            <canvas id="face-overlay" aria-hidden="true"></canvas>
-            <span class="scan-corner corner-top-left" aria-hidden="true"></span>
-            <span class="scan-corner corner-top-right" aria-hidden="true"></span>
-            <span class="scan-corner corner-bottom-left" aria-hidden="true"></span>
-            <span class="scan-corner corner-bottom-right" aria-hidden="true"></span>
+          <div id="camera-container" class="camera-panel" hidden>
+            <div class="scan-lens">
+              <video id="camera-video" autoplay muted playsinline aria-label="Live camera preview"></video>
+              <canvas id="face-overlay" aria-hidden="true"></canvas>
+              <span class="scan-corner corner-top-left" aria-hidden="true"></span>
+              <span class="scan-corner corner-top-right" aria-hidden="true"></span>
+              <span class="scan-corner corner-bottom-left" aria-hidden="true"></span>
+              <span class="scan-corner corner-bottom-right" aria-hidden="true"></span>
+            </div>
+            <p class="camera-panel-title">Camera ready. Your preview stays on this device.</p>
           </div>
-          <p class="camera-panel-title">Camera ready. Your preview stays on this device.</p>
+
+          <div id="camera-warning" class="camera-panel" hidden>
+            <div class="fallback-icon" aria-hidden="true">⌁</div>
+            <p class="camera-panel-title">No camera detected on this device. Scan the QR code below with your phone to continue.</p>
+            <div id="qrcode" aria-label="QR code for continuing on your phone"></div>
+          </div>
         </div>
 
-        <div id="camera-warning" class="camera-panel" hidden>
-          <div class="fallback-icon" aria-hidden="true">⌁</div>
-          <p class="camera-panel-title">No camera detected on this device. Scan the QR code below with your phone to continue.</p>
-          <div id="qrcode" aria-label="QR code for continuing on your phone"></div>
-        </div>
+        <aside class="scan-instructions" aria-labelledby="instruction-title">
+          <p id="instruction-title" class="scan-instructions-title">As you scan</p>
+          <ul>
+            <li>Move closer until your face fits inside the circle</li>
+            <li>Centre your face and look straight ahead</li>
+            <li>Use even, front-facing light</li>
+            <li>Remove glasses and keep a neutral expression</li>
+          </ul>
+        </aside>
       </div>
 
       <p id="error-message" class="scan-error" role="alert" hidden></p>

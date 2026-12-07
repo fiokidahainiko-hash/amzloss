@@ -675,7 +675,12 @@ async function startCameraScan() {
     if (status) {
       status.textContent = "AI Error: " + (err.message || "Unable to initialize face tracking.");
     }
-    showCameraWarning("Camera failed to start. " + (err.message || "Please try again."));
+    const cameraUnavailable = ["NotFoundError", "NotSupportedError"].includes(err.name);
+    if (cameraUnavailable) {
+      showCameraWarning("No camera is available on this device. Use the QR code to continue on your phone.");
+    } else {
+      showCameraError("Camera could not start. Please allow camera access and try again.");
+    }
   }
 }
 

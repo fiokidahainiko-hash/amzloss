@@ -1652,7 +1652,76 @@ body:not(.results-page) .card-accent {
   background: linear-gradient(135deg, #00e5ff, #b829ff);
 }
 
-body:not(.results-page) .scan-instructions,
+body:not(.results-page) .scan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  align-items: start;
+  gap: 24px;
+  margin-top: 26px;
+}
+
+body:not(.results-page) .scan-layout .scan-stage {
+  min-height: 0;
+}
+
+body:not(.results-page) .scan-layout .start-camera-button {
+  margin: 12px auto 0;
+}
+
+body:not(.results-page) .scan-layout .camera-panel {
+  margin-top: 0;
+}
+
+body:not(.results-page) .scan-layout .scan-instructions {
+  position: sticky;
+  top: 20px;
+  margin: 0;
+}
+
+body:not(.results-page) .scan-instructions {
+  padding: 18px;
+  border: 1px solid #2a3449;
+  border-radius: 14px;
+  color: #eef2ff;
+}
+
+body:not(.results-page) .scan-instructions-title {
+  margin: 0 0 12px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body:not(.results-page) .scan-instructions ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+body:not(.results-page) .scan-instructions li {
+  position: relative;
+  padding-left: 18px;
+  color: #a0abc0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+body:not(.results-page) .scan-instructions li::before {
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00e5ff;
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.7);
+  content: "";
+}
+
 body:not(.results-page) .quality-warning-card,
 body:not(.results-page) .scan-complete-loading {
   color: #eef2ff;
@@ -1745,6 +1814,16 @@ body:not(.results-page) .site-footer {
 }
 
 @media (max-width: 720px) {
+  body:not(.results-page) .scan-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  body:not(.results-page) .scan-layout .scan-instructions {
+    position: static;
+    order: -1;
+  }
+
   body:not(.results-page) .hero-content,
   body:not(.results-page) .survey-card,
   body:not(.results-page) .scan-card {
