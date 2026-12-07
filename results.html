@@ -7,6 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0b0f19">
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js"));
+    }
+  </script>
   <style>
     :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; }
     * { box-sizing:border-box; }
@@ -33,6 +40,8 @@
      .countdown-box { text-align:right; }.countdown-box span { display:block; color:var(--muted); font-size:.7rem; }.countdown-box strong { color:var(--cyan); font-size:1.35rem; }
      #program-status { margin:14px 0; color:var(--muted); font-size:.78rem; line-height:1.5; }
      .program-actions { display:flex; gap:8px; flex-wrap:wrap; }.program-button { padding:10px 12px; color:#061018; border:0; border-radius:8px; background:linear-gradient(90deg,var(--cyan),var(--purple)); font-size:.72rem; font-weight:700; cursor:pointer; }.program-button.secondary { color:#fff; border:1px solid var(--line); background:transparent; }
+     #install-app-button[hidden] { display:none; }
+     #install-app-button { margin:0 0 20px; }
      .review-modal[hidden] { display:none; }.review-modal { position:fixed; inset:0; z-index:5; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.72); }.review-card { width:min(100%,430px); padding:26px; border:1px solid var(--line); border-radius:14px; background:var(--card); }.review-card h2 { color:#fff; }.review-card textarea { width:100%; min-height:100px; margin:12px 0; padding:10px; color:#fff; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
      .zones-title { margin:0 0 22px; color:#fff; }
     .bar-row { display:grid; grid-template-columns:120px 1fr 42px; gap:12px; align-items:center; margin:16px 0; }
@@ -54,6 +63,7 @@
     <section class="dashboard-card">
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
+        <button id="install-app-button" class="program-button" type="button" hidden>Install Debloat App</button>
         <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div><div class="program-panel"><div><span class="program-label">Your programme</span><strong id="program-duration">Planning your schedule...</strong></div><div class="countdown-box"><span>Days remaining</span><strong id="days-remaining">--</strong></div><p id="program-status">Your daily plan will be ready shortly.</p><div class="program-actions"><button id="reminder-button" class="program-button" type="button">Enable daily reminder</button><button id="review-button" class="program-button secondary" type="button">Leave a review</button></div></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
           <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
         </section></div>
@@ -131,7 +141,29 @@
       return typeof raw === "string" ? JSON.parse(raw.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim()) : raw;
     }
 
+    let deferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      const button = document.getElementById("install-app-button");
+      if (button) button.hidden = false;
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      const button = document.getElementById("install-app-button");
+      if (button) button.hidden = true;
+    });
+
     document.addEventListener("DOMContentLoaded", async () => {
+      const installButton = document.getElementById("install-app-button");
+      installButton?.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installButton.hidden = true;
+      });
       const data = readStorage("scanResults");
       const profile = readStorage("userProfile");
       const goal = profile.mainGoal || profile.primaryGoal || "Improve Symmetry";

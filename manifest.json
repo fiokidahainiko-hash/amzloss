@@ -1,0 +1,11 @@
+{
+  "name": "Debloat Facial Wellness",
+  "short_name": "Debloat",
+  "description": "Private, browser-based facial wellness guidance and daily routines.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0b0f19",
+  "background_color": "#0b0f19",
+  "icons": []
+}
