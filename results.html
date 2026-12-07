@@ -108,7 +108,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: "llama-3.1-8b-instant",
+          model: "openai/gpt-oss-20b",
           messages: [
             { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Use the survey goal and measured scan scores to create exactly three phases with 2-4 gentle exercises per phase. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck. Make the plan specific to the user's weakest scan zones and goal. Use established low-risk wellness guidance, not invented medical claims." },
             { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { summary: "string", phases: [{ phaseName: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
