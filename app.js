@@ -228,6 +228,24 @@ function renderRoutine(routine) {
   });
 }
 
+function renderAnalysisScorecard() {
+  const symmetryElement = document.getElementById("ui-symmetry");
+  const jawlineElement = document.getElementById("ui-jawline");
+  if (!symmetryElement || !jawlineElement) return;
+
+  let scanResults = {};
+  try {
+    scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
+  } catch (error) {
+    console.warn("[Results] Could not read scan results.", error);
+  }
+
+  const symmetryScore = Number.isFinite(Number(scanResults.symmetryScore)) ? Number(scanResults.symmetryScore) : 85;
+  const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
+  symmetryElement.textContent = `${symmetryScore}%`;
+  jawlineElement.textContent = jawlineRatio.toFixed(2);
+}
+
 async function generateRoutine() {
   const loading = document.getElementById("routine-loading");
   const content = document.getElementById("routine-content");
@@ -253,6 +271,7 @@ async function generateRoutine() {
 
 function initResults() {
   if (!document.getElementById("routine-content")) return;
+  renderAnalysisScorecard();
   document.getElementById("retry-routine")?.addEventListener("click", generateRoutine);
   generateRoutine();
 }

@@ -73,6 +73,81 @@ body.modal-open {
   backdrop-filter: blur(18px);
 }
 
+#analysis-scorecard {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 34px;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: var(--radius-md);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(238, 235, 255, 0.56));
+  box-shadow: 0 18px 45px rgba(42, 63, 111, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(18px);
+}
+
+#analysis-scorecard::after {
+  position: absolute;
+  top: -70px;
+  right: -50px;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: rgba(166, 194, 255, 0.28);
+  content: "";
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+#analysis-scorecard h2 {
+  position: relative;
+  z-index: 1;
+  margin: 4px 0 18px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+
+.analysis-score-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.analysis-score-card {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.52);
+}
+
+.analysis-score-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.analysis-score-card strong {
+  color: var(--blue-deep);
+  font-size: clamp(1.8rem, 5vw, 2.5rem);
+  line-height: 1;
+  text-shadow: 0 0 20px rgba(88, 120, 216, 0.28);
+}
+
+.analysis-score-note {
+  position: relative;
+  z-index: 1;
+  margin: 16px 0 0;
+  color: var(--soft-muted);
+  font-size: 0.72rem;
+}
+
 .routine-state,
 .results-heading {
   text-align: center;
