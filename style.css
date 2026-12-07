@@ -50,10 +50,10 @@ body.modal-open {
   text-decoration: underline;
 }
 
-.results-page {
+body.results-page {
   min-height: 100vh;
-  color: #eef2ff;
-  background: #0b0f19;
+  color: #ffffff;
+  background-color: #0b0f19 !important;
 }
 
 .results-page .site-nav,
@@ -72,14 +72,17 @@ body.modal-open {
 }
 
 .results-card {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
   width: min(100% - 34px, 1040px);
   margin: 70px auto 0;
-  padding: clamp(32px, 6vw, 72px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 30px;
-  background: rgba(255, 255, 255, 0.05);
+  padding: 40px;
+  color: #ffffff;
+  border: 1px solid #2a3449;
+  border-radius: 16px;
+  background-color: #151c2c;
   box-shadow: 0 28px 80px rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(10px);
 }
 
 .results-card .routine-state,
@@ -91,7 +94,8 @@ body.modal-open {
 
 #analysis-scorecard {
   --analysis-lilac: #a995f5;
-  color: #eef2ff;
+  color: #ffffff;
+  grid-column: 1 / -1;
   position: relative;
   overflow: hidden;
   margin: 0 0 34px;
@@ -112,15 +116,22 @@ body.modal-open {
 
 .analysis-primary h2 {
   margin: 12px 0 18px;
-  color: #fff;
-  font-size: clamp(2rem, 5vw, 3.2rem);
+  color: #ffffff;
+  font-size: 2.5rem;
+  font-weight: 700;
 }
 
 .ai-insight {
   max-width: 390px;
-  color: #aeb9d4;
+  color: #a0abc0;
   font-size: 0.92rem;
-  line-height: 1.7;
+  line-height: 1.6;
+}
+
+#analysis-scorecard .eyebrow {
+  color: #00e5ff;
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 
 .jawline-summary {
@@ -159,29 +170,29 @@ body.modal-open {
   gap: 10px;
   align-items: center;
   margin: 15px 0;
-  color: #aeb9d4;
+  color: #ffffff;
   font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .zone-row b {
-  color: #eef2ff;
+  color: #ffffff;
   text-align: right;
 }
 
 .zone-bar {
-  height: 7px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  background-color: #2a3449;
 }
 
 .zone-bar i {
   display: block;
   width: 0;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #72d8e1, #a995f5, #f28ec7);
-  box-shadow: 0 0 12px rgba(169, 149, 245, 0.7);
+  border-radius: 8px;
+  background: linear-gradient(90deg, #00e5ff, #b829ff);
   transition: width 600ms ease;
 }
 
@@ -299,11 +310,10 @@ body.modal-open {
 }
 
 .results-page .phase-card {
-  color: #dce4f7;
+  color: #ffffff;
   padding: 28px;
-  background: rgba(9, 15, 29, 0.82);
-  border-color: rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #2a3449;
+  background-color: #151c2c;
 }
 
 .results-page .phase-card h2,
@@ -1826,6 +1836,7 @@ h2 {
   }
 
   .results-card {
+    grid-template-columns: 1fr;
     margin-top: 38px;
     padding: 30px 20px;
   }
