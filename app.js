@@ -197,7 +197,7 @@ function renderRoutine(routine) {
   if (summary) summary.textContent = routine.summary || routine.programTitle || "Your personalized daily routine.";
   container.replaceChildren();
 
-  const days = Array.isArray(routine.days) ? routine.days.slice(0, 7) : [];
+  const days = Array.isArray(routine.days) ? routine.days : [];
   if (!days.length && Array.isArray(routine.phases)) {
     days.push(...routine.phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.phaseName || "Practice", exercises: phase.exercises || [] })));
   }
@@ -306,7 +306,7 @@ async function generateRoutine() {
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
     
     const systemPrompt = `You are an evidence-informed facial wellness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
-Create a 21-day habit-building plan, not a one-off routine. Return the first 7 days only so the app can reveal the plan progressively. Make the days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate.
+Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme must last at least 21 days and may be longer when appropriate. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement.
 Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
 You must respond ONLY in valid JSON matching this exact schema:
@@ -326,7 +326,7 @@ You must respond ONLY in valid JSON matching this exact schema:
     }]
   }]
 }
-Return exactly 7 day objects with dayNumber values 1 through 7.`;
+Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a programme durationDays field that matches the number of day objects. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
     const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
 
     // FETCHING FROM CLOUDFLARE WORKER
@@ -356,9 +356,10 @@ Return exactly 7 day objects with dayNumber values 1 through 7.`;
     jsonString = jsonString.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     
     const routine = JSON.parse(jsonString);
-    if (!routine.programTitle || !Array.isArray(routine.days)) {
-      throw new Error("AI returned an invalid 21-day programme.");
+    if (!routine.programTitle || !Array.isArray(routine.days) || routine.days.length < 21) {
+      throw new Error("AI returned an incomplete programme.");
     }
+    routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
     renderRoutine(routine);
     loading.hidden = true;
     content.hidden = false;
