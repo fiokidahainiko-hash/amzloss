@@ -1475,6 +1475,283 @@ h2 {
   }
 }
 
+/* Shared premium dark theme for the landing, survey, and scan flows. */
+body:not(.results-page) {
+  color: #ffffff;
+  background: #0a0d14;
+}
+
+body:not(.results-page) .site-nav,
+body:not(.results-page) .hero-content,
+body:not(.results-page) .features,
+body:not(.results-page) .site-footer,
+body:not(.results-page) .scan-shell,
+body:not(.results-page) .survey-shell {
+  color: #ffffff;
+}
+
+body:not(.results-page) .hero,
+body:not(.results-page).survey-page,
+body:not(.results-page).scan-page {
+  background: #0a0d14;
+}
+
+body:not(.results-page) .hero::before,
+body:not(.results-page) .hero::after {
+  opacity: 0.22;
+}
+
+body:not(.results-page) .brand,
+body:not(.results-page) .site-footer,
+body:not(.results-page) .privacy-pill,
+body:not(.results-page) .text-link {
+  color: #eef2ff;
+}
+
+body:not(.results-page) .privacy-pill {
+  border-color: #2a3449;
+  background: #121826;
+}
+
+body:not(.results-page) h1,
+body:not(.results-page) h2,
+body:not(.results-page) h3,
+body:not(.results-page) legend,
+body:not(.results-page) .scan-card h1,
+body:not(.results-page) .survey-card h1 {
+  color: #ffffff;
+}
+
+body:not(.results-page) .hero-copy,
+body:not(.results-page) .scan-subtitle,
+body:not(.results-page) .survey-intro > p:not(.eyebrow),
+body:not(.results-page) .feature-card p,
+body:not(.results-page) .scan-privacy,
+body:not(.results-page) .camera-panel-title {
+  color: #a0abc0;
+}
+
+body:not(.results-page) .survey-card,
+body:not(.results-page) .scan-card,
+body:not(.results-page) .feature-card,
+body:not(.results-page) .camera-panel {
+  border: 1px solid #2a3449;
+  background: #121826;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  backdrop-filter: none;
+}
+
+body:not(.results-page) .feature-card.card-blue,
+body:not(.results-page) .feature-card.card-purple,
+body:not(.results-page) .feature-card.card-mint {
+  background: #151c2c;
+}
+
+body:not(.results-page) .choice-card,
+body:not(.results-page) .shape-card {
+  color: #eef2ff;
+  border-color: #2a3449;
+  background: #1a2235;
+}
+
+body:not(.results-page) .choice-card:hover,
+body:not(.results-page) .choice-card:has(input:checked),
+body:not(.results-page) .shape-card:has(input:checked) {
+  color: #ffffff;
+  border-color: #00e5ff;
+  background: #202c43;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.16);
+}
+
+body:not(.results-page) .choice-card small,
+body:not(.results-page) .progress-meta,
+body:not(.results-page) .survey-error {
+  color: #a0abc0;
+}
+
+body:not(.results-page) .progress-track {
+  background: #2a3449;
+}
+
+body:not(.results-page) #progress-bar {
+  background: linear-gradient(90deg, #00e5ff, #b829ff);
+}
+
+body:not(.results-page) .scan-instructions {
+  border-color: #2a3449;
+  background: #151c2c;
+}
+
+body:not(.results-page) .scan-instructions-title,
+body:not(.results-page) .scan-status {
+  color: #00e5ff;
+}
+
+body:not(.results-page) .camera-panel {
+  border-color: #2a3449;
+}
+
+body:not(.results-page) .primary-button {
+  color: #061018;
+  background: linear-gradient(90deg, #00e5ff, #b829ff);
+  box-shadow: 0 12px 28px rgba(0, 229, 255, 0.2);
+}
+
+body:not(.results-page) .secondary-button,
+body:not(.results-page) .back-link {
+  color: #a0abc0;
+  border-color: #2a3449;
+}
+
+body:not(.results-page) input {
+  color: #ffffff;
+  border-color: #2a3449;
+  background: #1a2235;
+}
+
+body:not(.results-page) .hero h1,
+body:not(.results-page) .survey-card h1,
+body:not(.results-page) .scan-card h1 {
+  text-shadow: 0 0 30px rgba(0, 229, 255, 0.08);
+}
+
+body:not(.results-page) .hero h1 span,
+body:not(.results-page) .scan-card h1 span,
+body:not(.results-page) .eyebrow,
+body:not(.results-page) .eyebrow-line,
+body:not(.results-page) .step-number {
+  color: #00e5ff;
+}
+
+body:not(.results-page) .hero h1 span {
+  background: linear-gradient(90deg, #00e5ff, #b829ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+body:not(.results-page) .feature-grid {
+  gap: 16px;
+}
+
+body:not(.results-page) .feature-card {
+  min-height: 220px;
+  border-radius: 16px;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+body:not(.results-page) .feature-card:hover {
+  transform: translateY(-5px);
+  border-color: #00e5ff;
+  box-shadow: 0 18px 42px rgba(0, 229, 255, 0.12);
+}
+
+body:not(.results-page) .card-icon,
+body:not(.results-page) .card-accent {
+  color: #00e5ff;
+  background: linear-gradient(135deg, #00e5ff, #b829ff);
+}
+
+body:not(.results-page) .scan-instructions,
+body:not(.results-page) .quality-warning-card,
+body:not(.results-page) .scan-complete-loading {
+  color: #eef2ff;
+  border-radius: 12px;
+  background: #151c2c;
+}
+
+body:not(.results-page) .scan-instructions p,
+body:not(.results-page) .quality-warning-note,
+body:not(.results-page) .scan-complete-loading,
+body:not(.results-page) .scan-error {
+  color: #a0abc0;
+}
+
+body:not(.results-page) .scan-lens {
+  border-color: #00e5ff;
+  background: #0b101c;
+  box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.14), inset 0 0 40px rgba(0, 229, 255, 0.08);
+}
+
+body:not(.results-page) .scan-corner {
+  border-color: #00e5ff;
+}
+
+body:not(.results-page) #camera-video {
+  border-color: #2a3449;
+  background: #0b101c;
+  box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.16);
+}
+
+body:not(.results-page) .shape-card img {
+  opacity: 0.8;
+  filter: saturate(0.65) brightness(0.72);
+}
+
+body:not(.results-page) .shape-card span,
+body:not(.results-page) .choice-card span {
+  color: #ffffff;
+}
+
+body:not(.results-page) .secondary-button:hover,
+body:not(.results-page) .back-link:hover {
+  color: #00e5ff;
+  border-color: #00e5ff;
+}
+
+body:not(.results-page) .auth-dialog {
+  color: #ffffff;
+  border-color: #2a3449;
+  background: #121826;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5);
+  backdrop-filter: none;
+}
+
+body:not(.results-page) .auth-backdrop {
+  background: rgba(4, 7, 13, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+body:not(.results-page) .auth-close,
+body:not(.results-page) .auth-toggle,
+body:not(.results-page) .auth-panel,
+body:not(.results-page) .magic-link-group {
+  border-color: #2a3449;
+  background: #1a2235;
+}
+
+body:not(.results-page) .auth-close,
+body:not(.results-page) .auth-heading p,
+body:not(.results-page) .auth-privacy,
+body:not(.results-page) .auth-divider,
+body:not(.results-page) .inline-field label {
+  color: #a0abc0;
+}
+
+body:not(.results-page) .auth-tab.is-active,
+body:not(.results-page) .auth-submit {
+  color: #061018;
+  background: linear-gradient(90deg, #00e5ff, #b829ff);
+}
+
+body:not(.results-page) .google-button,
+body:not(.results-page) .auth-submit,
+body:not(.results-page) .magic-link-button {
+  border-color: #2a3449;
+}
+
+body:not(.results-page) .site-footer {
+  border-color: #2a3449;
+}
+
+@media (max-width: 720px) {
+  body:not(.results-page) .hero-content,
+  body:not(.results-page) .survey-card,
+  body:not(.results-page) .scan-card {
+    width: min(100% - 24px, 620px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
