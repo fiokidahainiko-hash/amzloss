@@ -28,6 +28,7 @@ html {
 
 body {
   margin: 0;
+  overflow-x: hidden;
   min-width: 320px;
   color: var(--ink);
   background: var(--page);
