@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280" role="img" aria-label="Facial exercise wireframe">
+  <g stroke="#a6c2ff" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path id="jaw-line" d="M48 112 C45 168 67 222 120 242 C173 222 195 168 192 112" />
+    <path id="cheek-line" d="M57 154 C76 139 91 139 105 151 M183 154 C164 139 149 139 135 151" />
+    <path id="eye-line" d="M62 118 C76 106 92 106 106 118 M134 118 C148 106 164 106 178 118" />
+    <path id="neck-line" d="M83 220 L78 267 M157 220 L162 267 M78 267 C103 276 137 276 162 267" />
+    <path d="M113 116 C108 143 107 158 120 164 C133 158 132 143 127 116" />
+    <path d="M99 187 C112 195 128 195 141 187" />
+    <path d="M111 82 C116 76 124 76 129 82" />
+  </g>
+  <g class="wireframe-arrows" stroke="#b9f4f0" fill="none" stroke-width="2" stroke-linecap="round">
+    <path d="M29 205 l-7 -8 m7 8 l8 -7" />
+    <path d="M211 205 l7 -8 m-7 8 l-8 -7" />
+  </g>
+</svg>
