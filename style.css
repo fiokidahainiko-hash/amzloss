@@ -300,6 +300,8 @@ body.modal-open {
 
 .results-page .phase-card {
   color: #dce4f7;
+  padding: 28px;
+  background: rgba(9, 15, 29, 0.82);
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
 }
@@ -308,6 +310,100 @@ body.modal-open {
 .results-page .phase-card p,
 .results-page .phase-duration {
   color: #dce4f7;
+}
+
+.exercise-list {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.exercise-item {
+  display: grid;
+  grid-template-columns: minmax(130px, 190px) 1fr;
+  gap: 24px;
+  align-items: center;
+  padding: 18px;
+  border: 1px solid rgba(166, 194, 255, 0.16);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(166, 194, 255, 0.08), rgba(169, 149, 245, 0.04));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.05), 0 12px 28px rgba(0, 0, 0, 0.18);
+}
+
+.exercise-visual {
+  display: grid;
+  min-height: 175px;
+  place-items: center;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(166, 194, 255, 0.13), transparent 68%);
+}
+
+.exercise-wireframe {
+  width: 145px;
+  height: 170px;
+  overflow: visible;
+}
+
+.exercise-wireframe use,
+.exercise-arrow {
+  fill: none;
+  stroke: #a6c2ff;
+  stroke-width: 2;
+}
+
+.exercise-arrow {
+  stroke: #b9f4f0;
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.active-jaw-lift #jaw-line,
+.active-cheek-slim #cheek-line,
+.active-eye-tighten #eye-line,
+.active-neck-stretch #neck-line {
+  animation: face-zone-pulse 1.5s ease-in-out infinite;
+  stroke: #b9f4f0;
+  filter: drop-shadow(0 0 5px rgba(185, 244, 240, 0.85));
+}
+
+.active-jaw-lift .exercise-arrow,
+.active-cheek-slim .exercise-arrow {
+  animation: arrow-pulse 1.5s ease-in-out infinite;
+  opacity: 1;
+}
+
+.exercise-details {
+  display: grid;
+  gap: 9px;
+}
+
+.exercise-details strong {
+  color: #fff;
+  font-size: 1rem;
+}
+
+.exercise-target {
+  color: #a995f5;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.exercise-details p {
+  margin: 0;
+  line-height: 1.65;
+}
+
+@keyframes face-zone-pulse {
+  0%, 100% { opacity: 0.55; stroke-width: 2; }
+  50% { opacity: 1; stroke-width: 4; }
+}
+
+@keyframes arrow-pulse {
+  0%, 100% { transform: translateY(3px); opacity: 0.35; }
+  50% { transform: translateY(-3px); opacity: 1; }
 }
 
 .routine-state,

@@ -212,14 +212,32 @@ function renderRoutine(routine) {
     list.className = "exercise-list";
     (Array.isArray(phase.exercises) ? phase.exercises : []).forEach((exercise) => {
       const item = document.createElement("li");
+      item.className = "exercise-item";
+
+      const visual = document.createElement("div");
+      visual.className = `exercise-visual ${exercise.visualType ? `active-${exercise.visualType.replace(/_/g, "-")}` : ""}`;
+      visual.innerHTML = `<svg class="exercise-wireframe" viewBox="0 0 240 280" role="img" aria-label="Facial exercise visualization">
+        <use href="assets/face-wireframe.svg#jaw-line" />
+        <use href="assets/face-wireframe.svg#cheek-line" />
+        <use href="assets/face-wireframe.svg#eye-line" />
+        <use href="assets/face-wireframe.svg#neck-line" />
+        <path class="exercise-arrow" d="M30 205 l-8 -8 m8 8 l9 -7 M210 205 l8 -8 m-8 8 l-9 -7" />
+      </svg>`;
+
+      const details = document.createElement("div");
+      details.className = "exercise-details";
       const name = document.createElement("strong");
       name.textContent = exercise.name || "Exercise";
+      const target = document.createElement("span");
+      target.className = "exercise-target";
+      target.textContent = exercise.targetArea || "Facial focus";
       const instructions = document.createElement("p");
       instructions.textContent = exercise.instructions || "Follow a gentle, comfortable range of motion.";
       const reps = document.createElement("span");
       reps.className = "exercise-reps";
       reps.textContent = exercise.reps || "As comfortable";
-      item.append(name, instructions, reps);
+      details.append(name, target, instructions, reps);
+      item.append(visual, details);
       list.append(item);
     });
 
