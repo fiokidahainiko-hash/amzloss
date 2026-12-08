@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Guided Debloat facial wellness exercise session.">
+  <title>Guided Exercise | Debloat</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
+  <meta name="theme-color" content="#0b0f19">
+  <style>
+    :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-width:320px; color:#fff; background:var(--bg); font-family:Inter,system-ui,sans-serif; }
+    [hidden] { display:none !important; }
+    .shell { width:min(100% - 32px,980px); margin:auto; padding:28px 0 64px; }
+    nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:28px; }
+    a { color:var(--muted); text-decoration:none; font-size:.85rem; } a:hover { color:var(--cyan); }
+    .brand { color:#fff; font-weight:700; font-size:1.25rem; } .dot { color:var(--cyan); }
+    .eyebrow { color:var(--cyan); font-size:.76rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+    h1 { margin:8px 0 10px; font-size:clamp(1.8rem,5vw,3rem); } h2 { margin:0 0 8px; }
+    .muted { color:var(--muted); line-height:1.6; }
+    .session { display:grid; grid-template-columns:minmax(240px, .85fr) 1.15fr; gap:28px; padding:clamp(22px,5vw,44px); border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 24px 70px rgba(0,0,0,.35); }
+    .visual { min-height:360px; display:grid; place-items:center; padding:22px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+    .face { width:min(100%,280px); overflow:visible; } .face path,.face circle { fill:none; stroke:#536078; stroke-width:2; stroke-linecap:round; transition:.35s; }
+    .face .highlight { stroke:var(--cyan); stroke-width:5; filter:drop-shadow(0 0 9px var(--cyan)); animation:pulse 1.8s infinite ease-in-out; }
+    .face .arrow { stroke:var(--purple); stroke-width:3; stroke-dasharray:7 7; animation:flow 1.2s linear infinite; }
+    @keyframes pulse { 50% { opacity:.45; } } @keyframes flow { to { stroke-dashoffset:-28; } }
+    .step { color:var(--purple); font-size:.78rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .meta { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; } .pill { padding:7px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:.78rem; }
+    .instructions { padding:16px; border-left:3px solid var(--cyan); border-radius:8px; background:var(--panel); color:#e9edf7; line-height:1.65; }
+    .progress { height:7px; margin:24px 0; overflow:hidden; border-radius:99px; background:var(--line); } .progress span { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--cyan),var(--purple)); transition:width .3s; }
+    button { width:100%; padding:14px 18px; border:0; border-radius:9px; color:#061018; background:linear-gradient(90deg,var(--cyan),var(--purple)); font-weight:800; cursor:pointer; } button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+    .complete { text-align:center; padding:25px 0; } .complete h2 { color:var(--cyan); }
+    @media (max-width:700px) { .session { grid-template-columns:1fr; } .visual { min-height:270px; } nav { margin-bottom:20px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <nav><a class="brand" href="index.html">debloat<span class="dot">.</span></a><a href="results.html">← Back to programme</a></nav>
+    <section id="session" class="session" hidden>
+      <div class="visual" aria-label="Animated movement guide">
+        <svg class="face" viewBox="0 0 240 300" role="img" aria-labelledby="visual-title">
+          <title id="visual-title">Animated facial movement guide</title>
+          <path d="M120 22C62 22 35 70 38 145c3 77 38 126 82 126s79-49 82-126c3-75-24-123-82-123Z"/>
+          <path id="zone-jaw" d="M40 151c7 71 39 113 80 113s73-42 80-113"/>
+          <path id="zone-cheek" d="M52 153c23-22 48-18 65 3M188 153c-23-22-48-18-65 3"/>
+          <path id="zone-eye" d="M61 112c17-14 35-14 51 0M179 112c-17-14-35-14-51 0"/>
+          <path id="zone-forehead" d="M73 70c29-20 65-20 94 0"/>
+          <path id="zone-neck" d="M88 264v27M152 264v27"/>
+          <path id="movement-arrow" class="arrow" d="M48 190c30 35 114 35 144 0"/>
+        </svg>
+      </div>
+      <div>
+        <div id="step-label" class="step"></div>
+        <h1 id="exercise-name"></h1>
+        <p id="day-focus" class="muted"></p>
+        <div class="meta"><span id="exercise-reps" class="pill"></span><span id="exercise-zone" class="pill"></span></div>
+        <div id="exercise-instructions" class="instructions"></div>
+        <div class="progress"><span id="progress-fill"></span></div>
+        <button id="complete-button" type="button">Complete Exercise</button>
+      </div>
+    </section>
+    <section id="loading" class="session"><div><p class="eyebrow">Guided session</p><h1>Loading your exercises…</h1></div></section>
+    <section id="complete" class="session complete" hidden><div><p class="eyebrow">Day complete</p><h2>🎉 You completed today’s routine!</h2><p class="muted">Beautiful work. Give your face and jaw a moment to relax, then return tomorrow for your next session.</p><a href="results.html">Return to programme</a></div></section>
+  </main>
+  <script>
+    const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
+    const routine = read("debloatRoutine") || {};
+    const day = read("debloatSelectedDay");
+    const exercises = Array.isArray(day?.exercises) ? day.exercises : [];
+    let step = 0;
+    const $ = (id) => document.getElementById(id);
+    const safeZone = (exercise) => ["jaw", "cheek", "eye", "forehead", "neck"].includes(exercise?.zone || exercise?.visualType) ? (exercise.zone || exercise.visualType) : "cheek";
+    function render() {
+      if (!day || !exercises.length) { $("loading").innerHTML = "<div><h1>No exercise day selected</h1><p class=muted>Return to your programme and choose a day to begin.</p><a href=results.html>Back to programme</a></div>"; return; }
+      $("loading").hidden = true; $("session").hidden = false;
+      const exercise = exercises[step], zone = safeZone(exercise);
+      $("step-label").textContent = `Step ${step + 1} of ${exercises.length}`;
+      $("exercise-name").textContent = exercise.name || "Gentle facial exercise";
+      $("day-focus").textContent = `Day ${day.dayNumber || ""}: ${day.focus || "Your guided practice"}`;
+      $("exercise-reps").textContent = exercise.reps || exercise.duration || "Move comfortably";
+      $("exercise-zone").textContent = `${zone} focus`;
+      $("exercise-instructions").textContent = exercise.instructions || "Move slowly and stay within a comfortable range.";
+      $("progress-fill").style.width = `${((step + 1) / exercises.length) * 100}%`;
+      document.querySelectorAll(".face [id^=zone-]").forEach((path) => path.classList.toggle("highlight", path.id === `zone-${zone}`));
+      $("movement-arrow").setAttribute("d", zone === "neck" ? "M120 276v-48M104 260l16 16 16-16" : zone === "forehead" ? "M70 72c30-25 70-25 100 0" : "M48 190c30 35 114 35 144 0");
+      $("complete-button").textContent = step === exercises.length - 1 ? "Complete Day" : "Complete Exercise →";
+    }
+    $("complete-button").addEventListener("click", () => { if (step < exercises.length - 1) { step += 1; render(); } else { localStorage.setItem(`debloatDayComplete-${day.dayNumber}`, "true"); $("session").hidden = true; $("complete").hidden = false; } });
+    render();
+  </script>
+</body>
+</html>

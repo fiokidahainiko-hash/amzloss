@@ -291,10 +291,22 @@
             { dayNumber: 3, focus: "Reset and recover", duration: "6 minutes", exercises: routine.cool?.length ? routine.cool : [fallbackExercises[2]] }
           ];
       days.forEach((day, index) => { day.dayNumber = Number(day.dayNumber) || index + 1; });
+      localStorage.setItem("debloatRoutine", JSON.stringify({ ...routine, days }));
       const timeline = document.createElement("nav"); timeline.className = "routine-timeline"; timeline.setAttribute("aria-label", "Programme days");
       const dayPanel = document.createElement("section"); dayPanel.className = "day-exercises";
-      const renderDay = (day, button) => { timeline.querySelectorAll(".day-tab").forEach((tab) => tab.classList.remove("is-active")); button.classList.add("is-active"); dayPanel.replaceChildren(); const heading = document.createElement("h2"); heading.textContent = `Day ${day.dayNumber}: ${day.focus || "Practice"}`; dayPanel.append(heading); const duration = document.createElement("p"); duration.className = "ai-summary"; duration.textContent = `Recommended time: ${day.duration || "As comfortable"}`; dayPanel.append(duration); const list = document.createElement("ul"); list.className = "exercise-list"; (day.exercises || []).forEach((exercise) => { const card = document.createElement("article"); card.className = "exercise-card"; card.tabIndex = 0; card.innerHTML = `<h4>${exercise.name}</h4><p>${exercise.instructions}</p><span class="reps">${exercise.reps}</span>`; card.addEventListener("mouseenter", () => showFaceMotion(exercise.zone)); card.addEventListener("focus", () => showFaceMotion(exercise.zone)); card.addEventListener("mouseleave", clearFaceMotion); card.addEventListener("blur", clearFaceMotion); const item = document.createElement("li"); item.append(card); list.append(item); }); dayPanel.append(list); };
-      days.forEach((day, index) => { const button = document.createElement("button"); button.className = "day-tab"; button.type = "button"; button.textContent = `Day ${day.dayNumber}`; button.addEventListener("click", () => renderDay(day, button)); timeline.append(button); if (index === 0) renderDay(day, button); });
+      days.forEach((day) => {
+        const button = document.createElement("button");
+        button.className = "day-tab";
+        button.type = "button";
+        button.textContent = `Day ${day.dayNumber}`;
+        button.setAttribute("aria-label", `Open exercises for day ${day.dayNumber}`);
+        button.addEventListener("click", () => {
+          localStorage.setItem("debloatSelectedDay", JSON.stringify(day));
+          window.location.href = "exercise.html";
+        });
+        timeline.append(button);
+      });
+      dayPanel.innerHTML = "<p class=\"ai-summary\">Select a day above to open its guided exercise session.</p>";
       root.append(timeline, dayPanel);
       showFaceMotion(zoneToExercise[weakest] || "cheek");
       document.getElementById("loading").hidden = true;
