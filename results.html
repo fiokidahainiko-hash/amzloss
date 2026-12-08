@@ -65,7 +65,7 @@
     <section class="dashboard-card">
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
-        <button id="install-app-button" class="program-button" type="button" hidden>Install Debloat App</button><p id="install-status" class="ai-summary" hidden></p>
+        <button id="install-app-button" class="program-button" type="button" hidden>Download Debloat App</button><p id="install-status" class="ai-summary" hidden></p>
         <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jawline Ratio</span><strong id="ui-jawline">--</strong></div><div class="program-panel"><div><span class="program-label">Your programme</span><strong id="program-duration">Planning your schedule...</strong></div><div class="countdown-box"><span>Days remaining</span><strong id="days-remaining">--</strong></div><p id="program-status">Your daily plan will be ready shortly.</p><div class="program-actions"><button id="reminder-button" class="program-button" type="button">Enable daily reminder</button><button id="review-button" class="program-button secondary" type="button">Leave a review</button></div><p id="reminder-status" class="ai-summary" hidden></p></div></section><section><h2 class="zones-title">6-Zone Breakdown</h2>
           <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="bar-val" id="val-cheeks">0%</span></div>
         </section></div>
@@ -168,8 +168,9 @@
       const installStatus = document.getElementById("install-status");
       const showMessage = (message) => { button.hidden = true; status.textContent = message; status.hidden = false; };
       const showInstallOption = () => {
-        if (installButton && !isStandalone) installButton.hidden = false;
-        if (installStatus && !isStandalone) { installStatus.textContent = "Install Debloat as an app to enable daily notifications on your phone."; installStatus.hidden = false; }
+        if (isStandalone) return;
+        if (installButton) { installButton.hidden = false; installButton.textContent = "Download Debloat App"; }
+        if (installStatus) { installStatus.textContent = "Install Debloat on your phone to receive daily reminders and use it like an app."; installStatus.hidden = false; }
       };
       if ((isIphone && !isStandalone) || !supported) {
         showMessage("Daily notifications are not supported in this browser yet.");
@@ -182,10 +183,11 @@
         return;
       }
       if (Notification.permission === "granted") {
-        button.textContent = "Reminders Active ✅";
+        button.textContent = "Receive Notifications ✅";
         button.disabled = true;
         return;
       }
+      button.textContent = "Receive Notifications";
       button.addEventListener("click", async () => {
         button.disabled = true;
         const permission = await Notification.requestPermission();
@@ -195,7 +197,7 @@
           const registration = await navigator.serviceWorker.ready;
           const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true });
           localStorage.setItem("debloatPushSubscription", JSON.stringify(subscription));
-          button.textContent = "Reminders Active ✅";
+          button.textContent = "Receive Notifications ✅"
           document.getElementById("program-status").textContent = "Daily reminders are enabled for this device.";
         } catch (error) {
           console.warn("Push subscription failed", error);
@@ -212,7 +214,7 @@
       deferredInstallPrompt = event;
       const button = document.getElementById("install-app-button");
       const status = document.getElementById("install-status");
-      if (button) { button.hidden = false; button.disabled = false; button.textContent = "Install Debloat App"; }
+      if (button) { button.hidden = false; button.disabled = false; button.textContent = "Download Debloat App"; }
       if (status) { status.textContent = "Install Debloat as an app to enable daily notifications on your phone."; status.hidden = false; }
     });
 
