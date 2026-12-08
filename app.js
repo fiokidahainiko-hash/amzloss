@@ -218,29 +218,38 @@ const MOCK_ROUTINE = {
 };
 
 function renderRoutine(routine) {
-  const summary = document.getElementById("routine-summary");
   const tabsContainer = document.getElementById("day-tabs");
   const exerciseContainer = document.getElementById("exercise-container");
   if (!tabsContainer || !exerciseContainer) return;
-  if (summary) summary.textContent = routine.summary || "Your personalized daily routine.";
+  let daysData = routine.days;
+  if (!daysData || !Array.isArray(daysData) || daysData.length === 0) {
+    console.warn("AI failed to return days array. Using fallback.");
+    daysData = [
+      { dayNumber: 1, focus: "Release & De-puff", exercises: [{ name: "Neck release", instructions: "Relax shoulders and tilt head.", reps: "5 reps" }] },
+      { dayNumber: 2, focus: "Jawline Activation", exercises: [{ name: "Jawline lift", instructions: "Look up and extend jaw.", reps: "3 holds" }] },
+      { dayNumber: 3, focus: "Symmetry Sculpt", exercises: [{ name: "Cheek lifter", instructions: "Smile and lift cheeks.", reps: "10 reps" }] },
+      { dayNumber: 4, focus: "Recovery", exercises: [{ name: "Facial massage", instructions: "Massage temples gently.", reps: "1 min" }] },
+      { dayNumber: 5, focus: "Deep Sculpt", exercises: [{ name: "Eye tightener", instructions: "Close eyes tightly.", reps: "8 reps" }] },
+      { dayNumber: 6, focus: "Lymphatic Drain", exercises: [{ name: "Balloon blowing", instructions: "Blow air into cheeks.", reps: "30 secs" }] },
+      { dayNumber: 7, focus: "Rest Day", exercises: [{ name: "Deep breathing", instructions: "Relax completely.", reps: "2 mins" }] }
+    ];
+  }
   tabsContainer.innerHTML = "";
   exerciseContainer.innerHTML = "";
-  const days = Array.isArray(routine.days) ? routine.days : [];
-  days.forEach((day, index) => {
+  daysData.forEach((day, index) => {
     const tab = document.createElement("button");
     tab.className = `day-tab ${index === 0 ? "active" : ""}`;
     tab.type = "button";
-    tab.textContent = `Day ${day.dayNumber || index + 1}`;
+    tab.textContent = `Day ${day.dayNumber}`;
     tab.onclick = () => showDay(index);
     tabsContainer.appendChild(tab);
   });
   function showDay(selectedIndex) {
     document.querySelectorAll(".day-tab").forEach((tab, index) => tab.classList.toggle("active", index === selectedIndex));
-    const day = days[selectedIndex];
-    if (!day) return;
-    exerciseContainer.innerHTML = `<h2 class="phase-title">Day ${day.dayNumber}: ${day.focus || "Practice"}</h2><p class="day-duration">Recommended time: ${day.duration || "5-10 minutes"}</p><div class="exercise-list">${(day.exercises || []).map((exercise) => `<div class="exercise-card"><div><h4>${exercise.name || "Exercise"}</h4><p>${exercise.instructions || "Move slowly and stay comfortable."}</p></div><span class="reps">${exercise.reps || exercise.duration || "As comfortable"}</span></div>`).join("")}</div>`;
+    const day = daysData[selectedIndex];
+    exerciseContainer.innerHTML = `<h2 style="color:#00e5ff;margin-bottom:5px;">Day ${day.dayNumber}: ${day.focus}</h2><p style="color:#a0abc0;margin-bottom:20px;">Complete today's routine gently.</p><div class="exercise-list" style="display:flex;flex-direction:column;gap:15px;">${(day.exercises || []).map((ex) => `<div class="exercise-card" style="background:#121826;border-left:4px solid #00e5ff;padding:20px;border-radius:8px;"><div style="display:flex;justify-content:space-between;align-items:flex-start;"><div><h4 style="color:#fff;margin:0 0 5px 0;font-size:1.1rem;">${ex.name || "Exercise"}</h4><p style="color:#a0abc0;margin:0;font-size:.95rem;">${ex.instructions || "Move slowly and stay comfortable."}</p></div><span style="color:#b829ff;font-weight:bold;font-size:.9rem;white-space:nowrap;">${ex.reps || "As comfortable"}</span></div></div>`).join("")}</div>`;
   }
-  if (days.length) showDay(0);
+  if (daysData.length > 0) showDay(0);
 }
 
 function renderAnalysisScorecard(zoneAnalysis = null) {
