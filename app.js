@@ -197,11 +197,14 @@ function initSurvey() {
 }
 
 const MOCK_ROUTINE = {
-  programTitle: "Your 21-Day Facial Wellness Plan",
+  programTitle: "Your 7-Day Facial Wellness Plan",
+  totalDuration: 7,
+  durationDays: 7,
   days: Array.from({ length: 7 }, (_, index) => ({
     dayNumber: index + 1,
-    focus: index < 2 ? "Release and prepare" : index < 5 ? "Build control" : "Integrate and reset",
-    exercises: [{ name: "Gentle facial reset", visualType: index % 2 ? "cheek" : "jaw", targetArea: "Facial focus", instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps: `${6 + index} minutes` }]
+    focus: ["Release and prepare", "Cheek mobility", "Jaw control", "Eye and brow reset", "Neck length and posture", "Balanced facial control", "Integrate and recover"][index],
+    duration: `${6 + index} minutes`,
+    exercises: [{ name: ["Neck lengthener", "Cheek air sweep", "Gentle jaw glide", "Eye focus reset", "Posture lengthener", "Balanced cheek lift", "Full-face reset"][index], visualType: ["neck", "cheek", "jaw", "eye", "neck", "cheek", "forehead"][index], targetArea: "Facial focus", instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps: `${6 + index} minutes` }]
   })),
   summary: "A complete, goal-focused routine built from your private facial analysis.",
   phases: [
@@ -234,6 +237,16 @@ function renderRoutine(routine) {
   container.replaceChildren();
 
   const days = Array.isArray(routine.days) ? routine.days : [];
+  const declaredDuration = Number(routine.durationDays || routine.totalDuration);
+  const totalDays = Number.isFinite(declaredDuration) && declaredDuration > 0 ? declaredDuration : days.length;
+  const durationElement = document.getElementById("program-duration");
+  const remainingElement = document.getElementById("days-remaining");
+  if (durationElement) {
+    durationElement.textContent = totalDays > days.length
+      ? `${days.length}-Day Programme (Week 1 of ${Math.ceil(totalDays / days.length)})`
+      : `${totalDays}-day daily programme`;
+  }
+  if (remainingElement) remainingElement.textContent = totalDays;
   if (!days.length && Array.isArray(routine.phases)) {
     days.push(...routine.phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.phaseName || "Practice", exercises: phase.exercises || [] })));
   }
@@ -347,8 +360,10 @@ Use the user's complete survey answers and private facial scan scores. Do not di
 
 You must respond ONLY in valid JSON matching this exact schema:
 {
-  "programTitle": "21-Day ... Plan",
+  "programTitle": "7-Day ... Plan",
   "summary": "A concise, goal-specific explanation of the plan.",
+  "totalDuration": "7 days",
+  "durationDays": 7,
   "days": [{
     "dayNumber": 1,
     "focus": "Release and prepare",
@@ -362,7 +377,7 @@ You must respond ONLY in valid JSON matching this exact schema:
     }]
   }]
 }
-Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a programme durationDays field that matches the number of day objects. The number of days may be shorter or longer than 21. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
+You must return exactly one entry in the days array for every day of the program. If you recommend a 7-day program, you MUST output 7 full days of exercises. Do not truncate the array. Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a totalDuration and durationDays field matching the programme length and the number of day objects. The number of days may be shorter or longer than 21. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
     const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
 
     // FETCHING FROM CLOUDFLARE WORKER

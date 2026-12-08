@@ -285,11 +285,12 @@
       ];
       const days = Array.isArray(routine.days) && routine.days.length
         ? routine.days
-        : [
-            { dayNumber: 1, focus: "Prepare and release", duration: "8 minutes", exercises: routine.warmup?.length ? routine.warmup : [fallbackExercises[0]] },
-            { dayNumber: 2, focus: "Build gentle control", duration: "10 minutes", exercises: routine.main?.length ? routine.main : [fallbackExercises[1]] },
-            { dayNumber: 3, focus: "Reset and recover", duration: "6 minutes", exercises: routine.cool?.length ? routine.cool : [fallbackExercises[2]] }
-          ];
+        : Array.from({ length: 7 }, (_, index) => ({
+            dayNumber: index + 1,
+            focus: ["Prepare and release", "Cheek mobility", "Jaw control", "Eye and brow reset", "Neck length and posture", "Balanced facial control", "Integrate and recover"][index],
+            duration: `${8 + (index % 4)} minutes`,
+            exercises: [[fallbackExercises[0]], [fallbackExercises[1]], [fallbackExercises[2]], [fallbackExercises[1]], [fallbackExercises[0]], [fallbackExercises[2]], [fallbackExercises[1]]][index]
+          }));
       days.forEach((day, index) => { day.dayNumber = Number(day.dayNumber) || index + 1; });
       localStorage.setItem("debloatRoutine", JSON.stringify({ ...routine, days }));
       const timeline = document.createElement("nav"); timeline.className = "routine-timeline"; timeline.setAttribute("aria-label", "Programme days");
