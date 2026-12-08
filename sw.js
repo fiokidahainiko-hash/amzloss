@@ -1,14 +1,70 @@
-const CACHE_NAME = "debloat-pwa-v1";
+// 1. PWA Caching (Makes the app installable and fast)
+const CACHE_NAME = 'debloat-v1';
+const ASSETS_TO_CACHE = [
+  '/',
+  '/index.html',
+  '/style.css',
+  '/app.js',
+  '/manifest.json',
+  '/assets/icon-192x192.png',
+  '/assets/icon-512x512.png',
+  '/assets/logo.svg'
+];
 
-self.addEventListener("install", (event) => {
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.addAll(ASSETS_TO_CACHE);
+    })
+  );
   self.skipWaiting();
 });
 
-self.addEventListener("activate", (event) => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-self.addEventListener("fetch", (event) => {
-  // Keep network behavior unchanged while satisfying the PWA service-worker requirement.
-  event.respondWith(fetch(event.request));
+self.addEventListener('fetch', (event) => {
+  // Only intercept GET requests for our own domain
+  if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) {
+    return;
+  }
+  event.respondWith(
+    caches.match(event.request).then((response) => {
+      return response || fetch(event.request);
+    })
+  );
+});
+
+// 2. Push Notifications (Receives the push from Cloudflare)
+self.addEventListener('push', function(event) {
+  if (event.data) {
+    const data = event.data.json();
+    const options = {
+      body: data.body,
+      icon: '/assets/icon-192x192.png', // Make sure this icon exists!
+      badge: '/assets/icon-192x192.png',
+      data: { url: data.url || 'https://amzloss.com/results.html' }
+    };
+    event.waitUntil(self.registration.showNotification(data.title, options));
+  }
+});
+
+// 3. Handle Clicking the Notification
+self.addEventListener('notificationclick', function(event) {
+  event.notification.close();
+  event.waitUntil(
+    clients.matchAll({ type: 'window' }).then(windowClients => {
+      // If the app is already open, focus it. Otherwise, open a new window.
+      for (var i = 0; i < windowClients.length; i++) {
+        var client = windowClients[i];
+        if (client.url === event.notification.data.url && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(event.notification.data.url);
+      }
+    })
+  );
 });
