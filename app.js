@@ -306,7 +306,7 @@ function renderRoutine(routine) {
   container.append(timeline, exercisesPanel);
 }
 
-function renderAnalysisScorecard() {
+function renderAnalysisScorecard(zoneAnalysis = null) {
   const symmetryElement = document.getElementById("ui-symmetry");
   const jawlineElement = document.getElementById("ui-jawline");
   const insightElement = document.getElementById("ai-insight");
@@ -323,13 +323,17 @@ function renderAnalysisScorecard() {
   const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
   symmetryElement.textContent = `${symmetryScore}%`;
   jawlineElement.textContent = jawlineRatio.toFixed(2);
-  const zoneScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
+  const fallbackScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
+  const zoneScores = Object.fromEntries(Object.entries(fallbackScores).map(([zone, score]) => [zone, Number(zoneAnalysis?.[zone]?.score ?? score)]));
+  const statusFor = (score) => score >= 90 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs Work";
   Object.entries(zoneScores).forEach(([zone, score]) => {
     const value = Math.max(0, Math.min(100, Number(score) || 0));
-    const bar = document.getElementById(`zone-${zone}`);
-    const label = document.getElementById(`zone-${zone}-value`);
+    const bar = document.getElementById(`bar-${zone}`);
+    const label = document.getElementById(`val-${zone}`);
+    const badge = document.getElementById(`badge-${zone}`);
     if (bar) bar.style.width = `${value}%`;
     if (label) label.textContent = `${value}%`;
+    if (badge) { const status = zoneAnalysis?.[zone]?.status || statusFor(value); badge.textContent = status; badge.className = `badge ${status.toLowerCase().replace(/\s+/g, "-")}`; badge.title = zoneAnalysis?.[zone]?.insight || "Score based on facial symmetry measurements."; }
   });
   const strongest = Object.entries(zoneScores).sort((first, second) => second[1] - first[1])[0][0];
   const weakest = Object.entries(zoneScores).sort((first, second) => first[1] - second[1])[0][0];
@@ -355,13 +359,21 @@ async function generateRoutine() {
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
     
     const systemPrompt = `You are an evidence-informed facial wellness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
-Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme may be shorter or longer than 21 days; choose the duration that is most appropriate for this individual and explain the reasoning in the summary. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement.
+Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme may be shorter or longer than 21 days; choose the duration that is most appropriate for this individual and explain the reasoning in the summary. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement. You are an expert facial analyst. Look at the user's scan results (symmetryScore, jawlineRatio, zoneScores). For each of the 6 zones (eyes, nose, mouth, jaw, brows, cheeks), generate a score (0-100), a status ('Excellent', 'Good', 'Fair', or 'Needs Work' based on the score), and a 1-sentence insight.
 Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
 You must respond ONLY in valid JSON matching this exact schema:
 {
   "programTitle": "7-Day ... Plan",
   "summary": "A concise, goal-specific explanation of the plan.",
+  "zoneAnalysis": {
+    "eyes": { "score": 85, "status": "Good", "insight": "Your eye level is highly symmetrical." },
+    "nose": { "score": 85, "status": "Good", "insight": "Your nose alignment is balanced." },
+    "mouth": { "score": 85, "status": "Good", "insight": "Your mouth parity is well balanced." },
+    "jaw": { "score": 95, "status": "Excellent", "insight": "Strong, well-defined jaw angle." },
+    "brows": { "score": 85, "status": "Good", "insight": "Your brow arch is even." },
+    "cheeks": { "score": 85, "status": "Good", "insight": "Your cheek width is balanced." }
+  },
   "totalDuration": "7 days",
   "durationDays": 7,
   "days": [{
@@ -412,6 +424,7 @@ You must return exactly one entry in the days array for every day of the program
     }
     routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
     renderRoutine(routine);
+    renderAnalysisScorecard(routine.zoneAnalysis);
     loading.hidden = true;
     content.hidden = false;
   } catch (error) {
@@ -424,6 +437,7 @@ You must return exactly one entry in the days array for every day of the program
     const previewRoutine = structuredClone(MOCK_ROUTINE);
     previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
     renderRoutine(previewRoutine);
+    renderAnalysisScorecard(previewRoutine.zoneAnalysis);
     
     loading.hidden = true;
     content.hidden = false;
@@ -560,9 +574,9 @@ function calculateFacialMetrics(landmarks) {
 
   const eyeLevel = scoreDifference(Math.abs(
     Math.atan2(point(33).y - point(263).y, point(33).x - point(263).x)
-  ), 0.08);
-  const noseDeviation = scoreDifference(Math.abs(point(1).x - faceMidline), 0.08);
-  const mouthParity = scoreDifference(Math.abs(point(61).y - point(291).y), 0.08);
+  ), 0.25);
+  const noseDeviation = scoreDifference(Math.abs(point(1).x - faceMidline), 0.25);
+  const mouthParity = scoreDifference(Math.abs(point(61).y - point(291).y), 0.25);
   const jawAngle = scoreDifference(Math.abs(angle(234, 152, 172) - angle(454, 152, 397)), 0.35);
   const browArch = scoreDifference(Math.abs(point(105).y - point(334).y), 0.1);
   const cheekWidth = scoreDifference(Math.abs(distance(234, 1) - distance(454, 1)), 0.12);
