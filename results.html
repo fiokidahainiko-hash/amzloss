@@ -268,8 +268,17 @@
       document.getElementById("ui-symmetry").textContent = `${Number(data.symmetryScore) || 85}%`;
       document.getElementById("ui-jawline").textContent = Number(data.jawlineRatio) ? Number(data.jawlineRatio).toFixed(2) : "1.20";
       Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
-      let routine = fallback;
-      try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
+      const fallbackPool = [...(fallback.warmup || []), ...(fallback.main || []), ...(fallback.cool || [])];
+      const fallbackDays = Array.from({ length: 7 }, (_, index) => ({
+        dayNumber: index + 1,
+        focus: ["Release & De-puff", "Jawline Activation", "Cheek Mobility", "Eye & Brow Reset", "Neck Length & Posture", "Balanced Facial Control", "Integrate & Recover"][index],
+        duration: `${5 + index} mins`,
+        exercises: [fallbackPool[index % Math.max(fallbackPool.length, 1)] || { name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }]
+      }));
+      const immediateFallback = { ...fallback, programTitle: "7-Day Debloat & Sculpt", summary: "A gentle routine curated for your goals.", totalDuration: "7-Day Program (Week 1)", durationDays: 7, days: fallbackDays };
+      try { renderRoutine(immediateFallback); } catch (error) { console.error("[Results] Fallback routine could not render:", error); }
+      let routine = immediateFallback;
+      try { routine = normalizeRoutine(await askCurator(profile, data, goal), immediateFallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
       if (!routine || !Array.isArray(routine.days) || !routine.days.length) {
         const fallbackExercises = [
           ...(fallback.warmup || []),
@@ -292,6 +301,7 @@
           }))
         };
       }
+      routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: Number(day.dayNumber) || index + 1, exercises: Array.isArray(day.exercises) && day.exercises.length ? day.exercises : [{ name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }] }));
       const program = { durationDays: routine.days.length, startDate, reminders: Boolean(savedProgram.reminders) };
       localStorage.setItem("debloatProgram", JSON.stringify(program));
       const availableDays = Array.isArray(routine.days) ? routine.days.length : program.durationDays;
