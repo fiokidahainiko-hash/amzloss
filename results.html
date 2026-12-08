@@ -205,13 +205,27 @@
       Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
       let routine = fallback;
       try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
+      if (!routine || (!Array.isArray(routine.days) && !routine.warmup && !routine.main && !routine.cool)) {
+        routine = { ...fallback, days: [] };
+      }
       const program = { durationDays: routine.durationDays || durationDays, startDate, reminders: Boolean(savedProgram.reminders) };
       localStorage.setItem("debloatProgram", JSON.stringify(program));
       document.getElementById("program-duration").textContent = `${program.durationDays}-day daily programme`;
       document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + program.durationDays * 86400000 - Date.now()) / 86400000));
       document.getElementById("ui-summary").textContent = `${routine.programTitle ? routine.programTitle + ". " : ""}${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
       const root = document.getElementById("routine-container");
-      const days = Array.isArray(routine.days) ? routine.days : [];
+      const fallbackExercises = [
+        { name: "Neck lengthener", visualType: "neck", instructions: "Sit tall, lower your shoulders, and breathe slowly.", reps: "6 breaths" },
+        { name: "Gentle cheek release", visualType: "cheek", instructions: "Smile softly, lift the cheeks gently, then relax completely.", reps: "2 sets of 8" },
+        { name: "Jaw unwind", visualType: "jaw", instructions: "Keep your teeth apart and massage the jaw hinge gently.", reps: "45 seconds" }
+      ];
+      const days = Array.isArray(routine.days) && routine.days.length
+        ? routine.days
+        : [
+            { dayNumber: 1, focus: "Prepare and release", duration: "8 minutes", exercises: routine.warmup?.length ? routine.warmup : [fallbackExercises[0]] },
+            { dayNumber: 2, focus: "Build gentle control", duration: "10 minutes", exercises: routine.main?.length ? routine.main : [fallbackExercises[1]] },
+            { dayNumber: 3, focus: "Reset and recover", duration: "6 minutes", exercises: routine.cool?.length ? routine.cool : [fallbackExercises[2]] }
+          ];
       days.forEach((day, index) => { day.dayNumber = Number(day.dayNumber) || index + 1; });
       const timeline = document.createElement("nav"); timeline.className = "routine-timeline"; timeline.setAttribute("aria-label", "Programme days");
       const dayPanel = document.createElement("section"); dayPanel.className = "day-exercises";
