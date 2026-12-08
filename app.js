@@ -3,6 +3,42 @@
  * This file only requests a local camera preview. No image or video data is uploaded.
  */
 
+let deferredPrompt;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredPrompt = event;
+  const installButton = document.getElementById("install-app-btn");
+  if (installButton) installButton.style.display = "inline-block";
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredPrompt = undefined;
+  const installButton = document.getElementById("install-app-btn");
+  if (installButton) installButton.style.display = "none";
+  console.log("App installed successfully");
+});
+
+function setupInstallAppButton() {
+  const installButton = document.getElementById("install-app-btn");
+  if (!installButton) return;
+
+  installButton.addEventListener("click", async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = undefined;
+    installButton.style.display = "none";
+  });
+
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (isIos && !isStandalone) {
+    const hint = document.getElementById("ios-install-hint");
+    if (hint) hint.hidden = false;
+  }
+}
+
 function showCameraWarning(message) {
   const warning = document.getElementById("camera-warning");
   const container = document.getElementById("camera-container");
@@ -721,6 +757,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initResults();
   initScan();
   initQualityWarning();
+  setupInstallAppButton();
 
   const startCameraButton = document.getElementById("start-camera-btn");
   if (startCameraButton) {
