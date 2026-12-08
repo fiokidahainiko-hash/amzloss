@@ -440,7 +440,8 @@ function initScan() {
       symmetry: "85%",
       symmetryScore: 85,
       puffiness: "moderate",
-      target: "Jawline"
+      target: "Jawline",
+      livenessScore: 100
     };
     localStorage.setItem("scanResults", JSON.stringify(scanResults));
     completeButton.disabled = true;
@@ -621,7 +622,13 @@ async function startCameraScan() {
     const context = canvas.getContext("2d");
     let detectedFrames = 0;
     let scannerPhase = 0;
-
+    let livenessState = 0;
+    let smileBaseline = null;
+    let stateFrames = 0;
+    const livenessInstruction = document.getElementById("liveness-instruction");
+    const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
+    const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
+    const livenessProgress = () => [0, 25, 50, 75, 100][livenessState];
     const detectFrame = () => {
       frameCount += 1;
       scannerPhase += 0.035;
@@ -686,6 +693,11 @@ async function startCameraScan() {
           context.arc(centerX, centerY, radius + 8 + Math.sin(scannerPhase) * 3, 0, Math.PI * 2);
           context.strokeStyle = "rgba(170, 225, 225, 0.22)";
           context.stroke();
+           context.beginPath();
+           context.arc(centerX, centerY, radius + 16, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * livenessProgress() / 100));
+           context.strokeStyle = "#00e5ff";
+           context.lineWidth = 5;
+           context.stroke();
         }
 
         if (results.faceLandmarks?.length) {
@@ -698,8 +710,7 @@ async function startCameraScan() {
           context.lineWidth = 1;
           context.stroke();
           context.setLineDash([]);
-
-          if (completeButton) completeButton.disabled = true;
+           if (completeButton) completeButton.disabled = livenessState < 4;
           if (!quality.isCloseEnough) {
             if (status) status.textContent = "Move closer to the camera";
             window.requestAnimationFrame(detectFrame);
