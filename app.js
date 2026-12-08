@@ -231,79 +231,28 @@ const MOCK_ROUTINE = {
 
 function renderRoutine(routine) {
   const summary = document.getElementById("routine-summary");
-  const container = document.getElementById("routine-phases") || document.getElementById("routine-container");
-  if (!container) return;
-  if (summary) summary.textContent = routine.summary || routine.programTitle || "Your personalized daily routine.";
-  container.replaceChildren();
-
+  const tabsContainer = document.getElementById("day-tabs");
+  const exerciseContainer = document.getElementById("exercise-container");
+  if (!tabsContainer || !exerciseContainer) return;
+  if (summary) summary.textContent = routine.summary || "Your personalized daily routine.";
+  tabsContainer.innerHTML = "";
+  exerciseContainer.innerHTML = "";
   const days = Array.isArray(routine.days) ? routine.days : [];
-  const declaredDuration = Number(routine.durationDays || routine.totalDuration);
-  const totalDays = Number.isFinite(declaredDuration) && declaredDuration > 0 ? declaredDuration : days.length;
-  const durationElement = document.getElementById("program-duration");
-  const remainingElement = document.getElementById("days-remaining");
-  if (durationElement) {
-    durationElement.textContent = totalDays > days.length
-      ? `${days.length}-Day Programme (Week 1 of ${Math.ceil(totalDays / days.length)})`
-      : `${totalDays}-day daily programme`;
-  }
-  if (remainingElement) remainingElement.textContent = totalDays;
-  if (!days.length && Array.isArray(routine.phases)) {
-    days.push(...routine.phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.phaseName || "Practice", exercises: phase.exercises || [] })));
-  }
-  if (!days.length) return;
-
-  const timeline = document.createElement("nav");
-  timeline.className = "routine-timeline";
-  timeline.setAttribute("aria-label", "Programme days");
-  const exercisesPanel = document.createElement("section");
-  exercisesPanel.className = "day-exercises";
-  const renderDay = (day, button) => {
-    timeline.querySelectorAll(".day-tab").forEach((tab) => tab.classList.remove("is-active"));
-    button.classList.add("is-active");
-    exercisesPanel.replaceChildren();
-    const heading = document.createElement("h2");
-    heading.textContent = `Day ${day.dayNumber}: ${day.focus || "Practice"}`;
-    exercisesPanel.append(heading);
-    const list = document.createElement("ul");
-    list.className = "exercise-list";
-    (Array.isArray(day.exercises) ? day.exercises : []).forEach((exercise) => {
-      const item = document.createElement("li");
-      item.className = "exercise-item";
-      const details = document.createElement("div");
-      details.className = "exercise-details";
-      const name = document.createElement("strong");
-      name.textContent = exercise.name || "Exercise";
-      const target = document.createElement("span");
-      target.className = "exercise-target";
-      target.textContent = exercise.targetArea || exercise.visualType || "Facial focus";
-      const instructions = document.createElement("p");
-      instructions.textContent = exercise.instructions || "Move slowly and stay comfortable.";
-      const reps = document.createElement("span");
-      reps.className = "exercise-reps";
-      reps.textContent = exercise.reps || exercise.duration || "As comfortable";
-      details.append(name, target, instructions, reps);
-      item.append(details);
-      const zone = document.getElementById(exercise.visualType || exercise.zone);
-      const clear = () => document.querySelectorAll("#face-visualizer path").forEach((path) => { path.className.baseVal = ""; });
-      const activate = () => { clear(); if (zone) zone.classList.add(`active-${exercise.visualType || exercise.zone}`); };
-      item.addEventListener("mouseenter", activate);
-      item.addEventListener("focus", activate);
-      item.addEventListener("mouseleave", clear);
-      item.addEventListener("blur", clear);
-      list.append(item);
-    });
-    exercisesPanel.append(list);
-  };
   days.forEach((day, index) => {
-    const button = document.createElement("button");
-    button.className = "day-tab";
-    button.type = "button";
-    button.textContent = `Day ${day.dayNumber || index + 1}`;
-    button.addEventListener("click", () => renderDay(day, button));
-    timeline.append(button);
-    if (index === 0) renderDay(day, button);
+    const tab = document.createElement("button");
+    tab.className = `day-tab ${index === 0 ? "active" : ""}`;
+    tab.type = "button";
+    tab.textContent = `Day ${day.dayNumber || index + 1}`;
+    tab.onclick = () => showDay(index);
+    tabsContainer.appendChild(tab);
   });
-  container.append(timeline, exercisesPanel);
+  function showDay(selectedIndex) {
+    document.querySelectorAll(".day-tab").forEach((tab, index) => tab.classList.toggle("active", index === selectedIndex));
+    const day = days[selectedIndex];
+    if (!day) return;
+    exerciseContainer.innerHTML = `<h2 class="phase-title">Day ${day.dayNumber}: ${day.focus || "Practice"}</h2><p class="day-duration">Recommended time: ${day.duration || "5-10 minutes"}</p><div class="exercise-list">${(day.exercises || []).map((exercise) => `<div class="exercise-card"><div><h4>${exercise.name || "Exercise"}</h4><p>${exercise.instructions || "Move slowly and stay comfortable."}</p></div><span class="reps">${exercise.reps || exercise.duration || "As comfortable"}</span></div>`).join("")}</div>`;
+  }
+  if (days.length) showDay(0);
 }
 
 function renderAnalysisScorecard(zoneAnalysis = null) {
@@ -359,7 +308,7 @@ async function generateRoutine() {
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
     
     const systemPrompt = `You are an evidence-informed facial wellness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
-Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme may be shorter or longer than 21 days; choose the duration that is most appropriate for this individual and explain the reasoning in the summary. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement. You are an expert facial analyst. Look at the user's scan results (symmetryScore, jawlineRatio, zoneScores). For each of the 6 zones (eyes, nose, mouth, jaw, brows, cheeks), generate a score (0-100), a status ('Excellent', 'Good', 'Fair', or 'Needs Work' based on the score), and a 1-sentence insight.
+Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme may be shorter or longer than 21 days; choose the duration that is most appropriate for this individual and explain the reasoning in the summary. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement. You must ALWAYS generate exactly 7 days for Week 1. Set totalDuration to '7-Day Program (Week 1)'. You are an expert facial analyst. Look at the user's scan results (symmetryScore, jawlineRatio, zoneScores). For each of the 6 zones (eyes, nose, mouth, jaw, brows, cheeks), generate a score (0-100), a status ('Excellent', 'Good', 'Fair', or 'Needs Work' based on the score), and a 1-sentence insight.
 Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
 You must respond ONLY in valid JSON matching this exact schema:
