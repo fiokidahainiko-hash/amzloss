@@ -197,36 +197,24 @@ function initSurvey() {
 }
 
 const MOCK_ROUTINE = {
-  programTitle: "Your 7-Day Facial Wellness Plan",
-  totalDuration: 7,
+  programTitle: "7-Day Debloat & Sculpt",
+  summary: "A gentle routine curated for your goals.",
+  totalDuration: "7-Day Program (Week 1)",
   durationDays: 7,
-  days: Array.from({ length: 7 }, (_, index) => ({
+  days: [
+    ["Release & De-puff", "Neck release", "neck", "5 reps"],
+    ["Jawline Activation", "Jawline lift", "jaw", "10 reps"],
+    ["Cheek Mobility", "Cheek air sweep", "cheek", "30 seconds"],
+    ["Eye & Brow Reset", "Eye focus reset", "eye", "5 cycles"],
+    ["Neck Length & Posture", "Neck lengthener", "neck", "6 breaths"],
+    ["Balanced Facial Control", "Balanced cheek lift", "cheek", "8 reps"],
+    ["Integrate & Recover", "Full-face reset", "forehead", "6 breaths"]
+  ].map(([focus, name, visualType, reps], index) => ({
     dayNumber: index + 1,
-    focus: ["Release and prepare", "Cheek mobility", "Jaw control", "Eye and brow reset", "Neck length and posture", "Balanced facial control", "Integrate and recover"][index],
-    duration: `${6 + index} minutes`,
-    exercises: [{ name: ["Neck lengthener", "Cheek air sweep", "Gentle jaw glide", "Eye focus reset", "Posture lengthener", "Balanced cheek lift", "Full-face reset"][index], visualType: ["neck", "cheek", "jaw", "eye", "neck", "cheek", "forehead"][index], targetArea: "Facial focus", instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps: `${6 + index} minutes` }]
-  })),
-  summary: "A complete, goal-focused routine built from your private facial analysis.",
-  phases: [
-    { phaseName: "Warm-up", duration: "4 minutes", exercises: [
-      { name: "Neck lengthener", visualType: "neck", targetArea: "Neck", instructions: "Sit tall and gently lengthen the back of your neck while lowering your shoulders.", reps: "6 slow breaths" },
-      { name: "Brow release", visualType: "forehead", targetArea: "Forehead", instructions: "Lift your brows softly, then release all forehead tension with a slow exhale.", reps: "8 repetitions" },
-      { name: "Eye focus reset", visualType: "eye", targetArea: "Eyes", instructions: "Look left, center, right, and center without moving your head.", reps: "5 cycles" },
-      { name: "Cheek warm-up", visualType: "cheek", targetArea: "Cheeks", instructions: "Inflate both cheeks gently, then move the air from side to side.", reps: "30 seconds" }
-    ] },
-    { phaseName: "Main", duration: "8 minutes", exercises: [
-      { name: "Jawline lift", visualType: "jaw", targetArea: "Jawline", instructions: "Look slightly upward, extend the lower jaw, and hold without straining.", reps: "3 holds of 10 seconds" },
-      { name: "Cheek sculpt", visualType: "cheek", targetArea: "Cheeks", instructions: "Smile gently while lifting the cheek muscles toward the eyes, then release.", reps: "12 repetitions" },
-      { name: "Eye tightening hold", visualType: "eye", targetArea: "Eyes", instructions: "Place relaxed fingers beside the eyes and softly narrow the eyes against light resistance.", reps: "8 holds of 5 seconds" },
-      { name: "Forehead smoother", visualType: "forehead", targetArea: "Forehead", instructions: "Place fingertips above the brows and gently smooth upward while relaxing the brow.", reps: "10 repetitions" }
-    ] },
-    { phaseName: "Cool-down", duration: "4 minutes", exercises: [
-      { name: "Platysma release", visualType: "neck", targetArea: "Neck", instructions: "Tilt the head back slightly, lengthen the throat, and breathe into the release.", reps: "5 breaths" },
-      { name: "Jaw unwind", visualType: "jaw", targetArea: "Jawline", instructions: "Let the jaw hang loose and massage the hinge with small circular movements.", reps: "45 seconds" },
-      { name: "Temple calm", visualType: "eye", targetArea: "Eyes", instructions: "Massage the temples lightly while keeping the eyelids soft and the breath slow.", reps: "30 seconds" },
-      { name: "Full-face reset", visualType: "cheek", targetArea: "Cheeks", instructions: "Relax the cheeks, lips, and brow completely for a calm neutral expression.", reps: "6 slow breaths" }
-    ] }
-  ]
+    focus,
+    duration: `${5 + index} mins`,
+    exercises: [{ name, visualType, instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps }]
+  }))
 };
 
 function renderRoutine(routine) {
@@ -372,10 +360,15 @@ You must return exactly one entry in the days array for every day of the program
       throw new Error("AI returned an incomplete programme.");
     }
     routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
-    renderRoutine(routine);
-    renderAnalysisScorecard(routine.zoneAnalysis);
-    loading.hidden = true;
-    content.hidden = false;
+    console.log("AI Data Received:", routine);
+    try {
+      renderRoutine(routine);
+      renderAnalysisScorecard(routine.zoneAnalysis);
+    } catch (renderError) {
+      console.error("AI Processing Failed, using fallback:", renderError);
+      renderRoutine(MOCK_ROUTINE);
+      renderAnalysisScorecard(MOCK_ROUTINE.zoneAnalysis);
+    }
   } catch (error) {
     console.error("[Routine] Failed to generate AI routine:", error);
     
@@ -385,9 +378,15 @@ You must return exactly one entry in the days array for every day of the program
     const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
     const previewRoutine = structuredClone(MOCK_ROUTINE);
     previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
-    renderRoutine(previewRoutine);
-    renderAnalysisScorecard(previewRoutine.zoneAnalysis);
-    
+    try {
+      renderRoutine(previewRoutine);
+      renderAnalysisScorecard(previewRoutine.zoneAnalysis);
+    } catch (fallbackError) {
+      console.error("AI Processing Failed, using fallback:", fallbackError);
+      renderRoutine(MOCK_ROUTINE);
+      renderAnalysisScorecard(MOCK_ROUTINE.zoneAnalysis);
+    }
+  } finally {
     loading.hidden = true;
     content.hidden = false;
   }
@@ -401,7 +400,7 @@ function initResults() {
   content.hidden = true;
   renderAnalysisScorecard();
   document.getElementById("retry-routine")?.addEventListener("click", generateRoutine);
-  generateRoutine().finally(() => {
+  generateRoutine().catch((error) => console.error("[Routine] Unexpected generation error:", error)).finally(() => {
     if (loading) loading.hidden = true;
     content.hidden = false;
   });
