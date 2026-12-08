@@ -270,15 +270,34 @@
       Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
       let routine = fallback;
       try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
-      if (!routine || (!Array.isArray(routine.days) && !routine.warmup && !routine.main && !routine.cool)) {
-        routine = { ...fallback, days: [] };
+      if (!routine || !Array.isArray(routine.days) || !routine.days.length) {
+        const fallbackExercises = [
+          ...(fallback.warmup || []),
+          ...(fallback.main || []),
+          ...(fallback.cool || [])
+        ];
+        const exercisePool = fallbackExercises.length ? fallbackExercises : [
+          { name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }
+        ];
+        routine = {
+          ...fallback,
+          programTitle: "7-Day Debloat & Sculpt",
+          totalDuration: "7-Day Program (Week 1)",
+          durationDays: 7,
+          days: Array.from({ length: 7 }, (_, index) => ({
+            dayNumber: index + 1,
+            focus: ["Release & De-puff", "Jawline Activation", "Cheek Mobility", "Eye & Brow Reset", "Neck Length & Posture", "Balanced Facial Control", "Integrate & Recover"][index],
+            duration: `${5 + index} mins`,
+            exercises: [exercisePool[index % exercisePool.length]]
+          }))
+        };
       }
-      const program = { durationDays: Array.isArray(routine.days) && routine.days.length ? routine.days.length : durationDays, startDate, reminders: Boolean(savedProgram.reminders) };
+      const program = { durationDays: routine.days.length, startDate, reminders: Boolean(savedProgram.reminders) };
       localStorage.setItem("debloatProgram", JSON.stringify(program));
       const availableDays = Array.isArray(routine.days) ? routine.days.length : program.durationDays;
       document.getElementById("program-duration").textContent = `${availableDays}-day daily programme`;
       document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + availableDays * 86400000 - Date.now()) / 86400000));
-      document.getElementById("ui-summary").textContent = `${routine.programTitle ? routine.programTitle + ". " : ""}${routine.focus}. Your scan's gentlest improvement area is ${weakest}.`;
+      document.getElementById("ui-summary").textContent = `${routine.programTitle ? routine.programTitle + ". " : ""}${routine.focus || routine.summary || "Your personalized routine is ready."} Your scan's gentlest improvement area is ${weakest}.`;
       localStorage.setItem("debloatRoutine", JSON.stringify(routine));
       renderRoutine(routine);
       renderAnalysisScorecard(routine.zoneAnalysis);
