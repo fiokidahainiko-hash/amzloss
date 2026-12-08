@@ -629,13 +629,6 @@ async function startCameraScan() {
     const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
     const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
     const livenessProgress = () => [0, 25, 50, 75, 100][livenessState];
-    let livenessState = 0;
-    let smileBaseline = null;
-    let stateFrames = 0;
-    const livenessInstruction = document.getElementById("liveness-instruction");
-    const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
-    const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
-    const livenessProgress = () => [0, 25, 50, 75, 100][livenessState];
     const detectFrame = () => {
       frameCount += 1;
       scannerPhase += 0.035;
