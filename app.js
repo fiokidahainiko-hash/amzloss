@@ -423,7 +423,11 @@ function initScan() {
     };
     localStorage.setItem("scanResults", JSON.stringify(scanResults));
     completeButton.disabled = true;
-    if (loading) loading.hidden = false;
+    completeButton.hidden = true;
+    if (loading) {
+      loading.textContent = "Analysis complete. Generating your plan...";
+      loading.hidden = false;
+    }
     window.setTimeout(() => {
       window.location.href = "results.html";
     }, 1200);
