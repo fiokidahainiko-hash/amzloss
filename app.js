@@ -357,8 +357,10 @@ You must return exactly one entry in the days array for every day of the program
     
     const routine = JSON.parse(jsonString);
     if (!routine.programTitle || !Array.isArray(routine.days) || routine.days.length < 1) {
-      throw new Error("AI returned an incomplete programme.");
+      throw new Error("AI returned no usable daily exercises.");
     }
+    routine.durationDays = routine.days.length;
+    routine.totalDuration = `${routine.days.length}-Day Program`;
     routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
     console.log("AI Data Received:", routine);
     try {
