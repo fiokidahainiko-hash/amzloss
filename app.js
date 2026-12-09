@@ -265,44 +265,48 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
     console.warn("[Results] Could not read scan results.", error);
   }
 
-  const symmetryScore = Number.isFinite(Number(scanResults.symmetryScore)) ? Number(scanResults.symmetryScore) : 85;
-  const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
-  symmetryElement.textContent = `${symmetryScore}%`;
-  jawlineElement.textContent = jawlineRatio.toFixed(2);
+  const hasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0;
+  const symmetryScore = hasValidScan && Number.isFinite(Number(scanResults.symmetryScore)) ? Number(scanResults.symmetryScore) : null;
+  const jawlineRatio = hasValidScan && Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : null;
+  symmetryElement.textContent = symmetryScore === null ? "Unavailable" : `${symmetryScore}%`;
+  jawlineElement.textContent = jawlineRatio === null ? "Unavailable" : jawlineRatio.toFixed(2);
   const faceShapeElement = document.getElementById("ui-face-shape");
   const jawScoreElement = document.getElementById("ui-jawline-score");
   const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  if (faceShapeElement) faceShapeElement.textContent = scanResults.faceShape || "Oval";
-  if (jawScoreElement) jawScoreElement.textContent = `${scanResults.jawlineScore || 85}%`;
-  if (asymmetryElement) asymmetryElement.textContent = `${scanResults.asymmetryScore || 15}%`;
-  const fallbackScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
-  const zoneScores = Object.fromEntries(Object.entries(fallbackScores).map(([zone, score]) => [zone, Number(zoneAnalysis?.[zone]?.score ?? score)]));
+  if (faceShapeElement) faceShapeElement.textContent = hasValidScan ? (scanResults.faceShape || "Uncertain") : "Unavailable";
+  if (jawScoreElement) jawScoreElement.textContent = hasValidScan && Number.isFinite(Number(scanResults.jawlineScore)) ? `${scanResults.jawlineScore}%` : "Unavailable";
+  if (asymmetryElement) asymmetryElement.textContent = hasValidScan && Number.isFinite(Number(scanResults.asymmetryScore)) ? `${scanResults.asymmetryScore}%` : "Unavailable";
+  const fallbackScores = hasValidScan ? (scanResults.zoneScores || {}) : {};
+  const zoneScores = Object.fromEntries(["eyes", "nose", "mouth", "jaw", "brows", "cheeks"].map((zone) => [zone, Number(zoneAnalysis?.[zone]?.score ?? fallbackScores[zone] ?? NaN)]));
   const statusFor = (score) => score >= 90 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs Work";
   Object.entries(zoneScores).forEach(([zone, score]) => {
-    const value = Math.max(0, Math.min(100, Number(score) || 0));
+    const available = Number.isFinite(score);
+    const value = available ? Math.max(0, Math.min(100, score)) : 0;
     const bar = document.getElementById(`bar-${zone}`);
     const label = document.getElementById(`val-${zone}`);
     const badge = document.getElementById(`badge-${zone}`);
-    if (bar) bar.style.width = `${value}%`;
-    if (label) label.textContent = `${value}%`;
-    if (badge) { const status = zoneAnalysis?.[zone]?.status || statusFor(value); badge.textContent = status; badge.className = `badge ${status.toLowerCase().replace(/\s+/g, "-")}`; badge.title = zoneAnalysis?.[zone]?.insight || "Score based on facial symmetry measurements."; }
+    if (bar) bar.style.width = available ? `${value}%` : "0%";
+    if (label) label.textContent = available ? `${value}%` : "Unavailable";
+    if (badge) { const badgeText = available ? (zoneAnalysis?.[zone]?.status || statusFor(value)) : "Unavailable"; badge.textContent = badgeText; badge.className = `badge ${badgeText.toLowerCase().replace(/\s+/g, "-")}`; badge.title = available ? (zoneAnalysis?.[zone]?.insight || "Based on validated facial measurements.") : "This measurement is not available from a valid scan."; }
   });
-  const strongest = Object.entries(zoneScores).sort((first, second) => second[1] - first[1])[0][0];
-  const weakest = Object.entries(zoneScores).sort((first, second) => first[1] - second[1])[0][0];
+  const availableScores = Object.entries(zoneScores).filter(([, score]) => Number.isFinite(score));
+  const strongest = availableScores.sort((first, second) => second[1] - first[1])[0]?.[0];
+  const weakest = availableScores.sort((first, second) => first[1] - second[1])[0]?.[0];
   if (insightElement) {
-    insightElement.textContent = `Strong bilateral symmetry. Your ${strongest} zone is the strongest feature, while ${weakest} parity is an area for gentle improvement.`;
+    insightElement.textContent = strongest && weakest ? `Your validated measurements show the strongest consistency in the ${strongest} zone and the greatest variation in the ${weakest} zone.` : "Complete a validated scan to view measured facial proportions.";
   }
-  const scores = Object.values(zoneScores);
-  const overallAvg = Math.round(scores.reduce((total, score) => total + score, 0) / scores.length);
+  const scores = availableScores.map(([, score]) => score);
+  const overallAvg = scores.length ? Math.round(scores.reduce((total, score) => total + score, 0) / scores.length) : null;
   const scoreValue = document.getElementById("overall-score-val");
   const verdictText = document.getElementById("overall-verdict-text");
   const scoreCircle = document.querySelector(".score-circle");
-  if (scoreValue) scoreValue.textContent = `${overallAvg}%`;
+  if (scoreValue) scoreValue.textContent = overallAvg === null ? "--" : `${overallAvg}%`;
   if (verdictText && scoreCircle) {
-    if (overallAvg >= 90) { verdictText.textContent = "Highly Attractive & Symmetrical"; verdictText.style.color = "#00e5ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #00e5ff 100%)"; }
-    else if (overallAvg >= 75) { verdictText.textContent = "Above Average Harmony"; verdictText.style.color = "#b829ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #b829ff 100%)"; }
-    else if (overallAvg >= 50) { verdictText.textContent = "Average Facial Harmony"; verdictText.style.color = "#ffa500"; scoreCircle.style.background = "conic-gradient(#ffa500 0%, #ffa500 100%)"; }
-    else { verdictText.textContent = "Unique Features (Asymmetric)"; verdictText.style.color = "#ff4500"; scoreCircle.style.background = "conic-gradient(#ff4500 0%, #ff4500 100%)"; }
+    if (overallAvg === null) { verdictText.textContent = "Analysis unavailable"; verdictText.style.color = "#a0abc0"; scoreCircle.style.background = "conic-gradient(#334155 0%, #334155 100%)"; }
+    else if (overallAvg >= 90) { verdictText.textContent = "High measurement consistency"; verdictText.style.color = "#00e5ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #00e5ff 100%)"; }
+    else if (overallAvg >= 75) { verdictText.textContent = "Good measurement consistency"; verdictText.style.color = "#b829ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #b829ff 100%)"; }
+    else if (overallAvg >= 50) { verdictText.textContent = "Moderate measurement consistency"; verdictText.style.color = "#ffa500"; scoreCircle.style.background = "conic-gradient(#ffa500 0%, #ffa500 100%)"; }
+    else { verdictText.textContent = "Review measurement quality"; verdictText.style.color = "#ff4500"; scoreCircle.style.background = "conic-gradient(#ff4500 0%, #ff4500 100%)"; }
   }
 }
 
@@ -438,27 +442,25 @@ function initResults() {
 function initScan() {
   const completeButton = document.getElementById("complete-scan");
   const loading = document.getElementById("scan-complete-loading");
+  const status = document.getElementById("scan-status");
   if (!completeButton) return;
 
   completeButton.addEventListener("click", () => {
     if (completeButton.disabled) return;
-    const scanResults = {
-      symmetry: "85%",
-      symmetryScore: 85,
-      puffiness: "moderate",
-      target: "Jawline",
-      livenessScore: 100
-    };
-    localStorage.setItem("scanResults", JSON.stringify(scanResults));
+    let scanResults = null;
+    try { scanResults = JSON.parse(localStorage.getItem("scanResults") || "null"); } catch { scanResults = null; }
+    if (!scanResults || scanResults.validationStatus !== "valid" || !scanResults.acceptedFrameCount) {
+      if (status) status.textContent = "Your scan is not ready yet. Please complete the guided scan again.";
+      completeButton.disabled = true;
+      return;
+    }
     completeButton.disabled = true;
     completeButton.hidden = true;
     if (loading) {
       loading.textContent = "Analysis complete. Generating your plan...";
       loading.hidden = false;
     }
-    window.setTimeout(() => {
-      window.location.href = "results.html";
-    }, 1200);
+    window.setTimeout(() => { window.location.href = "results.html"; }, 1200);
   });
 }
 
@@ -620,11 +622,15 @@ async function startCameraScan() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
     console.log("[FaceScan] Camera permission granted.");
+    video.srcObject = stream;
+    await new Promise((resolve) => {
+      if (video.readyState >= 1 && video.videoWidth && video.videoHeight) resolve();
+      else video.addEventListener("loadedmetadata", resolve, { once: true });
+    });
     if (status) status.textContent = "Camera ON";
     if (video.videoWidth < 640 || video.videoHeight < 480) {
-      showQualityWarning("Camera resolution is too low for accurate analysis.");
+      showQualityWarning("Camera resolution is low; results may be less reliable.");
     }
-    video.srcObject = stream;
     
     container.hidden = false;
     container.style.display = "block"; 
@@ -664,6 +670,9 @@ async function startCameraScan() {
     let smileBaseline = null;
     let stateFrames = 0;
     let metricsBuffer = [];
+    let scanReady = false;
+    let lastDecodedTime = -1;
+    let neutralFrames = 0;
     const livenessInstruction = document.getElementById("liveness-instruction");
     const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
     const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
@@ -758,28 +767,37 @@ async function startCameraScan() {
           if (livenessState === 0) { stateFrames += 1; if (stateFrames > 10) { livenessState = 1; stateFrames = 0; setLivenessInstruction("Please smile \u{1F60A}"); } }
           else if (livenessState === 1) { smileBaseline = smileBaseline || mouthWidth; if (mouthWidth > smileBaseline * 1.2) { livenessState = 2; setLivenessInstruction("Slowly turn your head to the right \u{1F449}"); } }
           else if (livenessState === 2 && Math.abs(nose.x - rightCheek.x) < Math.abs(nose.x - leftCheek.x)) { livenessState = 3; setLivenessInstruction("Slowly turn your head to the left \u{1F448}"); }
-          else if (livenessState === 3 && Math.abs(nose.x - leftCheek.x) < Math.abs(nose.x - rightCheek.x)) { livenessState = 4; setLivenessInstruction("Analysis Complete! Generating your plan..."); }           const metrics = calculateFacialMetrics(landmarks);
-           metricsBuffer.push(metrics);
-           detectedFrames += 1;
-           if (livenessState === 4 && detectedFrames >= 30 && completeButton && completeButton.disabled) {
-             const average = (key) => Math.round(metricsBuffer.reduce((sum, item) => sum + Number(item[key] || 0), 0) / metricsBuffer.length);
-             const averageZone = (zone) => Math.round(metricsBuffer.reduce((sum, item) => sum + Number(item.zoneScores?.[zone] || 0), 0) / metricsBuffer.length);
-             const avgSymmetry = average("symmetryScore");
-             const avgJawScore = average("jawlineScore");
-             const shapeCounts = {};
-             metricsBuffer.forEach((item) => { shapeCounts[item.faceShape] = (shapeCounts[item.faceShape] || 0) + 1; });
-             const bestShape = Object.keys(shapeCounts).reduce((first, second) => shapeCounts[first] > shapeCounts[second] ? first : second);
-             const zoneScores = Object.fromEntries(Object.keys(metrics.zoneScores).map((zone) => [zone, averageZone(zone)]));
-             localStorage.setItem("scanResults", JSON.stringify({ symmetryScore: avgSymmetry, jawlineScore: avgJawScore, asymmetryScore: 100 - avgSymmetry, faceShape: bestShape, jawlineRatio: metricsBuffer[0].jawlineRatio, zoneScores, livenessScore: 100 }));
-             if (status) status.textContent = "Analysis Complete!";
-             completeButton.disabled = false;
-           }
-           if (status && livenessState !== 4) status.textContent = `Liveness verification ${livenessProgress()}% complete`;
+          else if (livenessState === 3 && Math.abs(nose.x - leftCheek.x) < Math.abs(nose.x - rightCheek.x)) { livenessState = 4; metricsBuffer = []; detectedFrames = 0; setLivenessInstruction("Return to neutral: look straight ahead and relax"); }
+           if (livenessState !== 4) { if (status) status.textContent = `Liveness verification ${livenessProgress()}% complete`; }
+           if (livenessState === 4 && video.currentTime !== lastDecodedTime && quality.isStraight && (!smileBaseline || mouthWidth <= smileBaseline * 1.08)) {
+             lastDecodedTime = video.currentTime;
+             const metrics = calculateFacialMetrics(landmarks);
+              metricsBuffer.push(metrics);
+              detectedFrames += 1;
+              if (status) status.textContent = `Collecting neutral measurements ${Math.min(100, Math.round((detectedFrames / 30) * 100))}%`;
+              if (detectedFrames >= 30 && completeButton && completeButton.disabled && !scanReady) {
+              scanReady = true;
+                const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.floor(sorted.length / 2)]; };
+                const aggregate = (key) => Math.round(median(metricsBuffer.map((item) => Number(item[key]))));
+                const aggregateZone = (zone) => Math.round(median(metricsBuffer.map((item) => Number(item.zoneScores?.[zone]))));
+                const avgSymmetry = aggregate("symmetryScore");
+                const zoneScores = Object.fromEntries(Object.keys(metrics.zoneScores).map((zone) => [zone, aggregateZone(zone)]));
+                const ratio = Number(median(metricsBuffer.map((item) => item.jawlineRatio)).toFixed(2));
+                const shapeCounts = {};
+                metricsBuffer.forEach((item) => { shapeCounts[item.faceShape] = (shapeCounts[item.faceShape] || 0) + 1; });
+                const faceShape = Object.keys(shapeCounts).reduce((first, second) => shapeCounts[first] > shapeCounts[second] ? first : second);
+                const scanResults = { scanId: crypto.randomUUID(), timestamp: new Date().toISOString(), algorithmVersion: "2.0.0", symmetryScore: avgSymmetry, jawlineScore: aggregate("jawlineScore"), asymmetryScore: 100 - avgSymmetry, faceShape, jawlineRatio: ratio, zoneScores, acceptedFrameCount: metricsBuffer.length, variability: { symmetryScore: median(metricsBuffer.map((item) => Math.abs(item.symmetryScore - avgSymmetry))) }, quality: { neutralFrames: metricsBuffer.length }, confidence: "moderate", validationStatus: "valid", limitations: ["Measurements are geometric observations, not medical or attractiveness ratings."] };
+                localStorage.setItem("scanResults", JSON.stringify(scanResults));
+                if (status) status.textContent = "Analysis Complete!";
+                setLivenessInstruction("Scan complete. Review your measurements below.");
+                completeButton.disabled = false;
+              }
+            }
+          }
         }
-      }
+        window.requestAnimationFrame(detectFrame);
+      };
       window.requestAnimationFrame(detectFrame);
-    };
-    window.requestAnimationFrame(detectFrame);
     
   } catch (err) {
     console.error("[FaceScan] Camera or MediaPipe error:", err);

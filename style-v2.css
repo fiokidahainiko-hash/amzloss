@@ -1655,9 +1655,25 @@ body:not(.results-page) .card-accent {
 body:not(.results-page) .scan-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 230px;
-  align-items: start;
+  align-items: center;
   gap: 24px;
   margin-top: 26px;
+}
+
+body:not(.results-page) .scan-stage {
+  display: flex;
+  min-height: 390px;
+  flex-direction: column;
+  justify-content: center;
+}
+
+body:not(.results-page) .scan-instructions {
+  align-self: center;
+  width: 100%;
+}
+
+body:not(.results-page) #camera-warning {
+  width: 100%;
 }
 
 body:not(.results-page) .scan-layout .scan-stage {
