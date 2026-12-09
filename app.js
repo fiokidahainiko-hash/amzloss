@@ -269,6 +269,12 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   const jawlineRatio = Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : 1.2;
   symmetryElement.textContent = `${symmetryScore}%`;
   jawlineElement.textContent = jawlineRatio.toFixed(2);
+  const faceShapeElement = document.getElementById("ui-face-shape");
+  const jawScoreElement = document.getElementById("ui-jawline-score");
+  const asymmetryElement = document.getElementById("ui-asymmetry-score");
+  if (faceShapeElement) faceShapeElement.textContent = scanResults.faceShape || "Oval";
+  if (jawScoreElement) jawScoreElement.textContent = `${scanResults.jawlineScore || 85}%`;
+  if (asymmetryElement) asymmetryElement.textContent = `${scanResults.asymmetryScore || 12}%`;
   const fallbackScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
   const zoneScores = Object.fromEntries(Object.entries(fallbackScores).map(([zone, score]) => [zone, Number(zoneAnalysis?.[zone]?.score ?? score)]));
   const statusFor = (score) => score >= 90 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs Work";
@@ -558,7 +564,35 @@ function calculateFacialMetrics(landmarks) {
   const zoneScores = { eyes: eyeLevel, nose: noseDeviation, mouth: mouthParity, jaw: jawAngle, brows: browArch, cheeks: cheekWidth };
   const symmetryScore = Math.round(Object.values(zoneScores).reduce((total, score) => total + score, 0) / Object.values(zoneScores).length);
 
-  return { symmetryScore, jawlineRatio: Number(jawlineRatio.toFixed(2)), zoneScores };
+  // Face Shape Detection Math
+  const faceLength = distance(10, 152);
+  const foreheadWidth = distance(103, 332);
+  const cheekWidthMeasurement = distance(234, 454);
+  const jawWidth = distance(172, 397);
+
+  let faceShape = "Oval";
+  if (faceLength > cheekWidthMeasurement * 1.4) {
+    faceShape = "Oblong";
+  } else if (Math.abs(faceLength - cheekWidthMeasurement) < cheekWidthMeasurement * 0.1) {
+    if (foreheadWidth > jawWidth * 1.1) faceShape = "Heart";
+    else if (jawWidth > foreheadWidth * 1.1) faceShape = "Triangle";
+    else faceShape = "Square";
+  } else if (cheekWidthMeasurement > foreheadWidth && cheekWidthMeasurement > jawWidth) {
+    faceShape = "Diamond";
+  }
+
+  let jawScore = Math.round((jawlineRatio / 1.35) * 100);
+  jawScore = Math.max(0, Math.min(100, jawScore));
+  const asymmetryScore = 100 - symmetryScore;
+
+  return {
+    symmetryScore,
+    jawlineRatio: Number(jawlineRatio.toFixed(2)),
+    jawlineScore: jawScore,
+    asymmetryScore,
+    faceShape,
+    zoneScores
+  };
 }
 
 async function startCameraScan() {
