@@ -274,7 +274,7 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   const asymmetryElement = document.getElementById("ui-asymmetry-score");
   if (faceShapeElement) faceShapeElement.textContent = scanResults.faceShape || "Oval";
   if (jawScoreElement) jawScoreElement.textContent = `${scanResults.jawlineScore || 85}%`;
-  if (asymmetryElement) asymmetryElement.textContent = `${scanResults.asymmetryScore || 12}%`;
+  if (asymmetryElement) asymmetryElement.textContent = `${scanResults.asymmetryScore || 15}%`;
   const fallbackScores = { eyes: 94, nose: 91, mouth: 88, jaw: 96, brows: 89, cheeks: 92, ...(scanResults.zoneScores || {}) };
   const zoneScores = Object.fromEntries(Object.entries(fallbackScores).map(([zone, score]) => [zone, Number(zoneAnalysis?.[zone]?.score ?? score)]));
   const statusFor = (score) => score >= 90 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs Work";
