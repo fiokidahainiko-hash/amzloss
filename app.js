@@ -571,7 +571,7 @@ function calculateFacialMetrics(landmarks) {
   const jawWidth = distance(172, 397);
 
   let faceShape = "Oval";
-  if (faceLength > cheekWidthMeasurement * 1.4) {
+  if (faceLength > cheekWidthMeasurement * 1.5) {
     faceShape = "Oblong";
   } else if (Math.abs(faceLength - cheekWidthMeasurement) < cheekWidthMeasurement * 0.1) {
     if (foreheadWidth > jawWidth * 1.1) faceShape = "Heart";
@@ -663,6 +663,7 @@ async function startCameraScan() {
     let livenessState = 0;
     let smileBaseline = null;
     let stateFrames = 0;
+    let metricsBuffer = [];
     const livenessInstruction = document.getElementById("liveness-instruction");
     const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
     const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
@@ -757,11 +758,23 @@ async function startCameraScan() {
           if (livenessState === 0) { stateFrames += 1; if (stateFrames > 10) { livenessState = 1; stateFrames = 0; setLivenessInstruction("Please smile \u{1F60A}"); } }
           else if (livenessState === 1) { smileBaseline = smileBaseline || mouthWidth; if (mouthWidth > smileBaseline * 1.2) { livenessState = 2; setLivenessInstruction("Slowly turn your head to the right \u{1F449}"); } }
           else if (livenessState === 2 && Math.abs(nose.x - rightCheek.x) < Math.abs(nose.x - leftCheek.x)) { livenessState = 3; setLivenessInstruction("Slowly turn your head to the left \u{1F448}"); }
-          else if (livenessState === 3 && Math.abs(nose.x - leftCheek.x) < Math.abs(nose.x - rightCheek.x)) { livenessState = 4; setLivenessInstruction("Analysis Complete! Generating your plan..."); }
-          const metrics = calculateFacialMetrics(landmarks);
-          localStorage.setItem("scanResults", JSON.stringify({ ...metrics, zoneScores: metrics.zoneScores, puffiness: "moderate", target: "Jawline", livenessScore: livenessState === 4 ? 100 : 0 }));
-          if (status) status.textContent = `Liveness verification ${livenessProgress()}% complete`;
-          if (livenessState === 4 && completeButton) completeButton.disabled = false;
+          else if (livenessState === 3 && Math.abs(nose.x - leftCheek.x) < Math.abs(nose.x - rightCheek.x)) { livenessState = 4; setLivenessInstruction("Analysis Complete! Generating your plan..."); }           const metrics = calculateFacialMetrics(landmarks);
+           metricsBuffer.push(metrics);
+           detectedFrames += 1;
+           if (livenessState === 4 && detectedFrames >= 30 && completeButton && completeButton.disabled) {
+             const average = (key) => Math.round(metricsBuffer.reduce((sum, item) => sum + Number(item[key] || 0), 0) / metricsBuffer.length);
+             const averageZone = (zone) => Math.round(metricsBuffer.reduce((sum, item) => sum + Number(item.zoneScores?.[zone] || 0), 0) / metricsBuffer.length);
+             const avgSymmetry = average("symmetryScore");
+             const avgJawScore = average("jawlineScore");
+             const shapeCounts = {};
+             metricsBuffer.forEach((item) => { shapeCounts[item.faceShape] = (shapeCounts[item.faceShape] || 0) + 1; });
+             const bestShape = Object.keys(shapeCounts).reduce((first, second) => shapeCounts[first] > shapeCounts[second] ? first : second);
+             const zoneScores = Object.fromEntries(Object.keys(metrics.zoneScores).map((zone) => [zone, averageZone(zone)]));
+             localStorage.setItem("scanResults", JSON.stringify({ symmetryScore: avgSymmetry, jawlineScore: avgJawScore, asymmetryScore: 100 - avgSymmetry, faceShape: bestShape, jawlineRatio: metricsBuffer[0].jawlineRatio, zoneScores, livenessScore: 100 }));
+             if (status) status.textContent = "Analysis Complete!";
+             completeButton.disabled = false;
+           }
+           if (status && livenessState !== 4) status.textContent = `Liveness verification ${livenessProgress()}% complete`;
         }
       }
       window.requestAnimationFrame(detectFrame);
