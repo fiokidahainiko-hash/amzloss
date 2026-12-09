@@ -286,6 +286,18 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   if (insightElement) {
     insightElement.textContent = `Strong bilateral symmetry. Your ${strongest} zone is the strongest feature, while ${weakest} parity is an area for gentle improvement.`;
   }
+  const scores = Object.values(zoneScores);
+  const overallAvg = Math.round(scores.reduce((total, score) => total + score, 0) / scores.length);
+  const scoreValue = document.getElementById("overall-score-val");
+  const verdictText = document.getElementById("overall-verdict-text");
+  const scoreCircle = document.querySelector(".score-circle");
+  if (scoreValue) scoreValue.textContent = `${overallAvg}%`;
+  if (verdictText && scoreCircle) {
+    if (overallAvg >= 90) { verdictText.textContent = "Highly Attractive & Symmetrical"; verdictText.style.color = "#00e5ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #00e5ff 100%)"; }
+    else if (overallAvg >= 75) { verdictText.textContent = "Above Average Harmony"; verdictText.style.color = "#b829ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #b829ff 100%)"; }
+    else if (overallAvg >= 50) { verdictText.textContent = "Average Facial Harmony"; verdictText.style.color = "#ffa500"; scoreCircle.style.background = "conic-gradient(#ffa500 0%, #ffa500 100%)"; }
+    else { verdictText.textContent = "Unique Features (Asymmetric)"; verdictText.style.color = "#ff4500"; scoreCircle.style.background = "conic-gradient(#ff4500 0%, #ff4500 100%)"; }
+  }
 }
 
 async function generateRoutine() {
