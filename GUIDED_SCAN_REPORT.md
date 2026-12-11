@@ -195,3 +195,30 @@ Backups (untracked, not committed): `*.bak-20261211`.
 16. Repeat under similar lighting; compare outputs and note variation.
 17. Test on Android Chrome, iOS Safari, a laptop webcam, and a low-resolution camera.
 18. Rotate the phone and background the app; verify the loop recovers or fails with a retry path.
+
+## Voice coach and preparation countdown (follow-up)
+
+The guided scan now runs as: survey -> saved answers -> camera/model ready ->
+face verification -> 15-second preparation countdown -> spoken briefing ->
+3-2-1 countdown -> six-stage capture -> analysis -> results.
+
+- A dedicated, pure `voice-coach.mjs` (browser build `voice-coach.js` exposing
+  `window.DebloatVoiceCoach`) owns the speech queue, priority (HIGH warnings vs
+  NORMAL guidance), per-warning cooldowns, de-duplication, stage cancellation,
+  voice selection, duration estimates, and the briefing/countdown scripts. The
+  browser `speechSynthesis` adapter lives in `app.js`.
+- Voice is initialised from the "Begin Guided Scan" click, before the camera
+  request, because browsers require a user gesture to unlock audio. A short
+  confirmation is spoken and its end/error is observed; failures show an honest
+  error with a retry button and captions-only guidance.
+- The capture state machine (`processScanFrame`) is gated behind
+  `runtime.phase === "scanning"`. It cannot start until the briefing and
+  countdown finish. The briefing and the visible countdown both complete; a
+  longer briefing extends preparation instead of being cut off.
+- Spoken warnings are driven by real detection results: engine reason codes,
+  tracking loss, blur (sharpness proxy), and over-fast head movement. Capture
+  success is only announced on a validated `stageCaptured` outcome.
+- On-screen text stays synchronized with speech, and a replay button replays the
+  current stage instruction. There is intentionally no mute toggle.
+
+Remaining device limitations are documented in `TEST_PLAN.md`.

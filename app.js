@@ -181,6 +181,9 @@ function initSurvey() {
       userProfile[key] = value;
     });
     localStorage.setItem("userProfile", JSON.stringify(userProfile));
+    // Signal to the scan page that the survey just completed so it can present
+    // the preparation flow immediately without discarding any answers.
+    localStorage.setItem("debloatScanPending", "1");
     window.location.href = "scan.html";
   });
 
@@ -479,6 +482,24 @@ function initScan() {
     console.warn("[GuidedScan] Could not read an existing scan.", error);
   }
 
+  // If the user just finished the survey, lead them straight into preparation.
+  try {
+    if (localStorage.getItem("debloatScanPending") === "1") {
+      localStorage.removeItem("debloatScanPending");
+      const startButton = document.getElementById("start-camera-btn");
+      if (startButton) {
+        startButton.textContent = "Begin Guided Scan \u2192";
+        try { startButton.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (error) { /* ignore */ }
+        try { startButton.focus({ preventScroll: true }); } catch (error) { /* ignore */ }
+      }
+      if (status && !(completeButton && !completeButton.disabled)) {
+        status.textContent = "Your survey answers are saved. Tap Begin Guided Scan to start your voice-guided preparation.";
+      }
+    }
+  } catch (error) {
+    console.warn("[GuidedScan] Could not read the survey handoff flag.", error);
+  }
+
   completeButton.addEventListener("click", () => {
     if (completeButton.disabled) return;
     let scanResults = null;
@@ -531,20 +552,136 @@ const GUIDED_SCAN_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0
 const GUIDED_SCAN_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 let guidedScanRuntime = null;
-let guidedScanAudioEnabled = false;
-let guidedScanLastSpoken = "";
+
+const PREPARE_SECONDS = 15;
+const FACE_VERIFY_TIMEOUT_MS = 12000;
+const BLUR_SHARPNESS_MIN = 2.5;
+const VOICE_CONFIRMATION = "Voice guidance is ready. Let's get you positioned.";
+
+let voiceCoach = null;
+let voiceReady = false;
+let voiceInitializing = null;
+let prepRuntime = null;
 
 const guidedScanModule = () => window.DebloatGuidedScan || null;
+const voiceCoachModule = () => window.DebloatVoiceCoach || null;
+
+const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/*
+ * Thin adapter around the browser Web Speech API. Keeping it here means the
+ * queue logic in voice-coach.mjs stays pure and testable, while this file owns
+ * the SpeechSynthesisUtterance plumbing.
+ */
+function createBrowserSpeechAdapter() {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+  const Utterance = typeof window !== "undefined" ? window.SpeechSynthesisUtterance : null;
+  const supported = Boolean(synth && typeof Utterance === "function");
+  return {
+    supported,
+    getVoices: () => (supported ? synth.getVoices() || [] : []),
+    speak: ({ text, rate, pitch, voice, onend, onerror }) => {
+      if (!supported) {
+        onerror?.(new Error("unsupported"));
+        return;
+      }
+      try {
+        const utterance = new Utterance(text);
+        utterance.rate = rate;
+        utterance.pitch = pitch;
+        utterance.lang = voice?.lang || "en-US";
+        if (voice) utterance.voice = voice;
+        utterance.onend = () => onend?.();
+        utterance.onerror = (event) => onerror?.(event?.error || event);
+        synth.speak(utterance);
+      } catch (error) {
+        onerror?.(error);
+      }
+    },
+    cancel: () => { if (supported) synth.cancel(); },
+    addVoicesChangedListener: (callback) => {
+      if (!supported) return () => {};
+      if (typeof synth.addEventListener === "function") {
+        const handler = () => callback();
+        synth.addEventListener("voiceschanged", handler);
+        return () => synth.removeEventListener("voiceschanged", handler);
+      }
+      // Older implementations only expose the onvoiceschanged property.
+      const previous = synth.onvoiceschanged;
+      synth.onvoiceschanged = () => {
+        try { previous?.(); } catch (error) { /* ignore */ }
+        callback();
+      };
+      return () => {
+        if (synth.onvoiceschanged) synth.onvoiceschanged = previous || null;
+      };
+    }
+  };
+}
+
+function getVoiceCoach() {
+  if (voiceCoach) return voiceCoach;
+  const module = voiceCoachModule();
+  if (!module) return null;
+  voiceCoach = module.createVoiceCoach({
+    speech: createBrowserSpeechAdapter(),
+    rate: 0.97,
+    pitch: 1
+  });
+  return voiceCoach;
+}
+
+function setVoiceStatus(text) {
+  const element = document.getElementById("voice-status");
+  if (element && element.textContent !== text) element.textContent = text;
+}
+
+function showVoiceError(message) {
+  const box = document.getElementById("voice-error");
+  const text = document.getElementById("voice-error-text");
+  if (text && message) text.textContent = message;
+  if (box) box.hidden = false;
+  setVoiceStatus("Voice unavailable");
+}
+
+function hideVoiceError() {
+  const box = document.getElementById("voice-error");
+  if (box) box.hidden = true;
+  setVoiceStatus("Voice coach active");
+}
+
+async function ensureVoiceReady() {
+  const coach = getVoiceCoach();
+  if (!coach) {
+    showVoiceError("Spoken guidance is not available in this browser. Every instruction is shown on screen, so you can continue silently.");
+    return false;
+  }
+  if (voiceReady) return true;
+  if (voiceInitializing) return voiceInitializing;
+  setVoiceStatus("Starting voice\u2026");
+  voiceInitializing = (async () => {
+    const result = await coach.initialize(VOICE_CONFIRMATION);
+    voiceReady = Boolean(result.ok);
+    if (voiceReady) {
+      hideVoiceError();
+    } else if (result.reason === "unsupported") {
+      showVoiceError("This browser does not support spoken guidance. Every instruction is shown on screen, so you can complete the scan silently.");
+    } else {
+      showVoiceError("Voice guidance could not start. Check that this device is not muted, then retry \u2014 or follow the on-screen instructions.");
+    }
+    return voiceReady;
+  })().finally(() => { voiceInitializing = null; });
+  return voiceInitializing;
+}
 
 function guidedScanStatus(text) {
   const element = document.getElementById("scan-status");
   if (element) element.textContent = text;
 }
 
-function guidedScanInstruction(text) {
+function setGuidedInstruction(text) {
   const element = document.getElementById("liveness-instruction");
   if (element && element.textContent !== text) element.textContent = text;
-  guidedScanSpeak(text);
 }
 
 function guidedScanFeedback(text, tone = "info") {
@@ -553,20 +690,6 @@ function guidedScanFeedback(text, tone = "info") {
   if (element.textContent !== (text || "")) element.textContent = text || "";
   element.classList.toggle("is-warn", tone === "warn");
   element.classList.toggle("is-ok", tone === "ok");
-}
-
-function guidedScanSpeak(text) {
-  if (!guidedScanAudioEnabled || !text || text === guidedScanLastSpoken) return;
-  if (!("speechSynthesis" in window)) return;
-  guidedScanLastSpoken = text;
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1;
-    window.speechSynthesis.speak(utterance);
-  } catch (error) {
-    console.warn("[GuidedScan] Audio instructions unavailable.", error);
-  }
 }
 
 function guidedScanShowError(message) {
@@ -595,7 +718,7 @@ function resetGuidedScanControls() {
     dot.classList.toggle("is-current", index === 0);
     dot.classList.remove("is-complete", "is-skipped");
   });
-  guidedScanInstruction("Position your face inside the oval.");
+  setGuidedInstruction("Position your face inside the oval.");
   guidedScanFeedback("");
   const retry = document.getElementById("stage-retry");
   const skip = document.getElementById("stage-skip");
@@ -630,10 +753,11 @@ function guidedScanRenderUI(state, outcome) {
   });
 
   const instruction = outcome?.instruction || stageDefinition?.instruction || "Position your face inside the oval.";
-  guidedScanInstruction(instruction);
+  setGuidedInstruction(instruction);
 
   const capturedDefinition = stages.find((stage) => stage.id === outcome?.stageId);
   let feedback = "";
+  let feedbackTone = outcome?.tone || "info";
   if (outcome?.status === "captured") feedback = `${capturedDefinition?.title || "Step"} captured.`;
   else if (outcome?.status === "retrying") feedback = "The two front samples did not match closely enough, so this step is repeating.";
   else if (outcome?.status === "unavailable") feedback = "This check is unavailable on this device and will be recorded as not measured.";
@@ -644,7 +768,18 @@ function guidedScanRenderUI(state, outcome) {
     const current = state.stages[stageDefinition.id];
     feedback = `Valid frames recorded: ${current?.acceptedFrameCount || 0} / ${stageDefinition.requiredFrames}`;
   }
-  guidedScanFeedback(feedback, outcome?.tone || "info");
+
+  // Keep the visible feedback in sync with live voice advisories that are not
+  // already expressed by the engine's instruction.
+  const advisory = typeof guidedScanRuntime !== "undefined" ? guidedScanRuntime?.advisory : null;
+  if (advisory?.code && outcome?.status !== "captured" && outcome?.status !== "retrying") {
+    const message = voiceCoachModule()?.QUALITY_MESSAGES?.[advisory.code];
+    if (message) {
+      feedback = message;
+      feedbackTone = "warn";
+    }
+  }
+  guidedScanFeedback(feedback, feedbackTone);
 
   const retry = document.getElementById("stage-retry");
   const skip = document.getElementById("stage-skip");
@@ -817,18 +952,37 @@ async function createGuidedFaceLandmarker(onStatus) {
 function guidedScanBrightness(video, canvas, context) {
   try {
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const width = canvas.width;
+    const height = canvas.height;
+    const pixels = context.getImageData(0, 0, width, height).data;
     const count = pixels.length / 4;
     let total = 0;
     let clipped = 0;
+    const luminance = (index) => pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
     for (let index = 0; index < pixels.length; index += 4) {
-      const luminance = pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
-      total += luminance;
-      if (luminance > 245) clipped += 1;
+      const value = luminance(index);
+      total += value;
+      if (value > 245) clipped += 1;
     }
-    return { brightness: total / count, clippedFraction: clipped / count };
+    // Mean absolute gradient is a cheap sharpness proxy on the small quality
+    // canvas. It only drives an advisory warning; capture is never blocked on it.
+    let gradient = 0;
+    let gradientCount = 0;
+    for (let y = 1; y < height - 1; y += 1) {
+      for (let x = 1; x < width - 1; x += 1) {
+        const index = (y * width + x) * 4;
+        const center = luminance(index);
+        gradient += Math.abs(center - luminance(index + 4)) + Math.abs(center - luminance(index + width * 4));
+        gradientCount += 2;
+      }
+    }
+    return {
+      brightness: total / count,
+      clippedFraction: clipped / count,
+      sharpness: gradientCount ? gradient / gradientCount : 0
+    };
   } catch (error) {
-    return { brightness: 128, clippedFraction: 0 };
+    return { brightness: 128, clippedFraction: 0, sharpness: 12 };
   }
 }
 
@@ -994,15 +1148,330 @@ function finishGuidedScan(state) {
 
   if (neutralCaptured) {
     guidedScanStatus("Analysis complete. Measurements were calculated from validated neutral frontal captures.");
-    guidedScanInstruction("Final facial capture complete. Review your measurements below.");
+    setGuidedInstruction("Final facial capture complete. Review your measurements below.");
     guidedScanFeedback(stability.consistent === false ? "Capture finished with reduced confidence." : "All requested captures are complete.", stability.consistent === false ? "warn" : "ok");
+    getVoiceCoach()?.announceScanCompletion(
+      "Excellent. Your facial captures are complete. We are now checking your measurements. Your scan has been completed successfully."
+    );
   } else {
     guidedScanStatus("Capture incomplete. Facial measurements were not produced.");
-    guidedScanInstruction("The scan could not produce reliable measurements. Please retry.");
+    setGuidedInstruction("The scan could not produce reliable measurements. Please retry.");
     guidedScanFeedback("No validated neutral frontal capture was completed.", "warn");
+    getVoiceCoach()?.speakPriorityInstruction(
+      "The scan could not produce reliable measurements. Please try again when your face is fully visible.",
+      { key: "scan-incomplete", stageId: "complete", force: true, cooldownMs: 0 }
+    );
   }
 
   releaseGuidedCapture({ preservePreview: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* Preparation countdown                                               */
+/* ------------------------------------------------------------------ */
+
+function setPrepCountdown(value) {
+  const countdown = document.getElementById("prep-countdown");
+  if (countdown) countdown.textContent = String(value);
+  const ring = document.getElementById("prep-ring-progress");
+  if (ring) {
+    const circumference = 2 * Math.PI * 52;
+    const clamped = Math.max(0, Math.min(PREPARE_SECONDS, Number(value) || 0));
+    ring.style.strokeDashoffset = String(circumference * (1 - clamped / PREPARE_SECONDS));
+  }
+}
+
+function setPrepStatus(text) {
+  const status = document.getElementById("prep-status");
+  if (status && status.textContent !== text) status.textContent = text;
+}
+
+function setPrepFinal(active) {
+  const ring = document.querySelector(".prep-ring");
+  if (ring) ring.classList.toggle("is-final", Boolean(active));
+}
+
+function showPrepOverlay(visible) {
+  const overlay = document.getElementById("prep-overlay");
+  if (overlay) overlay.hidden = !visible;
+  document.body.classList.toggle("prep-lock", Boolean(visible));
+}
+
+function interruptPreparation(runtime) {
+  if (!prepRuntime) return;
+  const token = prepRuntime;
+  token.cancelled = true;
+  if (typeof token.resolveCountdown === "function") token.resolveCountdown();
+  if (token.interval) window.clearInterval(token.interval);
+  prepRuntime = null;
+  showPrepOverlay(false);
+  if (runtime) {
+    runtime.preparationActive = false;
+    runtime.phase = "verified";
+  }
+  getVoiceCoach()?.stop();
+  voiceReady = false;
+  const startButton = document.getElementById("start-camera-btn");
+  if (startButton) {
+    startButton.hidden = false;
+    startButton.textContent = "Resume Scan Setup \u2192";
+  }
+  setGuidedInstruction("Preparation paused. Tap Resume Scan Setup when you are ready.");
+  guidedScanStatus("Preparation paused. Adjust your lighting or position, then resume.");
+}
+
+async function beginPreparation(runtime) {
+  if (!runtime || runtime.phase !== "verified" || runtime.preparationActive) return;
+  runtime.preparationActive = true;
+  runtime.phase = "preparing";
+
+  const coach = getVoiceCoach();
+  const module = voiceCoachModule();
+  const token = { cancelled: false, interval: null, resolveCountdown: null };
+  prepRuntime = token;
+
+  showPrepOverlay(true);
+  setPrepFinal(false);
+  setPrepCountdown(PREPARE_SECONDS);
+  setPrepStatus("Listen to the guidance before we begin.");
+  guidedScanStatus("Preparation in progress. Listen to the voice coach.");
+
+  const cancelled = () => token.cancelled || !runtime.running;
+  const segments = module?.BRIEFING_SEGMENTS || [];
+
+  let remaining = PREPARE_SECONDS;
+  const countdownDone = new Promise((resolve) => {
+    token.resolveCountdown = resolve;
+    token.interval = window.setInterval(() => {
+      if (cancelled()) {
+        window.clearInterval(token.interval);
+        resolve();
+        return;
+      }
+      remaining -= 1;
+      setPrepCountdown(Math.max(0, remaining));
+      if (remaining <= 0) {
+        window.clearInterval(token.interval);
+        resolve();
+      }
+    }, 1000);
+  });
+
+  // Speak the briefing segment by segment so the caption always matches the
+  // voice. If speech is unavailable we fall back to reading-time pacing.
+  const briefingDone = (async () => {
+    for (const segment of segments) {
+      if (cancelled()) return;
+      setPrepStatus(segment);
+      let spoken = false;
+      if (coach && voiceReady) {
+        spoken = await coach.speakBlocking(segment);
+      }
+      if (cancelled()) return;
+      if (!spoken) {
+        // Captions-only pacing keeps the on-screen briefing readable when the
+        // device cannot speak (or speech was interrupted).
+        const seconds = module?.estimateSpeechDuration ? module.estimateSpeechDuration(segment) : 3;
+        await delay(Math.max(1600, seconds * 900));
+      }
+    }
+  })();
+
+  // The countdown and the briefing must both finish. If the briefing runs
+  // longer, the phase is extended rather than cutting the voice off.
+  await Promise.all([countdownDone, briefingDone]);
+  if (cancelled()) { finishPreparation(runtime, token, false); return; }
+
+  setPrepStatus("Almost ready. Your scan begins in three, two, one\u2026");
+  await runFinalCountdown(runtime, token, coach);
+  if (cancelled()) { finishPreparation(runtime, token, false); return; }
+  finishPreparation(runtime, token, true);
+}
+
+async function runFinalCountdown(runtime, token, coach) {
+  setPrepFinal(true);
+  const module = voiceCoachModule();
+  const words = module?.COUNTDOWN_WORDS || ["Three.", "Two.", "One.", "Let's begin!"];
+  const numbers = [3, 2, 1];
+  for (let index = 0; index < numbers.length; index += 1) {
+    if (token.cancelled || !runtime.running) return;
+    setPrepCountdown(numbers[index]);
+    setPrepStatus(words[index]);
+    if (coach && voiceReady) {
+      await Promise.race([coach.speakBlocking(words[index], { maxMs: 1600 }), delay(900)]);
+    } else {
+      await delay(900);
+    }
+  }
+  if (token.cancelled || !runtime.running) return;
+  setPrepCountdown(0);
+  setPrepStatus(words[words.length - 1]);
+  if (coach && voiceReady) {
+    await Promise.race([coach.speakBlocking(words[words.length - 1], { maxMs: 1800 }), delay(1100)]);
+  } else {
+    await delay(700);
+  }
+}
+
+function finishPreparation(runtime, token, start) {
+  if (token && token.interval) window.clearInterval(token.interval);
+  if (prepRuntime === token) prepRuntime = null;
+  showPrepOverlay(false);
+  if (!runtime) return;
+  runtime.preparationActive = false;
+  if (start && runtime.running) {
+    beginGuidedScanning(runtime);
+    return;
+  }
+  runtime.phase = "verified";
+  getVoiceCoach()?.stop();
+  voiceReady = false;
+  const startButton = document.getElementById("start-camera-btn");
+  if (startButton) {
+    startButton.hidden = false;
+    startButton.textContent = "Resume Scan Setup \u2192";
+  }
+  setGuidedInstruction("Preparation paused. Tap Resume Scan Setup when you are ready.");
+  guidedScanStatus("Preparation paused. Adjust your lighting or position, then resume.");
+}
+
+function beginGuidedScanning(runtime) {
+  const guided = guidedScanModule();
+  if (!guided || !runtime?.state) return;
+  runtime.phase = "scanning";
+  runtime.lastAnnouncedStageId = null;
+  runtime.lastPose = null;
+  runtime.hadFace = false;
+  runtime.advisory = null;
+  runtime.state.lastTimestamp = -1;
+  const startButton = document.getElementById("start-camera-btn");
+  if (startButton) startButton.hidden = true;
+  const container = document.getElementById("camera-container");
+  if (container) container.hidden = false;
+  const first = guided.SCAN_STAGES[0];
+  if (first) {
+    setGuidedInstruction(first.instruction);
+    const coach = getVoiceCoach();
+    if (coach && voiceReady) {
+      // Announce the first stage immediately instead of waiting for the first
+      // analysed frame, then let frame feedback take over.
+      runtime.lastAnnouncedStageId = first.id;
+      coach.announceStageChange(first.id, first.instruction);
+    }
+  }
+  guidedScanStatus("Scan in progress. Follow the voice and the on-screen guide.");
+  setVoiceStatus("Voice coach active");
+}
+
+function replayCurrentInstruction() {
+  const coach = getVoiceCoach();
+  const guided = guidedScanModule();
+  const runtime = guidedScanRuntime;
+  if (!coach) return;
+  if (!voiceReady) {
+    ensureVoiceReady().then((ok) => { if (ok) replayCurrentInstruction(); });
+    return;
+  }
+  const stageDefinition = runtime?.state && guided ? guided.SCAN_STAGES[runtime.state.stageIndex] : null;
+  const onScreen = document.getElementById("liveness-instruction")?.textContent?.trim();
+  const text = stageDefinition?.instruction || onScreen;
+  if (!text) return;
+  if (stageDefinition) {
+    // Replay the canonical instruction for the stage the scan is actually on,
+    // restarting it cleanly rather than stacking a duplicate.
+    coach.replayCurrent(stageDefinition.id, text);
+  } else {
+    coach.speakInstruction(text, { key: "replay:current", stageId: null, force: true });
+  }
+}
+
+function computeAdvisory({ runtime, guided, landmarks, faceCount, quality, stageKind, outcome }) {
+  if (faceCount === 0) {
+    return runtime.hadFace ? { code: "tracking-lost" } : null;
+  }
+  runtime.hadFace = true;
+
+  if (guided?.poseFromLandmarks && Array.isArray(landmarks) && stageKind !== "blink" && stageKind !== "smile") {
+    const pose = guided.poseFromLandmarks(landmarks);
+    if (pose) {
+      const previous = runtime.lastPose;
+      runtime.lastPose = { yaw: pose.yaw, at: performance.now() };
+      if (previous) {
+        const deltaSeconds = (runtime.lastPose.at - previous.at) / 1000;
+        if (deltaSeconds > 0.03 && deltaSeconds < 1.5) {
+          const speed = Math.abs(pose.yaw - previous.yaw) / deltaSeconds;
+          if (speed > 140) return { code: "too-fast" };
+        }
+      }
+    }
+  }
+
+  if (quality && Number.isFinite(quality.sharpness) && quality.sharpness < BLUR_SHARPNESS_MIN && outcome?.status === "collecting") {
+    return { code: "blur" };
+  }
+  return null;
+}
+
+function syncVoiceForOutcome(runtime, state, outcome) {
+  const coach = getVoiceCoach();
+  const guided = guidedScanModule();
+  if (!coach || !guided || !runtime) return;
+  if (!voiceReady) return;
+
+  const stages = guided.SCAN_STAGES;
+  const activeDefinition = stages[state.stageIndex] || null;
+  const activeId = activeDefinition?.id || null;
+
+  if (outcome?.stageCaptured) {
+    coach.announceCaptureSuccess("Perfect! This position has been captured.", activeId);
+    if (activeId && activeId !== runtime.lastAnnouncedStageId) {
+      runtime.lastAnnouncedStageId = activeId;
+      coach.announceStageChange(activeId, activeDefinition.instruction);
+    }
+    return;
+  }
+
+  if (outcome?.status === "retrying") {
+    coach.announceQualityWarning("frontal-inconsistency", outcome.instruction, activeId);
+    return;
+  }
+
+  if (activeId && activeId !== runtime.lastAnnouncedStageId && !state.complete) {
+    runtime.lastAnnouncedStageId = activeId;
+    coach.announceStageChange(activeId, activeDefinition.instruction);
+    return;
+  }
+
+  if (state.complete) return;
+
+  const advisory = runtime.advisory;
+  if (advisory?.code === "tracking-lost") {
+    coach.announceQualityWarning("tracking-lost", null, activeId);
+    return;
+  }
+  if (outcome?.reason) {
+    coach.announceQualityWarning(outcome.reason, outcome.instruction, activeId);
+    return;
+  }
+  if (advisory?.code === "blur") {
+    coach.announceQualityWarning("blur", null, activeId);
+    return;
+  }
+  if (advisory?.code === "too-fast") {
+    coach.announceQualityWarning("too-fast", null, activeId);
+  }
+}
+
+async function handleStartClick() {
+  const runtime = guidedScanRuntime;
+  if (runtime?.running) {
+    if (runtime.phase === "verified") {
+      await ensureVoiceReady();
+      if (runtime.phase === "verified") await beginPreparation(runtime);
+    }
+    return;
+  }
+  await startCameraScan();
 }
 
 async function startCameraScan() {
@@ -1029,6 +1498,12 @@ async function startCameraScan() {
   container.hidden = true;
   const cameraWarning = document.getElementById("camera-warning");
   if (cameraWarning) cameraWarning.hidden = true;
+
+  // Audio is initialised inside this click gesture, before the camera and the
+  // preparation countdown, so mobile browsers allow speech to start.
+  guidedScanStatus("Starting voice guidance\u2026");
+  await ensureVoiceReady();
+
   guidedScanStatus("Requesting camera permission\u2026");
   if (loading) {
     loading.hidden = false;
@@ -1037,6 +1512,14 @@ async function startCameraScan() {
 
   const runtime = {
     running: true,
+    phase: "starting",
+    preparationActive: false,
+    faceVerified: false,
+    verifyStartedAt: 0,
+    lastAnnouncedStageId: null,
+    lastPose: null,
+    hadFace: false,
+    advisory: null,
     stream: null,
     landmarker: null,
     rafId: null,
@@ -1078,14 +1561,18 @@ async function startCameraScan() {
 
     const state = guided.createScanState();
     runtime.state = state;
+    runtime.phase = "verifying";
+    runtime.verifyStartedAt = performance.now();
     guidedScanRenderUI(state, null);
+    container.hidden = false;
+    guidedScanStatus("Camera and face model ready. Position your face inside the oval\u2026");
 
     const qualityContext = qualityCanvas?.getContext("2d", { willReadFrequently: true });
     const overlayContext = canvas.getContext("2d");
     let lastTimestamp = -1;
     let lastDetectAt = 0;
     let lastQualityAt = 0;
-    let quality = { brightness: 128, clippedFraction: 0 };
+    let quality = { brightness: 128, clippedFraction: 0, sharpness: 12 };
 
     const step = () => {
       if (!runtime.running) return;
@@ -1116,10 +1603,42 @@ async function startCameraScan() {
       }
 
       const faceCount = results.faceLandmarks?.length || 0;
+
+      if (runtime.phase === "verifying") {
+        drawGuidedOverlay(canvas, overlayContext, video, state, null, results);
+        if (faceCount > 0) runtime.faceVerified = true;
+        const waited = now - runtime.verifyStartedAt;
+        if (runtime.faceVerified || waited > FACE_VERIFY_TIMEOUT_MS) {
+          runtime.phase = "verified";
+          if (runtime.faceVerified) {
+            guidedScanStatus("Face detected. Starting the preparation briefing\u2026");
+          } else {
+            guidedScanStatus("I could not detect a face yet. Make sure you are well lit and inside the oval \u2014 the briefing will still guide you.");
+          }
+          beginPreparation(runtime);
+        } else {
+          guidedScanStatus(faceCount > 0
+            ? "Face detected. Getting ready\u2026"
+            : "Position your face inside the oval so I can see you\u2026");
+        }
+        return;
+      }
+
+      if (runtime.phase !== "scanning") {
+        // Preparation runs here: keep the preview alive but never advance the
+        // capture state machine until the briefing and countdown finish.
+        drawGuidedOverlay(canvas, overlayContext, video, state, null, results);
+        return;
+      }
+
       const landmarks = faceCount ? results.faceLandmarks[0] : null;
       const blendshapes = results.faceBlendshapes?.[0] || null;
       const matrixSource = results.facialTransformationMatrixes?.[0] || null;
       const matrix = matrixSource?.data || matrixSource || null;
+      const stageKind = guided.SCAN_STAGES[state.stageIndex]?.kind;
+
+      runtime.advisory = computeAdvisory({ runtime, guided, landmarks, faceCount, quality, stageKind });
+
       const outcome = guided.processScanFrame(state, {
         landmarks,
         blendshapes,
@@ -1132,6 +1651,7 @@ async function startCameraScan() {
       });
 
       guidedScanRenderUI(state, outcome);
+      syncVoiceForOutcome(runtime, state, outcome);
       drawGuidedOverlay(canvas, overlayContext, video, state, outcome, results);
       if (outcome.stageCaptured) guidedScanFlash();
       if (outcome.allComplete || state.complete) finishGuidedScan(state);
@@ -1144,14 +1664,20 @@ async function startCameraScan() {
 
 function initGuidedScanControls() {
   if (!document.getElementById("start-camera-btn")) return;
+
   document.getElementById("stage-retry")?.addEventListener("click", () => {
     const guided = guidedScanModule();
     const runtime = guidedScanRuntime;
     if (!guided || !runtime?.state) return;
     guided.retryCurrentStage(runtime.state, "user-retry");
-    guidedScanInstruction("Step reset. Follow the instruction to continue.");
+    const stage = guided.SCAN_STAGES[runtime.state.stageIndex];
+    const text = stage?.instruction || "Follow the instruction to continue.";
+    setGuidedInstruction(text);
     guidedScanFeedback("Recording restarted for this step.", "info");
     guidedScanRenderUI(runtime.state, null);
+    runtime.lastAnnouncedStageId = stage?.id || null;
+    const coach = getVoiceCoach();
+    if (coach && voiceReady && stage) coach.replayCurrent(stage.id, text);
   });
 
   document.getElementById("stage-skip")?.addEventListener("click", () => {
@@ -1161,39 +1687,64 @@ function initGuidedScanControls() {
     const confirmed = window.confirm("Skip this step? It will be recorded as skipped, not passed.");
     if (!confirmed) return;
     guided.skipCurrentStage(runtime.state, "user-skipped");
+    runtime.lastAnnouncedStageId = null;
     guidedScanRenderUI(runtime.state, null);
     if (runtime.state.complete) finishGuidedScan(runtime.state);
   });
 
   document.getElementById("scan-retry")?.addEventListener("click", () => {
+    interruptPreparation(guidedScanRuntime);
     releaseGuidedCapture();
+    getVoiceCoach()?.stop();
+    voiceReady = false;
     const container = document.getElementById("camera-container");
     const startButton = document.getElementById("start-camera-btn");
     if (container) container.hidden = true;
     if (startButton) {
       startButton.hidden = false;
-      startButton.textContent = "Start Face Scan \u2192";
+      startButton.textContent = "Begin Guided Scan \u2192";
     }
     startCameraScan();
   });
 
-  document.getElementById("scan-audio-toggle")?.addEventListener("click", (event) => {
-    guidedScanAudioEnabled = !guidedScanAudioEnabled;
-    const button = event.currentTarget;
-    button.setAttribute("aria-pressed", String(guidedScanAudioEnabled));
-    button.textContent = guidedScanAudioEnabled ? "Voice: on" : "Voice: off";
-    if (!guidedScanAudioEnabled && "speechSynthesis" in window) {
-      try { window.speechSynthesis.cancel(); } catch (error) { /* ignore */ }
-    } else {
-      guidedScanLastSpoken = "";
-      guidedScanInstruction(document.getElementById("liveness-instruction")?.textContent || "Position your face inside the oval.");
+  document.getElementById("scan-replay")?.addEventListener("click", replayCurrentInstruction);
+
+  document.getElementById("voice-retry")?.addEventListener("click", async () => {
+    voiceReady = false;
+    const ok = await ensureVoiceReady();
+    if (ok) {
+      guidedScanFeedback("Voice guidance is active again.", "ok");
+      replayCurrentInstruction();
     }
   });
 
-  window.addEventListener("pagehide", () => releaseGuidedCapture());
+  document.getElementById("prep-cancel")?.addEventListener("click", () => {
+    interruptPreparation(guidedScanRuntime);
+    releaseGuidedCapture();
+    getVoiceCoach()?.stop();
+    window.location.href = "survey.html";
+  });
+
+  window.addEventListener("pagehide", () => {
+    interruptPreparation(guidedScanRuntime);
+    releaseGuidedCapture();
+    getVoiceCoach()?.stop();
+  });
+
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && guidedScanAudioEnabled && "speechSynthesis" in window) {
-      try { window.speechSynthesis.cancel(); } catch (error) { /* ignore */ }
+    const runtime = guidedScanRuntime;
+    if (document.hidden) {
+      if (prepRuntime) {
+        interruptPreparation(runtime);
+      } else if (runtime?.running) {
+        getVoiceCoach()?.stop();
+        if (runtime.phase === "scanning") runtime.lastAnnouncedStageId = null;
+      }
+    } else if (runtime?.running) {
+      // Resume speech after the tab regains focus. During scanning we also
+      // re-announce the current stage so no instruction is lost.
+      getVoiceCoach()?.resume();
+      if (runtime.phase === "scanning") runtime.lastAnnouncedStageId = null;
     }
   });
 }
@@ -1207,6 +1758,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const startCameraButton = document.getElementById("start-camera-btn");
   if (startCameraButton) {
-    startCameraButton.addEventListener("click", startCameraScan);
+    startCameraButton.textContent = "Begin Guided Scan \u2192";
+    startCameraButton.addEventListener("click", handleStartClick);
   }
 });

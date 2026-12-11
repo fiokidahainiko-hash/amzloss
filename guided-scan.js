@@ -51,7 +51,7 @@ const SCAN_STAGES = [
     id: "frontInitial",
     kind: "frontal",
     title: "Front",
-    instruction: "Look directly at the camera and relax your face.",
+    instruction: "Look directly at the camera. Keep your head straight and your face relaxed.",
     requiredFrames: 12
   },
   {
@@ -59,7 +59,7 @@ const SCAN_STAGES = [
     kind: "turn",
     direction: 1,
     title: "Left",
-    instruction: "Slowly turn your head to YOUR LEFT.",
+    instruction: "Now slowly turn your head to your left. Hold that position while we capture your face.",
     requiredFrames: 8
   },
   {
@@ -67,28 +67,28 @@ const SCAN_STAGES = [
     kind: "turn",
     direction: -1,
     title: "Right",
-    instruction: "Now slowly turn your head to YOUR RIGHT.",
+    instruction: "Excellent. Now slowly turn your head to your right.",
     requiredFrames: 8
   },
   {
     id: "blink",
     kind: "blink",
     title: "Blink",
-    instruction: "Look at the camera, then blink naturally once.",
+    instruction: "Look directly at the camera and blink naturally once.",
     requiredFrames: 1
   },
   {
     id: "smile",
     kind: "smile",
     title: "Smile",
-    instruction: "Give the camera a gentle, natural smile.",
+    instruction: "Give the camera a gentle natural smile.",
     requiredFrames: 1
   },
   {
     id: "frontFinal",
     kind: "frontFinal",
     title: "Final",
-    instruction: "Return your head to the centre and relax your face.",
+    instruction: "Return your head to the center and relax your face.",
     requiredFrames: 12
   }
 ];
@@ -1032,7 +1032,7 @@ function processExpressionFrame(state, definition, stage, frame, thresholds, now
     stageId: definition.id,
     stageIndex: state.stageIndex,
     status: "collecting",
-    instruction: "Give the camera a gentle, natural smile.",
+    instruction: "Give the camera a gentle natural smile.",
     tone: "info",
     progress: 0.25
   });

@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Complete your private facial scan for a personalized Debloat wellness routine.">
   <title>Debloat | Free Facial Analysis</title>
-  <link rel="stylesheet" href="style-v2.css?v=guided-scan-3">
+  <link rel="stylesheet" href="style-v2.css?v=voice-coach-1">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="guided-scan.js" defer></script>
+  <script src="voice-coach.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body class="scan-page">
@@ -25,17 +26,20 @@
     <section class="scan-card" aria-labelledby="scan-title">
       <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Step 2 of 2</p>
       <h1 id="scan-title">Facial <span>Scan</span></h1>
-      <p class="scan-subtitle">A six-step guided capture. Follow each instruction and the scan records automatically — no capture button needed.</p>
+      <p class="scan-subtitle">A six-step guided capture with a live voice coach. Follow each instruction and the scan records automatically — no capture button needed.</p>
 
       <div class="scan-layout">
         <div class="scan-stage">
-          <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Begin Guided Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
           <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
 
           <div id="camera-container" class="camera-panel" hidden>
             <div class="scan-step-header">
               <p id="scan-step-label" class="scan-step-label">Step 1 of 6 &middot; Front</p>
-              <button id="scan-audio-toggle" class="scan-audio-toggle" type="button" aria-pressed="false">Voice: off</button>
+              <div class="scan-header-actions">
+                <span id="voice-status" class="voice-status" aria-live="polite">Voice coach active</span>
+                <button id="scan-replay" class="scan-replay" type="button">Replay instruction</button>
+              </div>
             </div>
             <ol id="scan-stage-progress" class="scan-stage-progress" aria-label="Capture progress">
               <li class="scan-stage-dot is-current" data-stage="frontInitial">Front</li>
@@ -88,6 +92,11 @@
         <button id="scan-retry" class="primary-button" type="button">Try the camera again</button>
       </div>
 
+      <div id="voice-error" class="voice-error" hidden role="alert">
+        <p id="voice-error-text">Voice guidance could not start on this device. Every instruction is still shown on screen, so you can complete the scan silently.</p>
+        <button id="voice-retry" class="secondary-button" type="button">Retry voice guidance</button>
+      </div>
+
       <canvas id="quality-canvas" width="50" height="50" hidden></canvas>
 
       <p id="scan-status" class="scan-status" role="status" aria-live="polite">Preparing private face tracking...</p>
@@ -97,6 +106,29 @@
       <a class="back-link" href="survey.html">&#8592; Back to Survey</a>
     </section>
   </main>
+
+  <div id="prep-overlay" class="prep-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="prep-title">
+    <div class="prep-card">
+      <p class="prep-eyebrow">Debloat guided scan</p>
+      <h2 id="prep-title" class="prep-title">GET READY FOR YOUR FACE SCAN</h2>
+      <div class="prep-ring" role="img" aria-label="Preparation countdown">
+        <svg class="prep-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="prep-ring-track" cx="60" cy="60" r="52"></circle>
+          <circle id="prep-ring-progress" class="prep-ring-progress" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <span id="prep-countdown" class="prep-countdown" aria-live="polite">15</span>
+      </div>
+      <p id="prep-status" class="prep-status" role="status" aria-live="polite">Listen to the guidance before we begin.</p>
+      <ul class="prep-tips">
+        <li>Well-lit room with even light on your face</li>
+        <li>Phone steady, face inside the guide</li>
+        <li>Only move when the voice asks you to</li>
+      </ul>
+      <button id="prep-cancel" class="secondary-button prep-cancel" type="button">Cancel and return to survey</button>
+      <p class="prep-note">Voice guidance stays on during the whole scan.</p>
+    </div>
+  </div>
+
   <footer class="site-footer" style="padding: 40px 20px; border-top: 1px solid #2a3449; text-align: left; margin-top: 60px;">
     <a class="brand" href="index.html" aria-label="Debloat home" style="display: inline-flex; align-items: center; text-decoration: none; margin-bottom: 10px;">
       <img src="./assets/icon-192x192.png" alt="Debloat Logo" style="height: 24px; width: 24px; margin-right: 8px; border-radius: 6px;">
