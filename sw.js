@@ -1,10 +1,11 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v1';
+const CACHE_NAME = 'debloat-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
+  '/exercise-engine.js',
   '/manifest.json',
   '/assets/icon-192x192.png',
   '/assets/icon-512x512.png',
@@ -21,7 +22,9 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))).then(() => self.clients.claim())
+  );
 });
 
 self.addEventListener('fetch', (event) => {

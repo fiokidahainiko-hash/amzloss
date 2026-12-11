@@ -71,7 +71,7 @@
         </section></div>
         <div class="harmony-report">
   <div class="primary-analysis-row">
-    <div class="primary-tile"><span class="tile-label">Face Shape</span><h2 id="ui-face-shape" class="tile-value" style="color: #fff;">Oval</h2></div>
+    <div class="primary-tile"><span class="tile-label">Face Shape</span><h2 id="ui-face-shape" class="tile-value" style="color: #fff;">--</h2></div>
     <div class="primary-tile"><span class="tile-label">Jawline Score</span><h2 id="ui-jawline-score" class="tile-value" style="color: #00e5ff;">--%</h2></div>
     <div class="primary-tile"><span class="tile-label">Asymmetry Score</span><h2 id="ui-asymmetry-score" class="tile-value" style="color: #b829ff;">--%</h2></div>
   </div>
@@ -97,74 +97,40 @@
     </a>
     <p style="color: #a0abc0; font-size: 0.9rem; margin: 0;">Wellness insights, thoughtfully private.</p>
   </footer>
+  <script src="exercise-engine.js"></script>
   <script src="app.js"></script>
   <div id="review-modal" class="review-modal" hidden><form id="review-form" class="review-card"><h2>How did your routine feel?</h2><p class="ai-summary">Your feedback helps us improve the experience.</p><label for="review-rating">Rating</label><select id="review-rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Needs work</option><option value="1">1 — Poor</option></select><textarea id="review-text" placeholder="Share your experience (optional)"></textarea><div class="program-actions"><button class="program-button" type="submit">Submit review</button><button id="review-close" class="program-button secondary" type="button">Not now</button></div></form></div>
   <script>
     // Evidence-informed local curation: the survey and private scan determine the plan.
     // No facial images leave the device. A server-side AI provider can be added later
     // without changing this renderer; never expose an API key in this page.
-    const ROUTINES = {
-      "Slimmer Face": {
-        focus: "gentle de-puffing and cheek mobility",
-        warmup: [{ name: "Neck drainage release", zone: "neck", instructions: "Sit tall, lower your shoulders, and make five slow strokes from under each ear toward the collarbone with clean hands.", reps: "5 slow passes per side" }, { name: "Cheek air sweep", zone: "cheek", instructions: "Inflate both cheeks gently, then move the air from left to right without straining.", reps: "30 seconds" }],
-        main: [{ name: "Cheek lifter", zone: "cheek", instructions: "Smile softly, lift the cheek muscles toward the eyes, hold briefly, then fully release.", reps: "2 sets of 8" }, { name: "Jaw glide", zone: "jaw", instructions: "Keep the tongue relaxed, slide the lower jaw a few millimetres left and right, and stop if there is pain.", reps: "8 gentle cycles" }],
-        cool: [{ name: "Full-face reset", zone: "cheek", instructions: "Relax the lips, cheeks, brow, and jaw while taking six slow breaths.", reps: "6 breaths" }]
-      },
-      "Defined Jawline": {
-        focus: "jaw and neck control",
-        warmup: [{ name: "Neck lengthener", zone: "neck", instructions: "Sit tall, lengthen the back of the neck, lower the shoulders, and breathe without lifting the chin.", reps: "6 breaths" }, { name: "Jaw hinge release", zone: "jaw", instructions: "Place fingertips over the jaw hinge and make tiny circles while keeping the teeth apart.", reps: "30 seconds" }],
-        main: [{ name: "Jawline lift", zone: "jaw", instructions: "Look slightly upward, extend the lower jaw comfortably, hold, then return to neutral without clenching.", reps: "3 holds of 8 seconds" }, { name: "Platysma lengthener", zone: "neck", instructions: "Lift the chin slightly, draw the corners of the mouth down gently, and breathe into the front of the neck.", reps: "5 holds" }],
-        cool: [{ name: "Jaw unwind", zone: "jaw", instructions: "Let the jaw hang loose, keep the tongue relaxed, and massage the hinge with small circles.", reps: "45 seconds" }]
-      },
-      "Reduce Puffiness": {
-        focus: "relaxation and gentle lymphatic-style movement",
-        warmup: [{ name: "Collarbone breathing", zone: "neck", instructions: "Take slow nasal breaths and lightly sweep from below the ears toward the collarbones.", reps: "6 breaths" }, { name: "Eye and cheek reset", zone: "eye", instructions: "Blink slowly, soften the eye area, then gently puff and release the cheeks.", reps: "8 cycles" }],
-        main: [{ name: "Cheek drainage sweep", zone: "cheek", instructions: "With clean hands and very light pressure, sweep from beside the nose toward the ears, then down the neck.", reps: "5 passes per side" }, { name: "Brow release", zone: "forehead", instructions: "Place relaxed fingers above the brows, glide outward, and release forehead tension.", reps: "8 repetitions" }],
-        cool: [{ name: "Calm face breathing", zone: "eye", instructions: "Close the eyes softly, unclench the jaw, and take six slow breaths.", reps: "6 breaths" }]
-      },
-      "Improve Symmetry": {
-        focus: "balanced, controlled movement",
-        warmup: [{ name: "Neutral alignment", zone: "neck", instructions: "Keep the head stacked over the shoulders and take slow breaths while relaxing both sides evenly.", reps: "6 breaths" }, { name: "Eye focus reset", zone: "eye", instructions: "Look left, centre, right, and centre without moving the head.", reps: "5 cycles" }],
-        main: [{ name: "Balanced cheek lift", zone: "cheek", instructions: "Smile gently and lift both cheeks evenly; release slowly and avoid pulling one side harder.", reps: "2 sets of 8" }, { name: "Controlled jaw glide", zone: "jaw", instructions: "Move the jaw slowly left and right through a small comfortable range, keeping the shoulders still.", reps: "8 cycles" }],
-        cool: [{ name: "Symmetry reset", zone: "forehead", instructions: "Relax both brows, cheeks, and jaw together while breathing slowly.", reps: "6 breaths" }]
-      }
-    };
-
     function readStorage(key) { try { return JSON.parse(localStorage.getItem(key) || "{}"); } catch { return {}; } }
     function clearFaceMotion() { document.querySelectorAll("#face-visualizer path").forEach((path) => path.className.baseVal = ""); }
     function showFaceMotion(zone) { clearFaceMotion(); const path = document.getElementById(zone); if (path) path.classList.add("active-" + zone); }
 
     function normalizeRoutine(candidate, fallback) {
-      const allowed = ["jaw", "cheek", "eye", "forehead", "neck"];
-      if (candidate && Array.isArray(candidate.days)) {
-        const days = candidate.days.map((day, index) => ({ dayNumber: Number(day.dayNumber) || index + 1, focus: String(day.focus || "Daily practice"), duration: String(day.duration || "As comfortable"), exercises: Array.isArray(day.exercises) ? day.exercises.map((exercise) => ({ name: String(exercise.name || "Gentle facial exercise"), zone: allowed.includes(exercise.visualType) ? exercise.visualType : "cheek", instructions: String(exercise.instructions || "Move slowly and stay comfortable."), reps: String(exercise.reps || exercise.duration || "As comfortable") })) : [] }));
-        if (days.length >= 1 && days.every((day) => day.exercises.length)) return { programTitle: candidate.programTitle || "Your Personalized Plan", focus: candidate.summary || fallback.focus, durationDays: Number(candidate.durationDays) || days.length, days };
-      }
-      if (!candidate || !Array.isArray(candidate.phases)) return fallback;
-      const phases = candidate.phases.slice(0, 3).map((phase, index) => ({
-        title: phase.phaseName || ["Phase 1: Prepare", "Phase 2: Focus", "Phase 3: Reset"][index],
-        exercises: Array.isArray(phase.exercises) ? phase.exercises.slice(0, 4).map((exercise) => ({
-          name: String(exercise.name || "Gentle facial exercise"),
-          zone: allowed.includes(exercise.visualType) ? exercise.visualType : (allowed.includes(exercise.zone) ? exercise.zone : "cheek"),
-          instructions: String(exercise.instructions || "Move slowly and stay within a comfortable range."),
-          reps: String(exercise.reps || "As comfortable")
-        })) : []
-      }));
-      if (phases.every((phase) => phase.exercises.length)) {
-        return { programTitle: candidate.programTitle || "Your 21-Day Plan", focus: candidate.summary || fallback.focus, durationDays: 21, dailyMinutes: candidate.dailyMinutes || "10-15 minutes", days: phases.map((phase, index) => ({ dayNumber: index + 1, focus: phase.title || phase.phaseName, exercises: phase.exercises })) };
-      }
-      return fallback;
+      const engine = window.DebloatExerciseEngine;
+      if (!engine?.sanitizeRoutine) return fallback;
+      const sanitized = engine.sanitizeRoutine(candidate, readStorage("userProfile"), readStorage("debloatExerciseHistory"));
+      if (!sanitized) return fallback;
+      return { ...fallback, programTitle: sanitized.programTitle, summary: sanitized.summary || fallback.summary, durationDays: sanitized.days.length, days: sanitized.days };
     }
 
     async function askCurator(profile, scan, goal) {
+      const engine = window.DebloatExerciseEngine;
+      const library = (engine?.EXERCISE_LIBRARY || []).map(({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }) => ({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }));
+      const history = readStorage("debloatExerciseHistory");
+      const validatedScan = scan && scan.validationStatus === "valid" && Number(scan.acceptedFrameCount) > 0
+        ? { faceShape: scan.faceShape, confidence: scan.confidence, limitations: scan.limitations }
+        : { note: "No validated scan measurement is available. Do not infer facial measurements." };
       const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: "openai/gpt-oss-20b",
           messages: [
-            { role: "system", content: "You are a cautious facial wellness coach. Return JSON only. Determine the appropriate programme length for this user; it may be shorter or longer than 21 days. Return every day in the programme, each with dayNumber, focus, duration, and 2-4 gentle exercises. Vary daily duration and focus; do not make every session 2-10 minutes. Do not repeat exercise names across days unless repetition is deliberately needed for progression, recovery, or habit reinforcement, and explain that progression. Use survey answers and scan scores to tailor weak zones. Do not claim to reduce fat or diagnose disease. Avoid forceful massage, inversion, or painful jaw movements. visualType must be exactly one of jaw, cheek, eye, forehead, neck." },
-            { role: "user", content: JSON.stringify({ goal, survey: profile, scan, requestedSchema: { programTitle: "string", summary: "string", durationDays: "number chosen by the AI", days: [{ dayNumber: "sequential number", focus: "string", duration: "string", exercises: [{ name: "string", visualType: "jaw|cheek|eye|forehead|neck", instructions: "string", reps: "string" }] }] } }) }
+            { role: "system", content: "You are an evidence-informed facial wellness coach. Return JSON only. Select exercises ONLY by the provided library id. Never invent exercises, facial measurements, scores, or medical claims. Respect safety restrictions, the user's daily time, and weekly frequency. Keep every exercise's library instructions and safety text unchanged. Do not promise fat loss, bone change, permanent reshaping, or treatment of medical conditions." },
+            { role: "user", content: JSON.stringify({ goal, profile, history, scanContext: validatedScan, exerciseLibrary: library, requestedSchema: { programTitle: "string", summary: "string", days: [{ dayNumber: "number", focus: "string", durationSeconds: "number", exercises: [{ exerciseId: "approved id" }] }] } }) }
           ],
           response_format: { type: "json_object" }
         })
@@ -264,71 +230,45 @@
       });
       const data = readStorage("scanResults");
       const profile = readStorage("userProfile");
-      const goal = profile.mainGoal || profile.primaryGoal || "Improve Symmetry";
-      const fallback = ROUTINES[goal] || ROUTINES["Improve Symmetry"];
+      const goal = profile.mainGoal || profile.primaryGoal || "Overall wellness";
+      const engine = window.DebloatExerciseEngine;
+      const history = readStorage("debloatExerciseHistory");
+      const fallback = engine
+        ? engine.buildFallbackRoutine(profile, history)
+        : { programTitle: "Gentle wellness plan", summary: "A short, gentle routine.", durationDays: 3, safetyNotes: [], days: [] };
       const savedProgram = readStorage("debloatProgram");
-      const durationDays = Number(savedProgram.durationDays) || 28;
       const startDate = savedProgram.startDate || new Date().toISOString();
-      const endDate = new Date(new Date(startDate).getTime() + durationDays * 86400000);
-      const daysRemaining = Math.max(0, Math.ceil((endDate - new Date()) / 86400000));
-      document.getElementById("program-duration").textContent = `${durationDays}-day daily programme`;
-      document.getElementById("days-remaining").textContent = daysRemaining;
-      document.getElementById("program-status").textContent = daysRemaining ? "Complete today's routine gently and consistently." : "Your programme is complete. You can start a new plan from the survey.";
+      const initialDays = Number(savedProgram.durationDays) || fallback.durationDays || 3;
+      const initialRemaining = Math.max(0, Math.ceil((new Date(startDate).getTime() + initialDays * 86400000 - Date.now()) / 86400000));
+      document.getElementById("program-duration").textContent = `${initialDays}-day programme`;
+      document.getElementById("days-remaining").textContent = initialRemaining;
+      document.getElementById("program-status").textContent = initialRemaining ? "Complete today's routine gently and consistently." : "Your programme is complete. You can start a new plan from the survey.";
       setupRemindersButton();
       const reviewModal = document.getElementById("review-modal");
       document.getElementById("review-button").addEventListener("click", () => { reviewModal.hidden = false; });
       document.getElementById("review-close").addEventListener("click", () => { reviewModal.hidden = true; });
       document.getElementById("review-form").addEventListener("submit", (event) => { event.preventDefault(); const reviews = readStorage("debloatReviews"); const entries = Array.isArray(reviews.entries) ? reviews.entries : []; entries.push({ rating: document.getElementById("review-rating").value, text: document.getElementById("review-text").value.trim(), createdAt: new Date().toISOString() }); localStorage.setItem("debloatReviews", JSON.stringify({ entries })); reviewModal.hidden = true; document.getElementById("program-status").textContent = "Thanks for sharing your feedback."; });
-      const zones = { eyes: 90, nose: 90, mouth: 90, jaw: 90, brows: 90, cheeks: 90, ...(data.zoneScores || {}) };
-      const weakest = Object.entries(zones).sort((a, b) => Number(a[1]) - Number(b[1]))[0][0];
-      const zoneToExercise = { eyes: "eye", nose: "forehead", mouth: "cheek", jaw: "jaw", brows: "forehead", cheeks: "cheek" };
-      document.getElementById("ui-symmetry").textContent = `${Number(data.symmetryScore) || 85}%`;
-      document.getElementById("ui-jawline").textContent = Number(data.jawlineRatio) ? Number(data.jawlineRatio).toFixed(2) : "1.20";
-      Object.entries(zones).forEach(([zone, value]) => { const safe = Math.max(0, Math.min(100, Number(value) || 0)); const bar = document.getElementById("bar-" + zone); const label = document.getElementById("val-" + zone); if (bar) bar.style.width = safe + "%"; if (label) label.textContent = safe + "%"; });
-      const fallbackPool = [...(fallback.warmup || []), ...(fallback.main || []), ...(fallback.cool || [])];
-      const fallbackDays = Array.from({ length: 7 }, (_, index) => ({
-        dayNumber: index + 1,
-        focus: ["Release & De-puff", "Jawline Activation", "Cheek Mobility", "Eye & Brow Reset", "Neck Length & Posture", "Balanced Facial Control", "Integrate & Recover"][index],
-        duration: `${5 + index} mins`,
-        exercises: [fallbackPool[index % Math.max(fallbackPool.length, 1)] || { name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }]
-      }));
-      const immediateFallback = { ...fallback, programTitle: "7-Day Debloat & Sculpt", summary: "A gentle routine curated for your goals.", totalDuration: "7-Day Program (Week 1)", durationDays: 7, days: fallbackDays };
-      try { renderRoutine(immediateFallback); } catch (error) { console.error("[Results] Fallback routine could not render:", error); }
-      let routine = immediateFallback;
-      try { routine = normalizeRoutine(await askCurator(profile, data, goal), immediateFallback); } catch (error) { console.warn("AI curator unavailable; using local goal routine.", error); }
-      if (!routine || !Array.isArray(routine.days) || !routine.days.length) {
-        const fallbackExercises = [
-          ...(fallback.warmup || []),
-          ...(fallback.main || []),
-          ...(fallback.cool || [])
-        ];
-        const exercisePool = fallbackExercises.length ? fallbackExercises : [
-          { name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }
-        ];
-        routine = {
-          ...fallback,
-          programTitle: "7-Day Debloat & Sculpt",
-          totalDuration: "7-Day Program (Week 1)",
-          durationDays: 7,
-          days: Array.from({ length: 7 }, (_, index) => ({
-            dayNumber: index + 1,
-            focus: ["Release & De-puff", "Jawline Activation", "Cheek Mobility", "Eye & Brow Reset", "Neck Length & Posture", "Balanced Facial Control", "Integrate & Recover"][index],
-            duration: `${5 + index} mins`,
-            exercises: [exercisePool[index % exercisePool.length]]
-          }))
-        };
+      const validatedScan = data && data.validationStatus === "valid" && Number(data.acceptedFrameCount) > 0;
+      renderAnalysisScorecard();
+      if (Array.isArray(fallback.days) && fallback.days.length) renderRoutine(fallback);
+      document.getElementById("ui-summary").textContent = validatedScan
+        ? `Your routine is based on your survey answers${data.faceShape ? ` and a validated ${String(data.faceShape).toLowerCase()} facial measurement` : ""}. Measurements are geometric observations, not attractiveness or medical ratings.`
+        : "Your routine is based on your survey answers. No validated facial measurement is available yet, so no scan-based claims are shown.";
+      let routine = fallback;
+      try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using the approved local routine.", error); }
+      if (!routine || !Array.isArray(routine.days) || !routine.days.length) routine = fallback;
+      if (!routine.days.length) {
+        document.getElementById("loading").innerHTML = "<div><h2>We could not build a routine yet.</h2><p>Please complete the survey and try again.</p><a href=\"survey.html\">Back to survey</a></div>";
+        return;
       }
-      routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: Number(day.dayNumber) || index + 1, exercises: Array.isArray(day.exercises) && day.exercises.length ? day.exercises : [{ name: "Gentle facial reset", instructions: "Move slowly and stay comfortable.", reps: "6 breaths", visualType: "cheek" }] }));
       const program = { durationDays: routine.days.length, startDate, reminders: Boolean(savedProgram.reminders) };
       localStorage.setItem("debloatProgram", JSON.stringify(program));
-      const availableDays = Array.isArray(routine.days) ? routine.days.length : program.durationDays;
-      document.getElementById("program-duration").textContent = "7-Day Programme";
-      document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + availableDays * 86400000 - Date.now()) / 86400000));
-      document.getElementById("ui-summary").textContent = `${routine.programTitle ? routine.programTitle + ". " : ""}${routine.focus || routine.summary || "Your personalized routine is ready."} Your scan's gentlest improvement area is ${weakest}.`;
       localStorage.setItem("debloatRoutine", JSON.stringify(routine));
+      document.getElementById("program-duration").textContent = `${routine.days.length}-day programme`;
+      document.getElementById("days-remaining").textContent = Math.max(0, Math.ceil((new Date(startDate).getTime() + routine.days.length * 86400000 - Date.now()) / 86400000));
       renderRoutine(routine);
-      renderAnalysisScorecard(routine.zoneAnalysis);
-      showFaceMotion(zoneToExercise[weakest] || "cheek");
+      renderAnalysisScorecard();
+      showFaceMotion(routine.days[0]?.exercises?.[0]?.zone || "cheek");
       document.getElementById("loading").hidden = true;
       document.getElementById("content").hidden = false;
     });

@@ -22,7 +22,8 @@
     h1 { margin:8px 0 10px; font-size:clamp(1.8rem,5vw,3rem); } h2 { margin:0 0 8px; }
     .muted { color:var(--muted); line-height:1.6; }
     .session { display:grid; grid-template-columns:minmax(240px, .85fr) 1.15fr; gap:28px; padding:clamp(22px,5vw,44px); border:1px solid var(--line); border-radius:18px; background:var(--card); box-shadow:0 24px 70px rgba(0,0,0,.35); }
-    .visual { min-height:360px; display:grid; place-items:center; padding:22px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+    #player-status { grid-column:1 / -1; margin:0; font-size:.85rem; }
+    .visual { min-height:320px; display:grid; place-items:center; padding:22px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
     .face { width:min(100%,280px); overflow:visible; } .face path,.face circle { fill:none; stroke:#536078; stroke-width:2; stroke-linecap:round; transition:.35s; }
     .face .highlight { stroke:var(--cyan); stroke-width:5; filter:drop-shadow(0 0 9px var(--cyan)); animation:pulse 1.8s infinite ease-in-out; }
     .face .arrow { stroke:var(--purple); stroke-width:3; stroke-dasharray:7 7; animation:flow 1.2s linear infinite; }
@@ -30,16 +31,26 @@
     .step { color:var(--purple); font-size:.78rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
     .meta { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0; } .pill { padding:7px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:.78rem; }
     .instructions { padding:16px; border-left:3px solid var(--cyan); border-radius:8px; background:var(--panel); color:#e9edf7; line-height:1.65; }
+    .instructions ol { margin:8px 0 0 18px; padding:0; }
+    .instructions p { margin:8px 0 0; }
+    .safety { margin-top:10px; color:#ffb4b4; font-size:.85rem; }
     .progress { height:7px; margin:24px 0; overflow:hidden; border-radius:99px; background:var(--line); } .progress span { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--cyan),var(--purple)); transition:width .3s; }
     button { width:100%; padding:14px 18px; border:0; border-radius:9px; color:#061018; background:linear-gradient(90deg,var(--cyan),var(--purple)); font-weight:800; cursor:pointer; } button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+    button.secondary { color:#dfe7f5; background:transparent; border:1px solid var(--line); }
     .complete { text-align:center; padding:25px 0; } .complete h2 { color:var(--cyan); }
-    @media (max-width:700px) { .session { grid-template-columns:1fr; } .visual { min-height:270px; } nav { margin-bottom:20px; } }
+    .feedback { display:grid; gap:14px; margin:22px auto 0; max-width:460px; text-align:left; }
+    .feedback label { display:grid; gap:6px; color:var(--muted); font-size:.85rem; font-weight:600; }
+    .feedback select { width:100%; padding:12px; color:#fff; border:1px solid var(--line); border-radius:9px; background:var(--panel); font:inherit; }
+    .feedback button { margin-top:6px; }
+    .next-preview { margin-top:16px; color:var(--muted); font-size:.82rem; }
+    @media (max-width:700px) { .session { grid-template-columns:1fr; } .visual { min-height:230px; } nav { margin-bottom:20px; } }
   </style>
 </head>
 <body>
   <main class="shell">
     <nav><a class="brand" href="index.html">debloat<span class="dot">.</span></a><a href="results.html">← Back to programme</a></nav>
     <section id="session" class="session" hidden>
+      <p id="player-status" class="muted" role="status" aria-live="polite">Ready when you are.</p>
       <div class="visual" aria-label="Animated movement guide">
         <svg class="face" viewBox="0 0 240 300" role="img" aria-labelledby="visual-title">
           <title id="visual-title">Animated facial movement guide</title>
@@ -56,40 +67,286 @@
         <div id="step-label" class="step"></div>
         <h1 id="exercise-name"></h1>
         <p id="day-focus" class="muted"></p>
-        <div class="meta"><span id="exercise-reps" class="pill"></span><span id="exercise-zone" class="pill"></span></div>
+        <div class="meta"><span id="exercise-duration" class="pill"></span><span id="exercise-zone" class="pill"></span><span id="exercise-difficulty" class="pill"></span></div>
         <div id="exercise-instructions" class="instructions"></div>
+        <p class="next-preview" id="next-preview"></p>
         <div class="progress"><span id="progress-fill"></span></div>
-        <button id="complete-button" type="button">Complete Exercise</button>
+        <div class="meta"><span class="pill">Elapsed: <strong id="elapsed">0:00</strong></span><span class="pill">Target: <strong id="target-time">--</strong></span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button id="start-button" type="button">Start Routine</button>
+          <button id="pause-button" class="secondary" type="button" hidden>Pause</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+          <button id="complete-button" type="button" hidden>Complete Exercise →</button>
+          <button id="skip-button" class="secondary" type="button" hidden>Skip</button>
+        </div>
       </div>
     </section>
     <section id="loading" class="session"><div><p class="eyebrow">Guided session</p><h1>Loading your exercises…</h1></div></section>
-    <section id="complete" class="session complete" hidden><div><p class="eyebrow">Day complete</p><h2>🎉 You completed today’s routine!</h2><p class="muted">Beautiful work. Give your face and jaw a moment to relax, then return tomorrow for your next session.</p><a href="results.html">Return to programme</a></div></section>
+    <section id="complete" class="session complete" hidden>
+      <div>
+        <p class="eyebrow">Session complete</p>
+        <h2>You completed today’s routine</h2>
+        <p class="muted">Nice work. Give your face and jaw a moment to relax. Completion is recorded for consistency only — it does not prove cosmetic results.</p>
+        <form id="feedback-form" class="feedback">
+          <label>Did the exercises feel comfortable?
+            <select id="feedback-comfort" required>
+              <option value="comfortable">Comfortable</option>
+              <option value="mild discomfort">Mild discomfort</option>
+              <option value="pain">Pain or concerning symptoms</option>
+            </select>
+          </label>
+          <label>Was the routine…
+            <select id="feedback-difficulty" required>
+              <option value="suitable">Suitable</option>
+              <option value="too easy">Too easy</option>
+              <option value="too difficult">Too difficult</option>
+            </select>
+          </label>
+          <label>Which exercise, if any, caused discomfort?
+            <select id="feedback-exercise"><option value="">None</option></select>
+          </label>
+          <label>Would you like to focus on a different area?
+            <select id="feedback-focus">
+              <option value="">Keep my current focus</option>
+              <option value="cheek">Cheeks</option>
+              <option value="jaw">Jaw relaxation</option>
+              <option value="under-eye">Under-eye rest</option>
+              <option value="neck">Neck and posture</option>
+              <option value="overall">Overall balance</option>
+            </select>
+          </label>
+          <button type="submit">Save feedback</button>
+          <p id="feedback-status" class="muted" role="status" aria-live="polite" hidden></p>
+        </form>
+        <p style="margin-top:22px;"><a href="results.html">Return to programme</a></p>
+      </div>
+    </section>
   </main>
   <script>
-    const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
-    const routine = read("debloatRoutine") || {};
-    const day = read("debloatSelectedDay");
-    const exercises = Array.isArray(day?.exercises) ? day.exercises : [];
-    let step = 0;
-    const $ = (id) => document.getElementById(id);
-    const safeZone = (exercise) => ["jaw", "cheek", "eye", "forehead", "neck"].includes(exercise?.zone || exercise?.visualType) ? (exercise.zone || exercise.visualType) : "cheek";
-    function render() {
-      if (!day || !exercises.length) { $("loading").innerHTML = "<div><h1>No exercise day selected</h1><p class=muted>Return to your programme and choose a day to begin.</p><a href=results.html>Back to programme</a></div>"; return; }
-      $("loading").hidden = true; $("session").hidden = false;
-      const exercise = exercises[step], zone = safeZone(exercise);
-      $("step-label").textContent = `Step ${step + 1} of ${exercises.length}`;
-      $("exercise-name").textContent = exercise.name || "Gentle facial exercise";
-      $("day-focus").textContent = `Day ${day.dayNumber || ""}: ${day.focus || "Your guided practice"}`;
-      $("exercise-reps").textContent = exercise.reps || exercise.duration || "Move comfortably";
-      $("exercise-zone").textContent = `${zone} focus`;
-      $("exercise-instructions").textContent = exercise.instructions || "Move slowly and stay within a comfortable range.";
-      $("progress-fill").style.width = `${((step + 1) / exercises.length) * 100}%`;
-      document.querySelectorAll(".face [id^=zone-]").forEach((path) => path.classList.toggle("highlight", path.id === `zone-${zone}`));
-      $("movement-arrow").setAttribute("d", zone === "neck" ? "M120 276v-48M104 260l16 16 16-16" : zone === "forehead" ? "M70 72c30-25 70-25 100 0" : "M48 190c30 35 114 35 144 0");
-      $("complete-button").textContent = step === exercises.length - 1 ? "Complete Day" : "Complete Exercise →";
-    }
-    $("complete-button").addEventListener("click", () => { if (step < exercises.length - 1) { step += 1; render(); } else { localStorage.setItem(`debloatDayComplete-${day.dayNumber}`, "true"); $("session").hidden = true; $("complete").hidden = false; } });
-    render();
+    (() => {
+      const read = (key) => { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; } };
+      const routine = read("debloatRoutine") || {};
+      const day = read("debloatSelectedDay");
+      const exercises = Array.isArray(day?.exercises) ? day.exercises : [];
+      const $ = (id) => document.getElementById(id);
+      const safeZone = (exercise) => ["jaw", "cheek", "eye", "forehead", "neck"].includes(exercise?.zone || exercise?.visualType) ? (exercise.zone || exercise.visualType) : "cheek";
+      const formatTime = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+      const progressKey = "debloatPlayerProgress";
+      let step = 0;
+      let started = false;
+      let paused = false;
+      let accumulatedMs = 0;
+      let lastTick = null;
+      let timerId = null;
+      let finished = false;
+      const skipped = [];
+
+      function saveProgress() {
+        if (!started || finished || !day) return;
+        try {
+          localStorage.setItem(progressKey, JSON.stringify({ dayNumber: day.dayNumber, step, accumulatedMs, savedAt: Date.now() }));
+        } catch (error) { console.warn("[Player] Could not save progress.", error); }
+      }
+
+      function tick() {
+        if (!started || finished) return;
+        const now = Date.now();
+        if (!paused) {
+          if (lastTick !== null) accumulatedMs += now - lastTick;
+          lastTick = now;
+        }
+        const elapsed = Math.floor(accumulatedMs / 1000);
+        $("elapsed").textContent = formatTime(elapsed);
+        if (elapsed > 0 && elapsed % 5 === 0) saveProgress();
+      }
+
+      function startTimer() {
+        if (timerId) return;
+        lastTick = Date.now();
+        timerId = window.setInterval(tick, 250);
+      }
+
+      function stopTimer() {
+        if (timerId) window.clearInterval(timerId);
+        timerId = null;
+        lastTick = null;
+      }
+
+      function pause(reason) {
+        if (!started || finished || paused) return;
+        paused = true;
+        tick();
+        stopTimer();
+        $("pause-button").textContent = "Resume";
+        $("complete-button").hidden = true;
+        $("player-status").textContent = reason || "Paused. Your time is not advancing.";
+      }
+
+      function resume() {
+        if (!started || finished) return;
+        paused = false;
+        lastTick = Date.now();
+        startTimer();
+        $("pause-button").textContent = "Pause";
+        $("complete-button").hidden = false;
+        $("player-status").textContent = "Routine resumed. Move slowly and stay comfortable.";
+      }
+
+      function renderInstructions(exercise) {
+        const container = $("exercise-instructions");
+        container.textContent = "";
+        if (exercise.purpose) {
+          const purpose = document.createElement("p");
+          purpose.textContent = exercise.purpose;
+          container.appendChild(purpose);
+        }
+        if (Array.isArray(exercise.steps) && exercise.steps.length) {
+          const list = document.createElement("ol");
+          exercise.steps.forEach((text) => { const item = document.createElement("li"); item.textContent = text; list.appendChild(item); });
+          container.appendChild(list);
+        } else {
+          const text = document.createElement("p");
+          text.textContent = exercise.instructions || "Move slowly and stay within a comfortable range.";
+          container.appendChild(text);
+        }
+        if (exercise.breathing) {
+          const breathing = document.createElement("p");
+          breathing.textContent = `Breathing: ${exercise.breathing}`;
+          container.appendChild(breathing);
+        }
+        if (exercise.safety) {
+          const safety = document.createElement("p");
+          safety.className = "safety";
+          safety.textContent = `Stop if: ${exercise.safety}`;
+          container.appendChild(safety);
+        }
+      }
+
+      function render() {
+        if (!day || !exercises.length) {
+          $("loading").innerHTML = "<div><h1>No exercise day selected</h1><p class=muted>Return to your programme and choose a day to begin.</p><a href=results.html>Back to programme</a></div>";
+          return;
+        }
+        $("loading").hidden = true;
+        $("session").hidden = false;
+        const exercise = exercises[step] || {};
+        const zone = safeZone(exercise);
+        $("step-label").textContent = `Exercise ${step + 1} of ${exercises.length}`;
+        $("exercise-name").textContent = exercise.name || "Gentle facial exercise";
+        $("day-focus").textContent = `Day ${day.dayNumber || ""}: ${day.focus || "Your guided practice"}`;
+        $("exercise-duration").textContent = Number.isFinite(Number(exercise.durationSeconds)) ? `${Math.max(1, Math.round(Number(exercise.durationSeconds) / 60))} min` : (exercise.duration || "As comfortable");
+        $("exercise-zone").textContent = `${zone} focus`;
+        $("exercise-difficulty").textContent = exercise.difficulty || "gentle";
+        renderInstructions(exercise);
+        const next = exercises[step + 1];
+        $("next-preview").textContent = next ? `Next: ${next.name || "Gentle exercise"}` : "This is the final exercise.";
+        $("progress-fill").style.width = `${((step + 1) / exercises.length) * 100}%`;
+        $("target-time").textContent = Number.isFinite(Number(exercise.durationSeconds)) ? `${exercise.durationSeconds}s` : "--";
+        $("elapsed").textContent = formatTime(Math.floor(accumulatedMs / 1000));
+        document.querySelectorAll(".face [id^=zone-]").forEach((path) => path.classList.toggle("highlight", path.id === `zone-${zone}`));
+        $("movement-arrow").setAttribute("d", zone === "neck" ? "M120 276v-48M104 260l16 16 16-16" : zone === "forehead" ? "M70 72c30-25 70-25 100 0" : "M48 190c30 35 114 35 144 0");
+        $("complete-button").textContent = step === exercises.length - 1 ? "Complete Day" : "Complete Exercise →";
+        $("complete-button").hidden = !started || paused;
+        $("skip-button").hidden = !started || paused;
+        $("pause-button").hidden = !started;
+      }
+
+      function showComplete() {
+        finished = true;
+        stopTimer();
+        try { localStorage.removeItem(progressKey); } catch (error) { /* ignore */ }
+        const history = read("debloatExerciseHistory") || {};
+        history.completedSessions = Number(history.completedSessions || 0) + 1;
+        history.lastCompletedAt = new Date().toISOString();
+        history.completedDayNumbers = [...new Set([...(history.completedDayNumbers || []), Number(day?.dayNumber) || 1])];
+        history.elapsedSeconds = Math.round(accumulatedMs / 1000);
+        if (skipped.length) history.skippedExerciseIds = [...new Set([...(history.skippedExerciseIds || []), ...skipped])];
+        try { localStorage.setItem("debloatExerciseHistory", JSON.stringify(history)); } catch (error) { console.warn("[Player] Could not save completion.", error); }
+        $("session").hidden = true;
+        $("complete").hidden = false;
+        const select = $("feedback-exercise");
+        exercises.forEach((exercise) => {
+          const option = document.createElement("option");
+          option.value = exercise.id || exercise.name || "";
+          option.textContent = exercise.name || "Exercise";
+          select.appendChild(option);
+        });
+      }
+
+      $("start-button").addEventListener("click", () => {
+        started = true;
+        paused = false;
+        $("start-button").hidden = true;
+        $("pause-button").hidden = false;
+        $("pause-button").textContent = "Pause";
+        $("player-status").textContent = "Routine in progress. Move slowly and stay comfortable.";
+        startTimer();
+        render();
+      });
+
+      $("pause-button").addEventListener("click", () => {
+        if (paused) resume(); else pause();
+      });
+
+      $("complete-button").addEventListener("click", () => {
+        if (step < exercises.length - 1) {
+          step += 1;
+          render();
+          saveProgress();
+        } else {
+          showComplete();
+        }
+      });
+
+      $("skip-button").addEventListener("click", () => {
+        if (!window.confirm("Skip this exercise? You can note the reason in your session feedback.")) return;
+        const exercise = exercises[step];
+        if (exercise?.id) skipped.push(exercise.id);
+        if (step < exercises.length - 1) {
+          step += 1;
+          render();
+          saveProgress();
+        } else {
+          showComplete();
+        }
+      });
+
+      $("feedback-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const history = read("debloatExerciseHistory") || {};
+        const comfort = $("feedback-comfort").value;
+        const difficulty = $("feedback-difficulty").value;
+        const exerciseId = $("feedback-exercise").value;
+        const focus = $("feedback-focus").value;
+        history.feedbackLog = [...(history.feedbackLog || []), { comfort, difficulty, exerciseId: exerciseId || null, focus: focus || null, createdAt: new Date().toISOString() }].slice(-20);
+        if (comfort !== "comfortable" && exerciseId) history.discomfortExerciseIds = [...new Set([...(history.discomfortExerciseIds || []), exerciseId])];
+        if (difficulty === "too difficult" && exerciseId) history.tooDifficult = [...new Set([...(history.tooDifficult || []), exerciseId])];
+        if (focus) history.requestedFocus = focus;
+        try { localStorage.setItem("debloatExerciseHistory", JSON.stringify(history)); } catch (error) { console.warn("[Player] Could not save feedback.", error); }
+        $("feedback-status").textContent = comfort === "pain"
+          ? "Feedback saved. Stop these exercises and seek guidance from a qualified healthcare professional if symptoms continue."
+          : "Feedback saved. Your next routine will respect it.";
+        $("feedback-status").hidden = false;
+      });
+
+      document.addEventListener("visibilitychange", () => { if (document.hidden) pause("Paused because the page was hidden."); });
+      window.addEventListener("beforeunload", saveProgress);
+
+      const saved = read(progressKey);
+      if (saved && day && Number(saved.dayNumber) === Number(day.dayNumber) && Number(saved.step) < exercises.length) {
+        step = Number(saved.step) || 0;
+        accumulatedMs = Number(saved.accumulatedMs) || 0;
+        started = true;
+        $("start-button").hidden = true;
+        $("pause-button").hidden = false;
+        $("player-status").textContent = "Progress restored. Press Resume to continue.";
+        paused = true;
+        $("pause-button").textContent = "Resume";
+      }
+
+      render();
+    })();
   </script>
 </body>
 </html>

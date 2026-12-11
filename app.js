@@ -196,60 +196,83 @@ function initSurvey() {
   showStep(0);
 }
 
-const MOCK_ROUTINE = {
-  programTitle: "7-Day Debloat & Sculpt",
-  summary: "A gentle routine curated for your goals.",
-  totalDuration: "7-Day Program (Week 1)",
-  durationDays: 7,
-  days: [
-    ["Release & De-puff", "Neck release", "neck", "5 reps"],
-    ["Jawline Activation", "Jawline lift", "jaw", "10 reps"],
-    ["Cheek Mobility", "Cheek air sweep", "cheek", "30 seconds"],
-    ["Eye & Brow Reset", "Eye focus reset", "eye", "5 cycles"],
-    ["Neck Length & Posture", "Neck lengthener", "neck", "6 breaths"],
-    ["Balanced Facial Control", "Balanced cheek lift", "cheek", "8 reps"],
-    ["Integrate & Recover", "Full-face reset", "forehead", "6 breaths"]
-  ].map(([focus, name, visualType, reps], index) => ({
-    dayNumber: index + 1,
-    focus,
-    duration: `${5 + index} mins`,
-    exercises: [{ name, visualType, instructions: "Move slowly through a comfortable range and stop if anything feels painful.", reps }]
-  }))
-};
+const getExerciseEngine = () => window.DebloatExerciseEngine || null;
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]));
+}
+
+function exerciseDurationLabel(exercise) {
+  if (Number.isFinite(Number(exercise?.durationSeconds))) return `${Math.max(1, Math.round(Number(exercise.durationSeconds) / 60))} min`;
+  return escapeHtml(exercise?.duration || "As comfortable");
+}
+
+function exerciseCardHtml(rawExercise, library) {
+  const exercise = library.get(rawExercise?.exerciseId) || library.get(rawExercise?.id) || rawExercise || {};
+  const steps = Array.isArray(exercise.steps) && exercise.steps.length
+    ? `<ol style="margin:8px 0 0 18px;padding:0;color:#d7deea;line-height:1.6;">${exercise.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>`
+    : `<p style="color:#a0abc0;margin:6px 0 0;">${escapeHtml(exercise.instructions || "Move slowly and stay within a comfortable range.")}</p>`;
+  return `<article class="exercise-card" style="background:#121826;border:1px solid #2a3449;border-left:4px solid #00e5ff;padding:20px;border-radius:10px;">
+    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;">
+      <div><h4 style="color:#fff;margin:0 0 4px;font-size:1.05rem;">${escapeHtml(exercise.name || "Gentle facial exercise")}</h4><p style="color:#a0abc0;margin:0;font-size:.9rem;">${escapeHtml(exercise.purpose || "Gentle facial wellness practice.")}</p></div>
+      <span style="color:#b829ff;font-weight:700;font-size:.82rem;white-space:nowrap;">${exerciseDurationLabel(exercise)}</span>
+    </div>
+    <p style="color:#8fa0bd;margin:12px 0 0;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;">How to do it</p>
+    ${steps}
+    ${exercise.startingPosition ? `<p style="color:#a0abc0;margin:10px 0 0;font-size:.85rem;"><strong style="color:#fff;">Start:</strong> ${escapeHtml(exercise.startingPosition)}</p>` : ""}
+    ${exercise.breathing ? `<p style="color:#a0abc0;margin:6px 0 0;font-size:.85rem;"><strong style="color:#fff;">Breathing:</strong> ${escapeHtml(exercise.breathing)}</p>` : ""}
+    ${exercise.safety ? `<p style="color:#ffb4b4;margin:6px 0 0;font-size:.85rem;"><strong>Stop if:</strong> ${escapeHtml(exercise.safety)}</p>` : ""}
+    <p style="color:#7f8ca3;margin:10px 0 0;font-size:.74rem;">${escapeHtml(exercise.evidence || "general self-care")} ? difficulty: ${escapeHtml(exercise.difficulty || "gentle")} ? ${escapeHtml(exercise.reviewStatus || "awaiting qualified review")}</p>
+  </article>`;
+}
 
 function renderRoutine(routine) {
   const tabsContainer = document.getElementById("day-tabs");
   const exerciseContainer = document.getElementById("exercise-container");
   if (!tabsContainer || !exerciseContainer) return;
-  let daysData = routine.days;
-  if (!daysData || !Array.isArray(daysData) || daysData.length === 0) {
-    console.warn("AI failed to return days array. Using fallback.");
-    daysData = [
-      { dayNumber: 1, focus: "Release & De-puff", exercises: [{ name: "Neck release", instructions: "Relax shoulders and tilt head.", reps: "5 reps" }] },
-      { dayNumber: 2, focus: "Jawline Activation", exercises: [{ name: "Jawline lift", instructions: "Look up and extend jaw.", reps: "3 holds" }] },
-      { dayNumber: 3, focus: "Symmetry Sculpt", exercises: [{ name: "Cheek lifter", instructions: "Smile and lift cheeks.", reps: "10 reps" }] },
-      { dayNumber: 4, focus: "Recovery", exercises: [{ name: "Facial massage", instructions: "Massage temples gently.", reps: "1 min" }] },
-      { dayNumber: 5, focus: "Deep Sculpt", exercises: [{ name: "Eye tightener", instructions: "Close eyes tightly.", reps: "8 reps" }] },
-      { dayNumber: 6, focus: "Lymphatic Drain", exercises: [{ name: "Balloon blowing", instructions: "Blow air into cheeks.", reps: "30 secs" }] },
-      { dayNumber: 7, focus: "Rest Day", exercises: [{ name: "Deep breathing", instructions: "Relax completely.", reps: "2 mins" }] }
-    ];
-  }
+  const daysData = Array.isArray(routine?.days) ? routine.days.filter((day) => Array.isArray(day?.exercises) && day.exercises.length) : [];
   tabsContainer.innerHTML = "";
-  exerciseContainer.innerHTML = "";
+  if (!daysData.length) {
+    exerciseContainer.innerHTML = `<p style="color:#a0abc0;">No routine is available yet. Complete the survey and a validated scan to generate one.</p>`;
+    return;
+  }
+  const library = new Map((window.DebloatExerciseEngine?.EXERCISE_LIBRARY || []).map((exercise) => [exercise.id, exercise]));
   daysData.forEach((day, index) => {
     const tab = document.createElement("button");
     tab.className = `day-tab ${index === 0 ? "active" : ""}`;
     tab.type = "button";
-    tab.textContent = `Day ${day.dayNumber}`;
+    tab.textContent = `Day ${day.dayNumber || index + 1}`;
     tab.onclick = () => showDay(index);
     tabsContainer.appendChild(tab);
   });
+  exerciseContainer.onclick = (event) => {
+    const button = event.target.closest("[data-start-day]");
+    if (!button) return;
+    const day = daysData[Number(button.dataset.startDay)];
+    if (!day) return;
+    try {
+      localStorage.setItem("debloatSelectedDay", JSON.stringify(day));
+      localStorage.setItem("debloatRoutine", JSON.stringify(routine));
+    } catch (error) {
+      console.warn("[Routine] Could not save the selected day.", error);
+    }
+    window.location.href = "exercise.html";
+  };
   function showDay(selectedIndex) {
     document.querySelectorAll(".day-tab").forEach((tab, index) => tab.classList.toggle("active", index === selectedIndex));
     const day = daysData[selectedIndex];
-    exerciseContainer.innerHTML = `<h2 style="color:#00e5ff;margin-bottom:5px;">Day ${day.dayNumber}: ${day.focus}</h2><p style="color:#a0abc0;margin-bottom:20px;">Complete today's routine gently.</p><div class="exercise-list" style="display:flex;flex-direction:column;gap:15px;">${(day.exercises || []).map((ex) => `<div class="exercise-card" style="background:#121826;border-left:4px solid #00e5ff;padding:20px;border-radius:8px;"><div style="display:flex;justify-content:space-between;align-items:flex-start;"><div><h4 style="color:#fff;margin:0 0 5px 0;font-size:1.1rem;">${ex.name || "Exercise"}</h4><p style="color:#a0abc0;margin:0;font-size:.95rem;">${ex.instructions || "Move slowly and stay comfortable."}</p></div><span style="color:#b829ff;font-weight:bold;font-size:.9rem;white-space:nowrap;">${ex.reps || "As comfortable"}</span></div></div>`).join("")}</div>`;
+    const cards = (day.exercises || []).map((exercise) => exerciseCardHtml(exercise, library)).join("");
+    const reasons = routine.selectedReason ? `<p style="color:#a0abc0;margin:0 0 8px;font-size:.9rem;">${escapeHtml(routine.selectedReason)}</p>` : "";
+    const safety = Array.isArray(routine.safetyNotes) && routine.safetyNotes.length
+      ? `<p style="color:#ffb4b4;margin:0 0 8px;font-size:.85rem;">${routine.safetyNotes.map(escapeHtml).join(" ")}</p>` : "";
+    const evidence = routine.evidenceNote ? `<p style="color:#7f8ca3;margin:0 0 18px;font-size:.78rem;">${escapeHtml(routine.evidenceNote)}</p>` : "";
+    exerciseContainer.innerHTML = `<h2 style="color:#00e5ff;margin-bottom:5px;">Day ${day.dayNumber || selectedIndex + 1}: ${escapeHtml(day.focus || "Your guided practice")}</h2>
+      <p style="color:#a0abc0;margin:0 0 14px;">${escapeHtml(day.duration || "A short, gentle session")} ? ${(day.exercises || []).length} exercise(s)</p>
+      ${reasons}${safety}${evidence}
+      <button type="button" class="primary-button" data-start-day="${selectedIndex}" style="margin-bottom:20px;">Start this routine ?</button>
+      <div class="exercise-list" style="display:flex;flex-direction:column;gap:15px;">${cards}</div>`;
   }
-  if (daysData.length > 0) showDay(0);
+  showDay(0);
 }
 
 function renderAnalysisScorecard(zoneAnalysis = null) {
@@ -324,10 +347,13 @@ async function generateRoutine() {
   try {
     const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
     const scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
-    const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
-    
-    const systemPrompt = `You are an evidence-informed facial wellness coach. The user's PRIMARY GOAL is: "${primaryGoal}".
-Determine the appropriate programme length for this user from their goal, survey answers, scan scores, and safe habit-building progression. The programme may be shorter or longer than 21 days; choose the duration that is most appropriate for this individual and explain the reasoning in the summary. Return every day in the programme so the app can display the complete schedule. Make days vary gradually in focus, duration, and difficulty while remaining gentle and realistic. Recommend the total daily duration for each day; it may be longer than 2-10 minutes when appropriate. Do not repeat an exercise on different days unless repetition is deliberately needed for progression, recovery, or habit reinforcement. You must ALWAYS generate exactly 7 days for Week 1. Set totalDuration to '7-Day Program (Week 1)'. You are an expert facial analyst. Look at the user's scan results (symmetryScore, jawlineRatio, zoneScores). For each of the 6 zones (eyes, nose, mouth, jaw, brows, cheeks), generate a score (0-100), a status ('Excellent', 'Good', 'Fair', or 'Needs Work' based on the score), and a 1-sentence insight.
+    const primaryGoal = userProfile.primaryGoal || userProfile.mainGoal || "Overall wellness";
+    const engine = getExerciseEngine();
+    const exerciseLibrary = engine?.EXERCISE_LIBRARY || [];
+    const history = JSON.parse(localStorage.getItem("debloatExerciseHistory") || "{}");
+    const safetyProfile = engine?.normalizeProfile ? engine.normalizeProfile(userProfile) : userProfile;
+    const systemPrompt = `You are an evidence-informed facial wellness coach. Use ONLY the approved exercise IDs supplied below. Never invent exercises, medical claims, facial measurements, or cosmetic guarantees. Exclude exercises conflicting with restrictions. Return complete, clear instructions and a plan within the user's time. Approved library: ${JSON.stringify(exerciseLibrary)}. Profile: ${JSON.stringify(safetyProfile)}. History and feedback: ${JSON.stringify(history)}. The user's PRIMARY GOAL is: "${primaryGoal}".
+Build a routine for the user's weekly frequency and daily time. Use only approved exercise IDs and preserve each library exercise's instructions, safety, evidence and timing. The scan is supplementary context only; do not use it to prescribe cosmetic correction. Do not generate facial-zone numerical scores or attractiveness judgments. Explain why the selected approved exercises fit the profile.
 Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
 You must respond ONLY in valid JSON matching this exact schema:
@@ -386,38 +412,28 @@ You must return exactly one entry in the days array for every day of the program
     // Clean up possible markdown formatting from the AI
     jsonString = jsonString.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
     
-    const routine = JSON.parse(jsonString);
-    if (!routine.programTitle || !Array.isArray(routine.days) || routine.days.length < 1) {
-      throw new Error("AI returned no usable daily exercises.");
-    }
+    const candidate = JSON.parse(jsonString);
+    const routine = engine?.sanitizeRoutine ? engine.sanitizeRoutine(candidate, userProfile, history) : null;
+    if (!routine) throw new Error("AI returned no approved exercises.");
     routine.durationDays = routine.days.length;
     routine.totalDuration = `${routine.days.length}-Day Program`;
-    routine.days = routine.days.map((day, index) => ({ ...day, dayNumber: index + 1 }));
     console.log("AI Data Received:", routine);
-    try {
-      renderRoutine(routine);
-      renderAnalysisScorecard(routine.zoneAnalysis);
-    } catch (renderError) {
-      console.error("AI Processing Failed, using fallback:", renderError);
-      renderRoutine(MOCK_ROUTINE);
-      renderAnalysisScorecard(MOCK_ROUTINE.zoneAnalysis);
-    }
+    renderRoutine(routine);
+    renderAnalysisScorecard();
   } catch (error) {
     console.error("[Routine] Failed to generate AI routine:", error);
-    
-    // Fallback to mock routine if the API fails
-    console.warn("[Routine] Falling back to mock routine.");
     const userProfile = JSON.parse(localStorage.getItem("userProfile") || "{}");
-    const primaryGoal = userProfile.primaryGoal || "Jawline Definition";
-    const previewRoutine = structuredClone(MOCK_ROUTINE);
-    previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal.`;
-    try {
+    const primaryGoal = userProfile.primaryGoal || userProfile.mainGoal || "Overall wellness";
+    const engine = getExerciseEngine();
+    const history = JSON.parse(localStorage.getItem("debloatExerciseHistory") || "{}");
+    const previewRoutine = engine?.buildFallbackRoutine ? engine.buildFallbackRoutine(userProfile, history) : null;
+    if (previewRoutine) {
+      previewRoutine.summary = `A gentle routine curated for your ${primaryGoal} goal using approved exercises.`;
       renderRoutine(previewRoutine);
-      renderAnalysisScorecard(previewRoutine.zoneAnalysis);
-    } catch (fallbackError) {
-      console.error("AI Processing Failed, using fallback:", fallbackError);
-      renderRoutine(MOCK_ROUTINE);
-      renderAnalysisScorecard(MOCK_ROUTINE.zoneAnalysis);
+      renderAnalysisScorecard();
+    } else {
+      if (errorPanel) errorPanel.hidden = false;
+      if (errorMessage) errorMessage.textContent = "We could not build a routine on this device. Please reload and try again.";
     }
   } finally {
     loading.hidden = true;
@@ -426,15 +442,14 @@ You must return exactly one entry in the days array for every day of the program
 }
 
 function initResults() {
-  const loading = document.getElementById("routine-loading") || document.getElementById("loading");
-  const content = document.getElementById("routine-content") || document.getElementById("content");
-  if (!content) return;
-  if (loading) loading.hidden = false;
+  const loading = document.getElementById("routine-loading");
+  const content = document.getElementById("routine-content");
+  if (!loading || !content) return;
+  loading.hidden = false;
   content.hidden = true;
-  renderAnalysisScorecard();
   document.getElementById("retry-routine")?.addEventListener("click", generateRoutine);
   generateRoutine().catch((error) => console.error("[Routine] Unexpected generation error:", error)).finally(() => {
-    if (loading) loading.hidden = true;
+    loading.hidden = true;
     content.hidden = false;
   });
 }
