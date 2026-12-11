@@ -304,6 +304,9 @@ body.modal-open {
   border: 0;
   border-radius: 0;
   object-fit: cover;
+  /* Mirror the video and the overlay together. MediaPipe still reads the raw,
+     unmirrored pixels, so landmark geometry stays in true camera space. */
+  transform: scaleX(-1);
 }
 
 #face-overlay {
@@ -1857,4 +1860,173 @@ body:not(.results-page) .site-footer {
   *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Guided multi-pose capture                                          */
+/* ------------------------------------------------------------------ */
+
+.scan-step-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.scan-step-label {
+  margin: 0;
+  color: #00e5ff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.scan-audio-toggle {
+  padding: 6px 10px;
+  border: 1px solid #2a3449;
+  border-radius: 999px;
+  color: #a0abc0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.scan-audio-toggle[aria-pressed="true"] {
+  color: #00e5ff;
+  border-color: rgba(0, 229, 255, 0.5);
+  background: rgba(0, 229, 255, 0.08);
+}
+
+.scan-stage-progress {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-stage-dot {
+  position: relative;
+  flex: 1;
+  padding: 8px 3px;
+  border: 1px solid #2a3449;
+  border-radius: 8px;
+  color: #7f8ca3;
+  background: #0b101c;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-align: center;
+  text-transform: uppercase;
+  transition: color 0.25s ease, border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.scan-stage-dot.is-current {
+  color: #ffffff;
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.1);
+  box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.3), 0 0 16px rgba(0, 229, 255, 0.16);
+}
+
+.scan-stage-dot.is-complete {
+  color: #00e5ff;
+  border-color: rgba(0, 229, 255, 0.5);
+  background: rgba(0, 229, 255, 0.08);
+}
+
+.scan-stage-dot.is-complete::after {
+  content: " \2713";
+}
+
+.scan-stage-dot.is-skipped {
+  color: #a0abc0;
+  border-style: dashed;
+}
+
+.scan-guidance {
+  min-height: 2.5em;
+  margin: 0 0 16px;
+  color: #00e5ff;
+  font-size: clamp(1rem, 2.4vw, 1.15rem);
+  line-height: 1.4;
+  text-align: center;
+}
+
+.scan-feedback {
+  min-height: 1.2em;
+  margin: 6px 0 0;
+  color: #a0abc0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.scan-feedback.is-warn { color: #ffb4b4; }
+.scan-feedback.is-ok { color: #00e5ff; }
+
+.scan-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.scan-stage-actions .secondary-button {
+  margin: 0;
+}
+
+.scan-oval {
+  position: absolute;
+  inset: 12%;
+  z-index: 1;
+  border: 2px dashed rgba(0, 229, 255, 0.35);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.scan-capture-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(0, 229, 255, 0.55), rgba(0, 229, 255, 0) 70%);
+}
+
+.scan-capture-flash.is-active {
+  animation: scan-capture-flash 0.7s ease-out;
+}
+
+@keyframes scan-capture-flash {
+  0% { opacity: 0; }
+  18% { opacity: 0.9; }
+  100% { opacity: 0; }
+}
+
+.scan-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin: 0 auto 18px;
+}
+
+.scan-error-actions[hidden] { display: none; }
+
+@media (max-width: 520px) {
+  .scan-stage-progress { gap: 4px; }
+  .scan-stage-dot { padding: 7px 2px; font-size: 0.56rem; }
+  .scan-guidance { font-size: 0.98rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-capture-flash.is-active { animation: none; opacity: 0.4; }
+  .scan-stage-dot { transition: none; }
 }

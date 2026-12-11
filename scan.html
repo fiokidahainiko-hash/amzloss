@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Complete your private facial scan for a personalized Debloat wellness routine.">
   <title>Facial Scan | Debloat</title>
-  <link rel="stylesheet" href="style-v2.css?v=8e44311">
+  <link rel="stylesheet" href="style-v2.css?v=guided-scan-3">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="guided-scan.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body class="scan-page">
@@ -24,7 +25,7 @@
     <section class="scan-card" aria-labelledby="scan-title">
       <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Step 2 of 2</p>
       <h1 id="scan-title">Facial <span>Scan</span></h1>
-      <p class="scan-subtitle">Position your face in the circle and ensure good lighting.</p>
+      <p class="scan-subtitle">A six-step guided capture. Follow each instruction and the scan records automatically — no capture button needed.</p>
 
       <div class="scan-layout">
         <div class="scan-stage">
@@ -32,14 +33,33 @@
           <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
 
           <div id="camera-container" class="camera-panel" hidden>
-            <h2 id="liveness-instruction" style="color: #00e5ff; text-align: center; margin-bottom: 20px;">Position your face in the frame</h2>
+            <div class="scan-step-header">
+              <p id="scan-step-label" class="scan-step-label">Step 1 of 6 &middot; Front</p>
+              <button id="scan-audio-toggle" class="scan-audio-toggle" type="button" aria-pressed="false">Voice: off</button>
+            </div>
+            <ol id="scan-stage-progress" class="scan-stage-progress" aria-label="Capture progress">
+              <li class="scan-stage-dot is-current" data-stage="frontInitial">Front</li>
+              <li class="scan-stage-dot" data-stage="left">Left</li>
+              <li class="scan-stage-dot" data-stage="right">Right</li>
+              <li class="scan-stage-dot" data-stage="blink">Blink</li>
+              <li class="scan-stage-dot" data-stage="smile">Smile</li>
+              <li class="scan-stage-dot" data-stage="frontFinal">Final</li>
+            </ol>
+            <h2 id="liveness-instruction" class="scan-guidance" role="status" aria-live="polite">Position your face inside the oval.</h2>
             <div class="scan-lens">
               <video id="camera-video" autoplay muted playsinline aria-label="Live camera preview"></video>
               <canvas id="face-overlay" aria-hidden="true"></canvas>
+              <span class="scan-oval" aria-hidden="true"></span>
+              <span id="scan-capture-flash" class="scan-capture-flash" aria-hidden="true"></span>
               <span class="scan-corner corner-top-left" aria-hidden="true"></span>
               <span class="scan-corner corner-top-right" aria-hidden="true"></span>
               <span class="scan-corner corner-bottom-left" aria-hidden="true"></span>
               <span class="scan-corner corner-bottom-right" aria-hidden="true"></span>
+            </div>
+            <p id="scan-feedback" class="scan-feedback" role="status" aria-live="polite"></p>
+            <div class="scan-stage-actions">
+              <button id="stage-retry" class="secondary-button" type="button" hidden>Retry this step</button>
+              <button id="stage-skip" class="secondary-button" type="button" hidden>Skip this step</button>
             </div>
             <p class="camera-panel-title">Camera ready. Your preview stays on this device.</p>
           </div>
@@ -52,29 +72,20 @@
         </div>
 
         <aside class="scan-instructions" aria-labelledby="instruction-title">
-          <p id="instruction-title" class="scan-instructions-title">As you scan</p>
+          <p id="instruction-title" class="scan-instructions-title">How the guided scan works</p>
           <ul>
-            <li>Move closer until your face fits inside the circle</li>
-            <li>Centre your face and look straight ahead</li>
-            <li>Use even, front-facing light</li>
-            <li>Remove glasses and keep a neutral expression</li>
+            <li><strong>Front:</strong> look straight ahead, relaxed, inside the oval.</li>
+            <li><strong>Left &amp; right:</strong> slowly turn your head; the scan confirms direction from landmark geometry.</li>
+            <li><strong>Blink &amp; smile:</strong> natural expression checks, recorded separately from face measurements.</li>
+            <li><strong>Final:</strong> return to neutral so the two frontal samples can be compared.</li>
+            <li>Even, front-facing light helps most. No frames are uploaded.</li>
           </ul>
         </aside>
       </div>
 
       <p id="error-message" class="scan-error" role="alert" hidden></p>
-
-      <div id="quality-warning-modal" class="quality-warning-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="quality-warning-title">
-        <div class="quality-warning-card">
-          <span class="quality-warning-icon" aria-hidden="true">!</span>
-          <h2 id="quality-warning-title">Low Quality Scan Detected</h2>
-          <p id="quality-warning-reason">Poor lighting detected.</p>
-          <p class="quality-warning-note">Continuing may result in inaccurate analysis.</p>
-          <div class="quality-warning-actions">
-            <button id="quality-switch-device" class="secondary-button" type="button">Switch Device (QR Code)</button>
-            <button id="quality-continue" class="primary-button" type="button">Continue Anyway</button>
-          </div>
-        </div>
+      <div id="scan-error-actions" class="scan-error-actions" hidden>
+        <button id="scan-retry" class="primary-button" type="button">Try the camera again</button>
       </div>
 
       <canvas id="quality-canvas" width="50" height="50" hidden></canvas>

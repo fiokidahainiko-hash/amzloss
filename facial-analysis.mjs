@@ -58,7 +58,7 @@ export function rejectOutliers(values, threshold = 3) {
 
 export function aggregateMeasurements(frames) {
   if (!Array.isArray(frames) || !frames.length) return null;
-  const keys = ["symmetryScore", "jawlineScore", "jawlineRatio", "asymmetryScore"];
+  const keys = ["symmetryScore", "jawToCheekRatio", "jawToLowerFaceRatio", "asymmetryScore"];
   const result = {};
   for (const key of keys) result[key] = median(rejectOutliers(frames.map((frame) => Number(frame[key]))));
   const zones = [...new Set(frames.flatMap((frame) => Object.keys(frame.zoneScores || {})))];

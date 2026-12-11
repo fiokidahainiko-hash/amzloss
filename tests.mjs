@@ -37,7 +37,7 @@ test("rejects extreme outliers and computes MAD", () => {
   assert.equal(medianAbsoluteDeviation([10, 10, 11, 10]), 0);
 });
 test("aggregates measurements without face-shape voting", () => {
-  const frames = [1, 2, 3].map((value) => ({ symmetryScore: value, jawlineScore: value, jawlineRatio: value, asymmetryScore: 100 - value, zoneScores: { eyes: value } }));
+  const frames = [1, 2, 3].map((value) => ({ symmetryScore: value, jawToCheekRatio: value, jawToLowerFaceRatio: value, asymmetryScore: 100 - value, zoneScores: { eyes: value } }));
   assert.equal(aggregateMeasurements(frames).symmetryScore, 2);
 });
 test("returns qualified uncertainty near face-shape boundary", () => {

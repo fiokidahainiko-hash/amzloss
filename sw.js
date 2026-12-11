@@ -1,11 +1,12 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v2';
+const CACHE_NAME = 'debloat-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/style.css',
   '/app.js',
   '/exercise-engine.js',
+  '/guided-scan.js',
   '/manifest.json',
   '/assets/icon-192x192.png',
   '/assets/icon-512x512.png',

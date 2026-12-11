@@ -1,0 +1,465 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  ALGORITHM_VERSION,
+  DEFAULT_THRESHOLDS,
+  SCAN_STAGES,
+  calculateFacialMetrics,
+  classifyFacialShapeGeometry,
+  compareFrontalCaptures,
+  computeFaceGeometry,
+  createScanState,
+  expressionScores,
+  finalizeScanSession,
+  poseFromLandmarks,
+  poseFromMatrix,
+  processScanFrame,
+  retryCurrentStage,
+  skipCurrentStage
+} from "./guided-scan.mjs";
+
+/*
+ * Synthetic face fixture. It mirrors the landmark indices used by MediaPipe:
+ * 1 nose, 10 forehead, 33/263 outer eye corners, 152 chin, 172/397 jaw,
+ * 234/454 cheek edges. yaw is encoded so that poseFromLandmarks reads back the
+ * requested value under the documented +yaw = subject's left convention.
+ */
+function face({ yaw = 0, roll = 0, width = 0.4, cx = 0.5, cy = 0.5 } = {}) {
+  const points = Array.from({ length: 478 }, () => ({ x: cx, y: cy, z: 0 }));
+  const half = width / 2;
+  points[10] = { x: cx, y: cy - 0.44, z: 0 };
+  points[152] = { x: cx, y: cy + 0.44, z: 0 };
+  points[234] = { x: cx - half, y: cy, z: 0 };
+  points[454] = { x: cx + half, y: cy, z: 0 };
+  points[33] = { x: cx - 0.3 * half, y: cy - 0.16, z: 0 };
+  points[263] = { x: cx + 0.3 * half, y: cy - 0.16, z: 0 };
+  points[1] = { x: cx + (yaw / 60) * half, y: cy + 0.16, z: 0 };
+  points[172] = { x: cx - 0.8 * half, y: cy + 0.5, z: 0 };
+  points[397] = { x: cx + 0.8 * half, y: cy + 0.5, z: 0 };
+  points[61] = { x: cx - 0.3 * half, y: cy + 0.36, z: 0 };
+  points[291] = { x: cx + 0.3 * half, y: cy + 0.36, z: 0 };
+  points[105] = { x: cx - 0.47 * half, y: cy - 0.23, z: 0 };
+  points[332] = { x: cx + 0.47 * half, y: cy - 0.23, z: 0 };
+  if (roll) {
+    const radians = (roll * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    for (const point of points) {
+      const dx = point.x - cx;
+      const dy = point.y - cy;
+      point.x = cx + dx * cos - dy * sin;
+      point.y = cy + dx * sin + dy * cos;
+    }
+  }
+  return points;
+}
+
+const blendshapes = (overrides = {}) => [{
+  categories: Object.entries({
+    eyeBlinkLeft: 0,
+    eyeBlinkRight: 0,
+    mouthSmileLeft: 0,
+    mouthSmileRight: 0,
+    jawOpen: 0,
+    ...overrides
+  }).map(([categoryName, score]) => ({ categoryName, score }))
+}];
+
+function rig() {
+  const state = createScanState({ now: 0, scanSessionId: "test-session" });
+  let time = 0;
+  const feed = (landmarks, options = {}) => {
+    time += 0.033;
+    return processScanFrame(state, {
+      landmarks,
+      faceCount: options.faceCount ?? 1,
+      brightness: options.brightness ?? 120,
+      clippedFraction: options.clippedFraction ?? 0,
+      timestamp: options.timestamp ?? time,
+      now: time * 1000,
+      blendshapes: options.blendshapes ?? blendshapes(),
+      matrix: options.matrix ?? null
+    });
+  };
+  const feedUntilCaptured = (landmarks, options = {}, limit = 40) => {
+    let last = null;
+    for (let index = 0; index < limit; index += 1) {
+      last = feed(landmarks, options);
+      if (last.stageCaptured) return last;
+    }
+    return last;
+  };
+  const completeFront = (yaw = 0) => feedUntilCaptured(face({ yaw }));
+  const completeTurns = () => {
+    completeFront(0);
+    feedUntilCaptured(face({ yaw: 18 }));
+    feedUntilCaptured(face({ yaw: -18 }));
+  };
+  const completeBlink = () => {
+    for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05 }) });
+    for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.82, eyeBlinkRight: 0.78 }) });
+    return feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.08, eyeBlinkRight: 0.06 }) });
+  };
+  const completeSmile = () => {
+    feed(face(), { blendshapes: blendshapes({ mouthSmileLeft: 0.08, mouthSmileRight: 0.08 }) });
+    let last = null;
+    for (let index = 0; index < 6; index += 1) {
+      last = feed(face(), { blendshapes: blendshapes({ mouthSmileLeft: 0.72, mouthSmileRight: 0.68 }) });
+    }
+    return last;
+  };
+  return { state, feed, feedUntilCaptured, completeFront, completeTurns, completeBlink, completeSmile };
+}
+
+test("algorithm version and stage order match the guided capture contract", () => {
+  assert.equal(ALGORITHM_VERSION, "3.0.0");
+  assert.deepEqual(SCAN_STAGES.map((stage) => stage.id), ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]);
+});
+
+test("computes face geometry from normalized landmarks", () => {
+  const geometry = computeFaceGeometry(face({ width: 0.4, cx: 0.5, cy: 0.5 }));
+  assert.ok(Math.abs(geometry.width - 0.4) < 1e-9);
+  assert.ok(Math.abs(geometry.centerX - 0.5) < 1e-9);
+  assert.equal(computeFaceGeometry([]), null);
+});
+
+test("signed yaw treats a subject-left turn as positive", () => {
+  assert.ok(poseFromLandmarks(face({ yaw: 18 })).yaw > 0);
+  assert.ok(poseFromLandmarks(face({ yaw: -18 })).yaw < 0);
+  assert.ok(Math.abs(poseFromLandmarks(face({ yaw: 0 })).yaw) < 0.001);
+});
+
+test("decomposes identity and yaw rotations from the transformation matrix", () => {
+  const identity = new Array(16).fill(0);
+  identity[0] = identity[5] = identity[10] = identity[15] = 1;
+  const rest = poseFromMatrix(identity);
+  assert.deepEqual([rest.yaw, rest.pitch, rest.roll], [0, 0, 0]);
+
+  const theta = (20 * Math.PI) / 180;
+  const yawMatrix = new Array(16).fill(0);
+  yawMatrix[0] = Math.cos(theta);
+  yawMatrix[2] = -Math.sin(theta);
+  yawMatrix[5] = 1;
+  yawMatrix[8] = Math.sin(theta);
+  yawMatrix[10] = Math.cos(theta);
+  yawMatrix[15] = 1;
+  assert.ok(Math.abs(poseFromMatrix(yawMatrix).yaw - 20) < 0.01);
+  assert.equal(poseFromMatrix(null), null);
+});
+
+test("frontal stage captures only unique, stable, valid frames", () => {
+  const { state, feed } = rig();
+  const first = feed(face());
+  assert.equal(first.status, "collecting");
+  assert.equal(first.accepted, true);
+
+  const duplicate = feed(face(), { timestamp: 0.033 });
+  assert.equal(duplicate.status, "duplicate");
+  assert.equal(state.stages.frontInitial.acceptedFrameCount, 1);
+  assert.equal(state.stageIndex, 0);
+});
+
+test("frontal stage does not advance because of elapsed time", () => {
+  const { state, feed } = rig();
+  for (let index = 0; index < 5; index += 1) feed(face());
+  assert.equal(state.stageIndex, 0);
+  assert.equal(state.stages.frontInitial.status, "pending");
+  assert.ok(state.stages.frontInitial.acceptedFrameCount < 12);
+});
+
+test("frontal rejects multiple faces and off-centre positioning with guidance", () => {
+  const { state, feed } = rig();
+  const multiple = feed(face(), { faceCount: 2 });
+  assert.equal(multiple.reason, "multiple-faces");
+  assert.match(multiple.instruction, /one face/i);
+  const offCentre = feed(face({ cx: 0.78 }));
+  assert.equal(offCentre.reason, "off-centre");
+  assert.match(offCentre.instruction, /Centre/i);
+  assert.equal(state.stageIndex, 0);
+});
+
+test("full frontal capture stores landmarks, pose, quality and matrix", () => {
+  const { state, completeFront } = rig();
+  const identity = new Array(16).fill(0);
+  identity[0] = identity[5] = identity[10] = identity[15] = 1;
+  let result = null;
+  for (let index = 0; index < 20; index += 1) {
+    result = processScanFrame(state, {
+      landmarks: face(),
+      faceCount: 1,
+      brightness: 118,
+      clippedFraction: 0.01,
+      timestamp: index * 0.05,
+      now: index * 50,
+      blendshapes: blendshapes(),
+      matrix: identity
+    });
+    if (result.stageCaptured) break;
+  }
+  assert.equal(result.status, "captured");
+  const capture = state.captures.frontInitial;
+  assert.equal(capture.status, "captured");
+  assert.equal(capture.landmarks.length, 478);
+  assert.equal(capture.transformationMatrix.length, 16);
+  assert.ok(Number.isFinite(capture.pose.yaw));
+  assert.ok(Number.isFinite(capture.quality.faceWidth));
+  assert.ok(capture.acceptedFrameCount >= 12);
+});
+
+test("left turn requires a real leftward pose and warns on the wrong direction", () => {
+  const { state, feed, completeFront } = rig();
+  completeFront(0);
+  const wrong = feed(face({ yaw: -18 }));
+  assert.equal(wrong.reason, "wrong-direction");
+  assert.match(wrong.instruction, /left/i);
+  const insufficient = feed(face({ yaw: 4 }));
+  assert.equal(insufficient.reason, "turn-more");
+  assert.match(insufficient.instruction, /further to your left/i);
+  assert.equal(state.stageIndex, 1);
+});
+
+test("right turn requires the opposite rotation", () => {
+  const { state, feed, completeFront } = rig();
+  completeFront(0);
+  feed(face({ yaw: 18 }));
+  // Advance left stage to a captured state.
+  let result = null;
+  for (let index = 0; index < 20; index += 1) {
+    result = feed(face({ yaw: 18 }));
+    if (result.stageCaptured) break;
+  }
+  assert.equal(state.stageIndex, 2);
+  const wrong = feed(face({ yaw: 18 }));
+  assert.equal(wrong.reason, "wrong-direction");
+  assert.match(wrong.instruction, /right/i);
+});
+
+test("side captures store genuinely opposite yaw values", () => {
+  const { state, completeTurns } = rig();
+  completeTurns();
+  const left = state.captures.left;
+  const right = state.captures.right;
+  assert.ok(left.pose.yaw > 0);
+  assert.ok(right.pose.yaw < 0);
+  assert.ok(left.landmarks.length === 478 && right.landmarks.length === 478);
+});
+
+test("blink requires an open -> closed -> reopen transition", () => {
+  const { state, feed, completeTurns } = rig();
+  completeTurns();
+  for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.04, eyeBlinkRight: 0.04 }) });
+  const single = feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.9, eyeBlinkRight: 0.88 }) });
+  assert.equal(single.stageCaptured, false);
+  feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.04, eyeBlinkRight: 0.04 }) });
+  assert.equal(state.captures.blink, undefined, "one closed frame must not count as a blink");
+  assert.equal(state.stageIndex, 3);
+
+  // Retry the sequence with a longer closure.
+  for (let index = 0; index < 2; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.05, eyeBlinkRight: 0.05 }) });
+  for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.86, eyeBlinkRight: 0.8 }) });
+  const done = feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.07, eyeBlinkRight: 0.05 }) });
+  assert.equal(done.status, "captured");
+  assert.equal(state.captures.blink.expressionData.reopened, true);
+  assert.equal(state.captures.blink.expressionData.closedFrames, 3);
+  assert.equal(state.captures.blink.landmarks, undefined, "expression capture must not store neutral landmarks");
+});
+
+test("a one-eyed wink is not accepted as a blink", () => {
+  const { state, feed, completeTurns } = rig();
+  completeTurns();
+  for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.04, eyeBlinkRight: 0.04 }) });
+  for (let index = 0; index < 3; index += 1) feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.9, eyeBlinkRight: 0.03 }) });
+  const reopened = feed(face(), { blendshapes: blendshapes({ eyeBlinkLeft: 0.04, eyeBlinkRight: 0.04 }) });
+  assert.equal(reopened.stageCaptured, false);
+  assert.equal(state.captures.blink, undefined);
+  assert.equal(state.stageIndex, 3);
+});
+
+test("smile requires a sustained expression change", () => {
+  const { state, feed, completeTurns, completeBlink } = rig();
+  completeTurns();
+  completeBlink();
+  assert.equal(state.stageIndex, 4);
+  feed(face(), { blendshapes: blendshapes({ mouthSmileLeft: 0.08, mouthSmileRight: 0.08 }) });
+  const single = feed(face(), { blendshapes: blendshapes({ mouthSmileLeft: 0.7, mouthSmileRight: 0.7 }) });
+  assert.equal(single.stageCaptured, false, "one smile frame is not enough");
+  let done = null;
+  for (let index = 0; index < 6; index += 1) {
+    done = feed(face(), { blendshapes: blendshapes({ mouthSmileLeft: 0.7, mouthSmileRight: 0.7 }) });
+    if (done.stageCaptured) break;
+  }
+  assert.equal(done.status, "captured");
+  assert.equal(state.captures.smile.expressionData.holdFrames >= 4, true);
+  assert.equal(state.captures.smile.landmarks, undefined);
+});
+
+test("expression stages become unavailable when blendshapes are missing", () => {
+  const { state, feed, completeTurns } = rig();
+  completeTurns();
+  const result = feed(face(), { blendshapes: [] });
+  assert.equal(result.status, "unavailable");
+  assert.equal(result.stageCaptured, false);
+  assert.equal(state.stages.blink.status, "unavailable");
+  assert.equal(state.stageIndex, 4);
+});
+
+test("skipping a stage advances and records it as skipped", () => {
+  const { state, completeTurns } = rig();
+  completeTurns();
+  skipCurrentStage(state, "cannot-blink");
+  assert.equal(state.stages.blink.status, "skipped");
+  assert.equal(state.captures.blink.status, "skipped");
+  assert.equal(state.stageIndex, 4);
+  const session = finalizeScanSession(state);
+  assert.deepEqual(session.validation.skippedStages, ["blink"]);
+});
+
+test("retrying a stage clears its buffer without resetting earlier captures", () => {
+  const { state, feed } = rig();
+  for (let index = 0; index < 5; index += 1) feed(face());
+  assert.ok(state.stages.frontInitial.acceptedFrameCount > 0);
+  retryCurrentStage(state);
+  assert.equal(state.stages.frontInitial.acceptedFrameCount, 0);
+  assert.equal(state.stages.frontInitial.status, "pending");
+  assert.equal(state.stageIndex, 0);
+});
+
+test("final frontal comparison is consistent for matching samples", () => {
+  const { state, completeTurns, completeBlink, completeSmile, feedUntilCaptured } = rig();
+  completeTurns();
+  completeBlink();
+  completeSmile();
+  const result = feedUntilCaptured(face());
+  assert.equal(result.status, "captured");
+  assert.equal(state.complete, true);
+  assert.equal(state.finalComparison.consistent, true);
+  const session = finalizeScanSession(state);
+  assert.equal(session.validation.captureComplete, true);
+  assert.equal(session.validation.qualityChecksPassed, true);
+});
+
+test("inconsistent final frontal capture triggers one retry, then is recorded honestly", () => {
+  const { state, completeTurns, completeBlink, completeSmile, feedUntilCaptured } = rig();
+  completeTurns();
+  completeBlink();
+  completeSmile();
+  const shifted = () => face({ cx: 0.53, width: 0.44 });
+  let firstAttempt = null;
+  for (let index = 0; index < 40; index += 1) {
+    firstAttempt = processScanFrame(state, {
+      landmarks: shifted(),
+      faceCount: 1,
+      brightness: 120,
+      clippedFraction: 0,
+      timestamp: 100 + index * 0.05,
+      now: (100 + index * 0.05) * 1000,
+      blendshapes: blendshapes()
+    });
+    if (firstAttempt.status === "retrying" || firstAttempt.stageCaptured) break;
+  }
+  assert.equal(firstAttempt.status, "retrying");
+  assert.equal(state.stages.frontFinal.retries, 1);
+  assert.equal(state.captures.frontFinal, undefined);
+  let secondAttempt = null;
+  for (let index = 0; index < 40; index += 1) {
+    secondAttempt = processScanFrame(state, {
+      landmarks: shifted(),
+      faceCount: 1,
+      brightness: 120,
+      clippedFraction: 0,
+      timestamp: 200 + index * 0.05,
+      now: (200 + index * 0.05) * 1000,
+      blendshapes: blendshapes()
+    });
+    if (secondAttempt.stageCaptured) break;
+  }
+  assert.equal(secondAttempt.status, "captured");
+  assert.equal(state.complete, true);
+  const session = finalizeScanSession(state);
+  assert.equal(session.validation.measurementStability.consistent, false);
+  assert.equal(session.validation.qualityChecksPassed, false);
+});
+
+test("frontal comparison reports deviation fields", () => {
+  const first = { landmarks: face(), pose: { yaw: 0, roll: 0 }, quality: { faceWidth: 0.4 } };
+  const second = { landmarks: face({ cx: 0.52 }), pose: { yaw: 1, roll: 1 }, quality: { faceWidth: 0.4 } };
+  const comparison = compareFrontalCaptures(first, second);
+  assert.equal(comparison.consistent, false);
+  assert.ok(comparison.landmarkDeviation > 0);
+  assert.ok(comparison.poseDeviation > 0);
+});
+
+test("finalized session exposes the structured multi-pose schema", () => {
+  const { state } = rig();
+  const session = finalizeScanSession(state);
+  assert.equal(session.algorithmVersion, "3.0.0");
+  assert.equal(session.scanSessionId, "test-session");
+  for (const id of ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]) {
+    assert.ok(id in session.captureStages);
+  }
+  assert.deepEqual(session.validation.missingStages, ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]);
+  assert.match(session.validation.expressionChecks.note, /not secure biometric/i);
+});
+
+test("expression scores are read from MediaPipe blendshape categories", () => {
+  const scores = expressionScores(blendshapes({ mouthSmileLeft: 0.6, mouthSmileRight: 0.4, eyeBlinkLeft: 0.7, eyeBlinkRight: 0.2 }));
+  assert.equal(scores.available, true);
+  assert.equal(scores.smileAverage, 0.5);
+  assert.equal(scores.blinkMax, 0.7);
+  assert.equal(expressionScores(null), null);
+});
+
+test("thresholds stay permissive enough for ordinary webcams", () => {
+  assert.ok(DEFAULT_THRESHOLDS.minFaceWidth <= 0.22);
+  assert.ok(DEFAULT_THRESHOLDS.maxRollFrontal >= 8);
+  assert.ok(DEFAULT_THRESHOLDS.turnMinYaw <= 15);
+});
+
+test("metrics are geometric ratios with no fabricated jawline score", () => {
+  const metrics = calculateFacialMetrics(face(), 1);
+  assert.ok(metrics);
+  assert.ok(Number.isFinite(metrics.symmetryScore));
+  assert.ok(metrics.symmetryScore >= 0 && metrics.symmetryScore <= 100);
+  for (const value of Object.values(metrics.zoneScores)) {
+    assert.ok(Number.isFinite(value) && value >= 0 && value <= 100);
+  }
+  assert.ok(Number.isFinite(metrics.jawToCheekRatio) && metrics.jawToCheekRatio > 0);
+  assert.ok(Number.isFinite(metrics.jawToLowerFaceRatio) && metrics.jawToLowerFaceRatio > 0);
+  assert.equal("jawlineScore" in metrics, false, "no arbitrary percentage jawline score");
+  assert.equal(metrics.metricStatus.jawlineRatio, "facial-ratio-not-centimetres");
+  assert.equal(calculateFacialMetrics([], 1), null);
+});
+
+test("camera aspect ratio is applied to horizontal distances", () => {
+  const square = calculateFacialMetrics(face({ width: 0.4 }), 1);
+  const wide = calculateFacialMetrics(face({ width: 0.4 }), 2);
+  assert.ok(wide.measurements.cheekWidth > square.measurements.cheekWidth);
+  assert.ok(wide.measurements.cheekWidth / square.measurements.cheekWidth > 1.5);
+});
+
+test("face shape is classified once from geometry with low confidence", () => {
+  const oblong = classifyFacialShapeGeometry({ faceLength: 15, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.match(oblong.label, /Oblong/);
+  assert.equal(oblong.confidence, "low");
+  const square = classifyFacialShapeGeometry({ faceLength: 10, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(square.label, "Square");
+  assert.equal(classifyFacialShapeGeometry({ faceLength: 0, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 }).label, "Uncertain");
+});
+
+test("browser build stays in sync with the module", () => {
+  const source = readFileSync(new URL("./guided-scan.js", import.meta.url), "utf8");
+  assert.equal(/^export /m.test(source), false, "browser build must not contain ES module exports");
+  const fakeWindow = {};
+  new Function("window", source)(fakeWindow);
+  const api = fakeWindow.DebloatGuidedScan;
+  assert.ok(api);
+  for (const name of [
+    "SCAN_STAGES", "createScanState", "processScanFrame", "finalizeScanSession",
+    "calculateFacialMetrics", "compareFrontalCaptures", "skipCurrentStage", "retryCurrentStage"
+  ]) {
+    assert.ok(name in api, `browser build is missing ${name}`);
+  }
+  const metrics = api.calculateFacialMetrics(face(), 1);
+  assert.ok(Number.isFinite(metrics.symmetryScore));
+});

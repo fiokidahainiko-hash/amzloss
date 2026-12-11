@@ -296,8 +296,16 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   const faceShapeElement = document.getElementById("ui-face-shape");
   const jawScoreElement = document.getElementById("ui-jawline-score");
   const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  if (faceShapeElement) faceShapeElement.textContent = hasValidScan ? (scanResults.faceShape || "Uncertain") : "Unavailable";
-  if (jawScoreElement) jawScoreElement.textContent = hasValidScan && Number.isFinite(Number(scanResults.jawlineScore)) ? `${scanResults.jawlineScore}%` : "Unavailable";
+  if (faceShapeElement) {
+    const shapeLabel = scanResults.faceShape
+      ? `${scanResults.faceShape}${scanResults.faceShapeConfidence ? ` (${scanResults.faceShapeConfidence} confidence)` : ""}`
+      : "Uncertain";
+    faceShapeElement.textContent = hasValidScan ? shapeLabel : "Unavailable";
+  }
+  const jawProportion = hasValidScan && Number.isFinite(Number(scanResults.jawToLowerFaceRatio))
+    ? Number(scanResults.jawToLowerFaceRatio)
+    : null;
+  if (jawScoreElement) jawScoreElement.textContent = jawProportion === null ? "Unavailable" : jawProportion.toFixed(2);
   if (asymmetryElement) asymmetryElement.textContent = hasValidScan && Number.isFinite(Number(scanResults.asymmetryScore)) ? `${scanResults.asymmetryScore}%` : "Unavailable";
   const fallbackScores = hasValidScan ? (scanResults.zoneScores || {}) : {};
   const zoneScores = Object.fromEntries(["eyes", "nose", "mouth", "jaw", "brows", "cheeks"].map((zone) => [zone, Number(zoneAnalysis?.[zone]?.score ?? fallbackScores[zone] ?? NaN)]));
@@ -455,10 +463,21 @@ function initResults() {
 }
 
 function initScan() {
+  initGuidedScanControls();
   const completeButton = document.getElementById("complete-scan");
   const loading = document.getElementById("scan-complete-loading");
   const status = document.getElementById("scan-status");
   if (!completeButton) return;
+
+  try {
+    const existing = JSON.parse(localStorage.getItem("scanResults") || "null");
+    if (existing?.validationStatus === "valid" && Number(existing.acceptedFrameCount) > 0) {
+      completeButton.disabled = false;
+      if (status) status.textContent = "A validated scan is already saved. You can review it or run a new scan.";
+    }
+  } catch (error) {
+    console.warn("[GuidedScan] Could not read an existing scan.", error);
+  }
 
   completeButton.addEventListener("click", () => {
     if (completeButton.disabled) return;
@@ -503,330 +522,680 @@ function initAuth() {
   });
 }
 
-function assessFaceQuality(landmarks) {
-  const xs = landmarks.map((point) => point.x);
-  const ys = landmarks.map((point) => point.y);
-  const left = Math.min(...xs);
-  const right = Math.max(...xs);
-  const top = Math.min(...ys);
-  const bottom = Math.max(...ys);
-  const width = right - left;
-  const centerX = (left + right) / 2;
-  const centerY = (top + bottom) / 2;
-  const eyeDeltaX = landmarks[263].x - landmarks[33].x;
-  const eyeDeltaY = landmarks[263].y - landmarks[33].y;
-  const roll = Math.abs(Math.atan2(eyeDeltaY, eyeDeltaX));
+/* ------------------------------------------------------------------ */
+/* Guided multi-pose capture                                          */
+/* ------------------------------------------------------------------ */
 
-  return {
-    left,
-    right,
-    top,
-    bottom,
-    width,
-    centerX,
-    centerY,
-    isCloseEnough: width >= 0.3,
-    isCentered: Math.abs(centerX - 0.5) <= 0.15 && Math.abs(centerY - 0.5) <= 0.18,
-    isStraight: roll <= 0.14
-  };
+const GUIDED_SCAN_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm";
+const GUIDED_SCAN_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm";
+const GUIDED_SCAN_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+let guidedScanRuntime = null;
+let guidedScanAudioEnabled = false;
+let guidedScanLastSpoken = "";
+
+const guidedScanModule = () => window.DebloatGuidedScan || null;
+
+function guidedScanStatus(text) {
+  const element = document.getElementById("scan-status");
+  if (element) element.textContent = text;
 }
 
-function showQualityWarning(reason) {
-  const modal = document.getElementById("quality-warning-modal");
-  const reasonElement = document.getElementById("quality-warning-reason");
-  if (!modal || modal.dataset.dismissed === "true") return;
-  reasonElement.textContent = reason;
-  modal.hidden = false;
+function guidedScanInstruction(text) {
+  const element = document.getElementById("liveness-instruction");
+  if (element && element.textContent !== text) element.textContent = text;
+  guidedScanSpeak(text);
 }
 
-function initQualityWarning() {
-  const modal = document.getElementById("quality-warning-modal");
-  document.getElementById("quality-continue")?.addEventListener("click", () => {
-    if (modal) {
-      modal.dataset.dismissed = "true";
-      modal.hidden = true;
+function guidedScanFeedback(text, tone = "info") {
+  const element = document.getElementById("scan-feedback");
+  if (!element) return;
+  if (element.textContent !== (text || "")) element.textContent = text || "";
+  element.classList.toggle("is-warn", tone === "warn");
+  element.classList.toggle("is-ok", tone === "ok");
+}
+
+function guidedScanSpeak(text) {
+  if (!guidedScanAudioEnabled || !text || text === guidedScanLastSpoken) return;
+  if (!("speechSynthesis" in window)) return;
+  guidedScanLastSpoken = text;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    window.speechSynthesis.speak(utterance);
+  } catch (error) {
+    console.warn("[GuidedScan] Audio instructions unavailable.", error);
+  }
+}
+
+function guidedScanShowError(message) {
+  const error = document.getElementById("error-message");
+  const actions = document.getElementById("scan-error-actions");
+  if (error) {
+    error.textContent = message;
+    error.hidden = false;
+  }
+  if (actions) actions.hidden = false;
+}
+
+function guidedScanClearError() {
+  const error = document.getElementById("error-message");
+  const actions = document.getElementById("scan-error-actions");
+  if (error) { error.textContent = ""; error.hidden = true; }
+  if (actions) actions.hidden = true;
+}
+
+function resetGuidedScanControls() {
+  const guided = guidedScanModule();
+  const total = guided?.SCAN_STAGES?.length || 6;
+  const stepLabel = document.getElementById("scan-step-label");
+  if (stepLabel) stepLabel.textContent = `Step 1 of ${total} \u00b7 Front`;
+  document.querySelectorAll(".scan-stage-dot").forEach((dot, index) => {
+    dot.classList.toggle("is-current", index === 0);
+    dot.classList.remove("is-complete", "is-skipped");
+  });
+  guidedScanInstruction("Position your face inside the oval.");
+  guidedScanFeedback("");
+  const retry = document.getElementById("stage-retry");
+  const skip = document.getElementById("stage-skip");
+  if (retry) retry.hidden = true;
+  if (skip) skip.hidden = true;
+  const complete = document.getElementById("complete-scan");
+  if (complete) {
+    complete.disabled = true;
+    complete.hidden = false;
+  }
+  const flash = document.getElementById("scan-capture-flash");
+  if (flash) flash.classList.remove("is-active");
+  guidedScanClearError();
+}
+
+function guidedScanRenderUI(state, outcome) {
+  const guided = guidedScanModule();
+  if (!guided || !state) return;
+  const stages = guided.SCAN_STAGES;
+  const stageDefinition = stages[state.stageIndex] || null;
+  const stepLabel = document.getElementById("scan-step-label");
+  if (stepLabel) {
+    stepLabel.textContent = state.complete
+      ? "Capture complete"
+      : `Step ${state.stageIndex + 1} of ${stages.length} \u00b7 ${stageDefinition?.title || ""}`;
+  }
+  document.querySelectorAll(".scan-stage-dot").forEach((dot) => {
+    const stage = state.stages[dot.dataset.stage];
+    dot.classList.toggle("is-current", !state.complete && stageDefinition?.id === dot.dataset.stage);
+    dot.classList.toggle("is-complete", stage?.status === "captured");
+    dot.classList.toggle("is-skipped", stage?.status === "skipped" || stage?.status === "unavailable");
+  });
+
+  const instruction = outcome?.instruction || stageDefinition?.instruction || "Position your face inside the oval.";
+  guidedScanInstruction(instruction);
+
+  const capturedDefinition = stages.find((stage) => stage.id === outcome?.stageId);
+  let feedback = "";
+  if (outcome?.status === "captured") feedback = `${capturedDefinition?.title || "Step"} captured.`;
+  else if (outcome?.status === "retrying") feedback = "The two front samples did not match closely enough, so this step is repeating.";
+  else if (outcome?.status === "unavailable") feedback = "This check is unavailable on this device and will be recorded as not measured.";
+  else if (outcome?.status === "collecting" && stageDefinition && stageDefinition.kind !== "blink" && stageDefinition.kind !== "smile") {
+    const current = state.stages[stageDefinition.id];
+    feedback = `Valid frames recorded: ${current?.acceptedFrameCount || 0} / ${stageDefinition.requiredFrames}`;
+  } else if (outcome?.status === "duplicate" && stageDefinition) {
+    const current = state.stages[stageDefinition.id];
+    feedback = `Valid frames recorded: ${current?.acceptedFrameCount || 0} / ${stageDefinition.requiredFrames}`;
+  }
+  guidedScanFeedback(feedback, outcome?.tone || "info");
+
+  const retry = document.getElementById("stage-retry");
+  const skip = document.getElementById("stage-skip");
+  if (retry) retry.hidden = state.complete;
+  if (skip) {
+    const skippable = stageDefinition && ["turn", "blink", "smile"].includes(stageDefinition.kind);
+    skip.hidden = !skippable || state.complete;
+    skip.textContent = stageDefinition?.kind === "turn" ? "Skip side view" : "Skip this step";
+  }
+}
+
+function guidedScanFlash() {
+  const flash = document.getElementById("scan-capture-flash");
+  if (!flash) return;
+  flash.classList.remove("is-active");
+  void flash.offsetWidth;
+  flash.classList.add("is-active");
+}
+
+function guidedScanDescribeError(error) {
+  const name = error?.name || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+    return { message: "Camera permission was denied. Allow camera access in your browser settings, then try again.", kind: "permission" };
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "NotSupportedError") {
+    return { message: "No usable camera was found on this device. You can continue on your phone with the QR code.", kind: "unavailable" };
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return { message: "The camera is busy in another app. Close other apps that use the camera, then try again.", kind: "busy" };
+  }
+  if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") {
+    return { message: "This camera does not support the requested settings. Retrying with default settings will usually work.", kind: "constraint" };
+  }
+  if (name === "TimeoutError") {
+    return { message: "The camera did not start in time. Check that no other app is using it, then try again.", kind: "timeout" };
+  }
+  return { message: error?.message ? String(error.message) : "The camera could not start. Please try again.", kind: "unknown" };
+}
+
+function releaseGuidedCapture({ preservePreview = false } = {}) {
+  const runtime = guidedScanRuntime;
+  if (!runtime) return;
+  runtime.running = false;
+  if (runtime.rafId) window.cancelAnimationFrame(runtime.rafId);
+  try { runtime.landmarker?.close?.(); } catch (error) { console.warn("[GuidedScan] Could not close the model.", error); }
+  try { runtime.stream?.getTracks?.().forEach((track) => track.stop()); } catch (error) { console.warn("[GuidedScan] Could not stop the camera track.", error); }
+  if (!preservePreview && runtime.video) {
+    try {
+      runtime.video.pause();
+      runtime.video.srcObject = null;
+    } catch (error) { console.warn("[GuidedScan] Could not detach the camera.", error); }
+  }
+  guidedScanRuntime = null;
+}
+
+function guidedScanFail(error, fallbackMessage) {
+  console.error("[GuidedScan] Stop:", error);
+  releaseGuidedCapture();
+  const descriptor = guidedScanDescribeError(error);
+  const message = fallbackMessage || descriptor.message;
+  const loading = document.getElementById("camera-loading");
+  const container = document.getElementById("camera-container");
+  if (loading) loading.hidden = true;
+  if (container) container.hidden = true;
+  guidedScanStatus("Camera stopped.");
+  guidedScanFeedback("");
+  guidedScanShowError(message);
+  const startButton = document.getElementById("start-camera-btn");
+  if (startButton) {
+    startButton.hidden = false;
+    startButton.textContent = "Retry Face Scan \u2192";
+  }
+  if (descriptor.kind === "unavailable" || /no usable camera/i.test(message)) {
+    showCameraWarning(message);
+  }
+}
+
+async function getGuidedCameraStream() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    const error = new Error("This browser does not expose a camera API.");
+    error.name = "NotSupportedError";
+    throw error;
+  }
+  const preferred = {
+    audio: false,
+    video: {
+      facingMode: { ideal: "user" },
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30, max: 30 }
     }
-    const results = JSON.parse(localStorage.getItem("scanResults") || "{}");
-    localStorage.setItem("scanResults", JSON.stringify({ ...results, qualityWarning: true }));
-  });
-  document.getElementById("quality-switch-device")?.addEventListener("click", () => {
-    if (modal) modal.hidden = true;
-    showCameraWarning("Scan this QR code with your phone to continue.");
+  };
+  try {
+    return await navigator.mediaDevices.getUserMedia(preferred);
+  } catch (error) {
+    if (error?.name === "OverconstrainedError" || error?.name === "ConstraintNotSatisfiedError") {
+      console.warn("[GuidedScan] Preferred constraints rejected; retrying with defaults.", error);
+      return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user" } });
+    }
+    throw error;
+  }
+}
+
+function waitForGuidedVideo(video, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("loadedmetadata", ready);
+      video.removeEventListener("loadeddata", ready);
+      video.removeEventListener("canplay", ready);
+      video.removeEventListener("error", failed);
+    };
+    const finish = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+    const ready = () => {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) finish(resolve);
+    };
+    const failed = () => {
+      const error = new Error("Camera playback failed.");
+      error.name = "NotReadableError";
+      finish(reject, error);
+    };
+    const timer = window.setTimeout(() => {
+      const error = new Error("The camera did not become ready in time.");
+      error.name = "TimeoutError";
+      finish(reject, error);
+    }, timeoutMs);
+    video.addEventListener("loadedmetadata", ready);
+    video.addEventListener("loadeddata", ready);
+    video.addEventListener("canplay", ready);
+    video.addEventListener("error", failed);
+    ready();
   });
 }
 
-function calculateFacialMetrics(landmarks) {
-  const point = (index) => landmarks[index];
-  const distance = (first, second) => Math.hypot(
-    point(first).x - point(second).x,
-    point(first).y - point(second).y
-  );
-  const scoreDifference = (difference, scale = 0.12) => Math.max(0, Math.min(100, Math.round(100 - (difference / scale) * 100)));
-  const angle = (first, vertex, third) => {
-    const a = { x: point(first).x - point(vertex).x, y: point(first).y - point(vertex).y };
-    const b = { x: point(third).x - point(vertex).x, y: point(third).y - point(vertex).y };
-    return Math.atan2(Math.abs(a.x * b.y - a.y * b.x), a.x * b.x + a.y * b.y);
+async function createGuidedFaceLandmarker(onStatus) {
+  let vision;
+  try {
+    vision = await import(GUIDED_SCAN_CDN);
+  } catch (error) {
+    throw new Error("Could not download the face-tracking library. Check your connection and try again.");
+  }
+  const fileset = await vision.FilesetResolver.forVisionTasks(GUIDED_SCAN_WASM);
+  const options = (delegate) => ({
+    baseOptions: { modelAssetPath: GUIDED_SCAN_MODEL, delegate },
+    runningMode: "VIDEO",
+    numFaces: 2,
+    outputFaceBlendshapes: true,
+    outputFacialTransformationMatrixes: true
+  });
+  onStatus?.("Starting the face model\u2026");
+  try {
+    return await vision.FaceLandmarker.createFromOptions(fileset, options("GPU"));
+  } catch (gpuError) {
+    console.warn("[GuidedScan] GPU delegate unavailable; falling back to CPU.", gpuError);
+    onStatus?.("Starting the face model on CPU\u2026");
+    try {
+      return await vision.FaceLandmarker.createFromOptions(fileset, options("CPU"));
+    } catch (cpuError) {
+      throw new Error("The face model could not load. Check your connection and try again.");
+    }
+  }
+}
+
+function guidedScanBrightness(video, canvas, context) {
+  try {
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const count = pixels.length / 4;
+    let total = 0;
+    let clipped = 0;
+    for (let index = 0; index < pixels.length; index += 4) {
+      const luminance = pixels[index] * 0.299 + pixels[index + 1] * 0.587 + pixels[index + 2] * 0.114;
+      total += luminance;
+      if (luminance > 245) clipped += 1;
+    }
+    return { brightness: total / count, clippedFraction: clipped / count };
+  } catch (error) {
+    return { brightness: 128, clippedFraction: 0 };
+  }
+}
+
+function guidedCoverPoint(point, video, boxWidth, boxHeight) {
+  const scale = Math.max(boxWidth / Math.max(video.videoWidth, 1), boxHeight / Math.max(video.videoHeight, 1));
+  const drawWidth = video.videoWidth * scale;
+  const drawHeight = video.videoHeight * scale;
+  return {
+    x: (boxWidth - drawWidth) / 2 + point.x * drawWidth,
+    y: (boxHeight - drawHeight) / 2 + point.y * drawHeight
   };
-  const faceMidline = (point(234).x + point(454).x) / 2;
-  const jawlineRatio = distance(234, 454) / Math.max(distance(33, 263), Number.EPSILON);
+}
 
-  const eyeLevel = scoreDifference(Math.abs(
-    Math.atan2(point(33).y - point(263).y, point(33).x - point(263).x)
-  ), 0.25);
-  const noseDeviation = scoreDifference(Math.abs(point(1).x - faceMidline), 0.25);
-  const mouthParity = scoreDifference(Math.abs(point(61).y - point(291).y), 0.25);
-  const jawAngle = scoreDifference(Math.abs(angle(234, 152, 172) - angle(454, 152, 397)), 0.35);
-  const browArch = scoreDifference(Math.abs(point(105).y - point(334).y), 0.1);
-  const cheekWidth = scoreDifference(Math.abs(distance(234, 1) - distance(454, 1)), 0.12);
-  const zoneScores = { eyes: eyeLevel, nose: noseDeviation, mouth: mouthParity, jaw: jawAngle, brows: browArch, cheeks: cheekWidth };
-  const symmetryScore = Math.round(Object.values(zoneScores).reduce((total, score) => total + score, 0) / Object.values(zoneScores).length);
+function drawGuidedOverlay(canvas, context, video, state, outcome, results) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height || !video.videoWidth) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.round(rect.width);
+  const height = Math.round(rect.height);
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
 
-  // Face Shape Detection Math
-  const faceLength = distance(10, 152);
-  const foreheadWidth = distance(103, 332);
-  const cheekWidthMeasurement = distance(234, 454);
-  const jawWidth = distance(172, 397);
+  const landmarks = results?.faceLandmarks?.[0];
+  if (!Array.isArray(landmarks) || !landmarks.length) return;
 
-  let faceShape = "Oval";
-  if (faceLength > cheekWidthMeasurement * 1.5) {
-    faceShape = "Oblong";
-  } else if (Math.abs(faceLength - cheekWidthMeasurement) < cheekWidthMeasurement * 0.1) {
-    if (foreheadWidth > jawWidth * 1.1) faceShape = "Heart";
-    else if (jawWidth > foreheadWidth * 1.1) faceShape = "Triangle";
-    else faceShape = "Square";
-  } else if (cheekWidthMeasurement > foreheadWidth && cheekWidthMeasurement > jawWidth) {
-    faceShape = "Diamond";
+  let minX = 1;
+  let maxX = 0;
+  let minY = 1;
+  let maxY = 0;
+  for (const point of landmarks) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minY = Math.min(minY, point.y);
+    maxY = Math.max(maxY, point.y);
+  }
+  const topLeft = guidedCoverPoint({ x: minX, y: minY }, video, width, height);
+  const bottomRight = guidedCoverPoint({ x: maxX, y: maxY }, video, width, height);
+  const centerX = (topLeft.x + bottomRight.x) / 2;
+  const centerY = (topLeft.y + bottomRight.y) / 2;
+  const radius = Math.max(bottomRight.x - topLeft.x, bottomRight.y - topLeft.y) * 0.58;
+
+  context.beginPath();
+  context.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  context.strokeStyle = "rgba(0, 229, 255, 0.6)";
+  context.lineWidth = 1.5;
+  context.stroke();
+
+  const progress = Math.max(0, Math.min(1, outcome?.progress || 0));
+  if (progress > 0) {
+    context.beginPath();
+    context.arc(centerX, centerY, radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    context.strokeStyle = "#00e5ff";
+    context.lineWidth = 4;
+    context.lineCap = "round";
+    context.stroke();
   }
 
-  let jawScore = Math.round((jawlineRatio / 1.35) * 100);
-  jawScore = Math.max(0, Math.min(100, jawScore));
-  const asymmetryScore = 100 - symmetryScore;
+  const keyPoints = [1, 10, 33, 61, 105, 152, 172, 234, 263, 291, 332, 397, 454];
+  context.fillStyle = "rgba(0, 229, 255, 0.85)";
+  for (const index of keyPoints) {
+    const point = landmarks[index];
+    if (!point) continue;
+    const mapped = guidedCoverPoint(point, video, width, height);
+    context.beginPath();
+    context.arc(mapped.x, mapped.y, 2.2, 0, Math.PI * 2);
+    context.fill();
+  }
+}
 
-  return {
-    symmetryScore,
-    jawlineRatio: Number(jawlineRatio.toFixed(2)),
-    jawlineScore: jawScore,
-    asymmetryScore,
-    faceShape,
-    zoneScores
+function guidedAverage(first, second) {
+  const values = [first, second].filter((value) => Number.isFinite(value));
+  return values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
+}
+
+function mergeNeutralLandmarks(initial, final) {
+  if (!Array.isArray(initial) || !initial.length) return Array.isArray(final) && final.length ? final : null;
+  if (!Array.isArray(final) || !final.length) return initial;
+  const count = Math.min(initial.length, final.length);
+  const merged = [];
+  for (let index = 0; index < count; index += 1) {
+    const first = initial[index] || {};
+    const second = final[index] || {};
+    merged.push({
+      x: guidedAverage(first.x, second.x),
+      y: guidedAverage(first.y, second.y),
+      z: guidedAverage(first.z, second.z)
+    });
+  }
+  return merged;
+}
+
+function finishGuidedScan(state) {
+  const guided = guidedScanModule();
+  const runtime = guidedScanRuntime;
+  if (!guided || !runtime?.running) return;
+  runtime.running = false;
+  if (runtime.rafId) window.cancelAnimationFrame(runtime.rafId);
+
+  const video = runtime.video;
+  const aspect = video?.videoWidth && video?.videoHeight ? video.videoWidth / video.videoHeight : 1;
+  const summary = guided.finalizeScanSession(state);
+  const initialCapture = summary.captureStages.frontInitial;
+  const finalCapture = summary.captureStages.frontFinal;
+  const neutralLandmarks = mergeNeutralLandmarks(initialCapture?.landmarks, finalCapture?.landmarks);
+  const metrics = neutralLandmarks ? guided.calculateFacialMetrics(neutralLandmarks, aspect) : null;
+  const neutralCaptured = Boolean(summary.validation.neutralFrontalCaptured && neutralLandmarks && metrics);
+  const stability = summary.validation.measurementStability || {};
+  const limitations = [
+    "Facial measurements are geometric ratios from a 2D camera view. They are not centimetres, medical findings, or attractiveness ratings.",
+    "Pose is estimated from landmark geometry and cross-checked with the facial transformation matrix; an ordinary webcam cannot produce a calibrated 3D scan.",
+    "Blink and smile confirm the requested interaction only. They are not secure biometric liveness or identity verification."
+  ];
+  if (summary.validation.skippedStages.length) {
+    limitations.push(`Skipped stages: ${summary.validation.skippedStages.join(", ")}. Frontal measurements rely only on completed neutral captures.`);
+  }
+  if (summary.validation.unavailableStages.length) {
+    limitations.push(`Unavailable stages on this device: ${summary.validation.unavailableStages.join(", ")}.`);
+  }
+  if (stability.consistent === false) {
+    limitations.push("The two frontal samples differed beyond the stability threshold, so confidence is reduced.");
+  }
+  if (!neutralCaptured) {
+    limitations.push("No complete neutral frontal capture was available, so facial measurements are marked unavailable.");
+  }
+
+  const scanResults = {
+    scanId: (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `scan-${Date.now().toString(36)}`),
+    timestamp: new Date().toISOString(),
+    algorithmVersion: guided.ALGORITHM_VERSION,
+    validationStatus: neutralCaptured ? "valid" : "incomplete",
+    acceptedFrameCount: neutralCaptured ? (Number(initialCapture?.acceptedFrameCount) || 0) + (Number(finalCapture?.acceptedFrameCount) || 0) : 0,
+    confidence: neutralCaptured ? (stability.consistent === false ? "low" : "moderate") : "unavailable",
+    captureStages: summary.captureStages,
+    validation: summary.validation,
+    quality: {
+      frontInitial: initialCapture?.quality || null,
+      frontFinal: finalCapture?.quality || null
+    },
+    limitations,
+    ...(metrics || {})
   };
+
+  try {
+    localStorage.setItem("scanResults", JSON.stringify(scanResults));
+  } catch (error) {
+    console.warn("[GuidedScan] Could not save scan results locally.", error);
+    guidedScanShowError("The scan finished, but this browser could not save the result. Free some storage and try again.");
+  }
+
+  const completeButton = document.getElementById("complete-scan");
+  if (completeButton) {
+    completeButton.disabled = !neutralCaptured;
+    completeButton.hidden = false;
+  }
+  const retry = document.getElementById("stage-retry");
+  const skip = document.getElementById("stage-skip");
+  if (retry) retry.hidden = true;
+  if (skip) skip.hidden = true;
+
+  if (neutralCaptured) {
+    guidedScanStatus("Analysis complete. Measurements were calculated from validated neutral frontal captures.");
+    guidedScanInstruction("Final facial capture complete. Review your measurements below.");
+    guidedScanFeedback(stability.consistent === false ? "Capture finished with reduced confidence." : "All requested captures are complete.", stability.consistent === false ? "warn" : "ok");
+  } else {
+    guidedScanStatus("Capture incomplete. Facial measurements were not produced.");
+    guidedScanInstruction("The scan could not produce reliable measurements. Please retry.");
+    guidedScanFeedback("No validated neutral frontal capture was completed.", "warn");
+  }
+
+  releaseGuidedCapture({ preservePreview: true });
 }
 
 async function startCameraScan() {
+  if (guidedScanRuntime?.running) return;
+  const guided = guidedScanModule();
   const startButton = document.getElementById("start-camera-btn");
   const loading = document.getElementById("camera-loading");
   const container = document.getElementById("camera-container");
   const video = document.getElementById("camera-video");
   const canvas = document.getElementById("face-overlay");
-  const status = document.getElementById("scan-status");
-  const completeButton = document.getElementById("complete-scan");
   const qualityCanvas = document.getElementById("quality-canvas");
-  const qualityContext = qualityCanvas?.getContext("2d", { willReadFrequently: true });
 
+  if (!guided) {
+    guidedScanShowError("The guided scan engine did not load. Please reload the page and try again.");
+    return;
+  }
   if (!startButton || !container || !video || !canvas) {
-    alert("Error: Missing HTML elements.");
+    guidedScanShowError("The scan interface is missing required elements. Please reload the page.");
     return;
   }
 
-  let frameCount = 0;
-  console.log("[FaceScan] Start button clicked.");
+  resetGuidedScanControls();
   startButton.hidden = true;
-  if (loading) loading.hidden = false;
-  if (status) status.textContent = "Requesting camera access...";
+  container.hidden = true;
+  const cameraWarning = document.getElementById("camera-warning");
+  if (cameraWarning) cameraWarning.hidden = true;
+  guidedScanStatus("Requesting camera permission\u2026");
+  if (loading) {
+    loading.hidden = false;
+    loading.textContent = "Requesting camera permission\u2026";
+  }
+
+  const runtime = {
+    running: true,
+    stream: null,
+    landmarker: null,
+    rafId: null,
+    video,
+    state: null
+  };
+  guidedScanRuntime = runtime;
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-    console.log("[FaceScan] Camera permission granted.");
+    const stream = await getGuidedCameraStream();
+    runtime.stream = stream;
+    stream.getVideoTracks?.().forEach((track) => {
+      track.addEventListener("ended", () => {
+        if (guidedScanRuntime?.running) {
+          const error = new Error("The camera disconnected.");
+          error.name = "NotReadableError";
+          guidedScanFail(error, "The camera disconnected. Reconnect it and retry the scan.");
+        }
+      });
+    });
+    guidedScanStatus("Camera permission granted. Starting playback\u2026");
+    if (loading) loading.textContent = "Starting camera playback\u2026";
     video.srcObject = stream;
-    await new Promise((resolve) => {
-      if (video.readyState >= 1 && video.videoWidth && video.videoHeight) resolve();
-      else video.addEventListener("loadedmetadata", resolve, { once: true });
-    });
-    if (status) status.textContent = "Camera ON";
-    if (video.videoWidth < 640 || video.videoHeight < 480) {
-      showQualityWarning("Camera resolution is low; results may be less reliable.");
-    }
-    
+    video.muted = true;
+    video.playsInline = true;
     container.hidden = false;
-    container.style.display = "block"; 
-    
+    await waitForGuidedVideo(video);
     await video.play();
-    console.log("[FaceScan] video.play() succeeded.");
+    if (!video.videoWidth || !video.videoHeight) {
+      throw new Error("The camera reported an invalid frame size.");
+    }
 
     if (loading) loading.hidden = true;
-    if (status) status.textContent = "Camera ON. Downloading AI model...";
-    let vision;
-    try {
-      vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/+esm");
-    } catch (err) {
-      throw new Error("Failed to download MediaPipe: " + err.message);
-    }
-    if (status) status.textContent = "AI Model downloaded. Initializing...";
+    guidedScanStatus(`Camera ready (${video.videoWidth}\u00d7${video.videoHeight}). Loading the face model\u2026`);
 
-    const filesetResolver = await vision.FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
-    );
+    const landmarker = await createGuidedFaceLandmarker((message) => guidedScanStatus(message));
+    runtime.landmarker = landmarker;
+    guidedScanStatus("Face model ready. Everything is measured locally on this device.");
 
-    const faceLandmarker = await vision.FaceLandmarker.createFromOptions(filesetResolver, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-        delegate: "CPU" 
-      },
-      runningMode: "VIDEO",
-      numFaces: 1
-    });
-    console.log("[FaceScan] MediaPipe initialized successfully.");
-    if (status) status.textContent = "AI Ready. Look at the camera";
+    const state = guided.createScanState();
+    runtime.state = state;
+    guidedScanRenderUI(state, null);
 
-    const context = canvas.getContext("2d");
-    let detectedFrames = 0;
-    let scannerPhase = 0;
-    let livenessState = 0;
-    let smileBaseline = null;
-    let stateFrames = 0;
-    let metricsBuffer = [];
-    let scanReady = false;
-    let lastDecodedTime = -1;
-    let neutralFrames = 0;
-    const livenessInstruction = document.getElementById("liveness-instruction");
-    const setLivenessInstruction = (message) => { if (livenessInstruction) livenessInstruction.textContent = message; };
-    const pointDistance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
-    const livenessProgress = () => [0, 25, 50, 75, 100][livenessState];
-    const detectFrame = () => {
-      frameCount += 1;
-      scannerPhase += 0.035;
-      if (frameCount % 60 === 0) {
-        console.log("[FaceScan] detectFrame running", { frameCount, readyState: video.readyState, width: video.videoWidth, height: video.videoHeight });
+    const qualityContext = qualityCanvas?.getContext("2d", { willReadFrequently: true });
+    const overlayContext = canvas.getContext("2d");
+    let lastTimestamp = -1;
+    let lastDetectAt = 0;
+    let lastQualityAt = 0;
+    let quality = { brightness: 128, clippedFraction: 0 };
+
+    const step = () => {
+      if (!runtime.running) return;
+      runtime.rafId = window.requestAnimationFrame(step);
+      if (video.readyState < 2 || !video.videoWidth) return;
+
+      const now = performance.now();
+      // Throttle model inference to roughly 30 fps so the main thread stays
+      // responsive on phones, while still sampling unique decoded frames.
+      if (now - lastDetectAt < 30) return;
+
+      const timestamp = video.currentTime;
+      if (!(timestamp > lastTimestamp + 0.0005)) return;
+      lastTimestamp = timestamp;
+      lastDetectAt = now;
+
+      let results;
+      try {
+        results = landmarker.detectForVideo(video, now);
+      } catch (error) {
+        guidedScanFail(error, "Face tracking stopped unexpectedly. Please retry the scan.");
+        return;
       }
-      if (video.readyState >= 2) {
-        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-        }
-        const results = faceLandmarker.detectForVideo(video, performance.now());
-        if (frameCount % 30 === 0 && qualityContext && qualityCanvas) {
-          qualityContext.drawImage(video, 0, 0, qualityCanvas.width, qualityCanvas.height);
-          const pixels = qualityContext.getImageData(0, 0, qualityCanvas.width, qualityCanvas.height).data;
-          let brightness = 0;
-          let brightPixels = 0;
-          for (let index = 0; index < pixels.length; index += 4) {
-            const luminance = (pixels[index] * 0.299) + (pixels[index + 1] * 0.587) + (pixels[index + 2] * 0.114);
-            brightness += luminance;
-            if (luminance > 245) brightPixels += 1;
-          }
-          const averageBrightness = brightness / (pixels.length / 4);
-          if (averageBrightness < 40 || averageBrightness > 220) {
-            showQualityWarning("Poor lighting detected.");
-          } else if (brightPixels / (pixels.length / 4) > 0.2) {
-            showQualityWarning("Glasses or screen glare detected. Please remove glasses for accurate results.");
-          }
-        }
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        const gridSize = 48;
-        context.strokeStyle = "rgba(210, 235, 240, 0.12)";
-        context.lineWidth = 1;
-        for (let x = 0; x <= canvas.width; x += gridSize) {
-          context.beginPath();
-          context.moveTo(x, 0);
-          context.lineTo(x, canvas.height);
-          context.stroke();
-        }
-        for (let y = 0; y <= canvas.height; y += gridSize) {
-          context.beginPath();
-          context.moveTo(0, y);
-          context.lineTo(canvas.width, y);
-          context.stroke();
-        }
 
-        if (results.faceLandmarks?.length) {
-          const landmarks = results.faceLandmarks[0];
-          const faceX = Math.min(...landmarks.map((point) => point.x)) * canvas.width;
-          const faceY = Math.min(...landmarks.map((point) => point.y)) * canvas.height;
-          const faceRight = Math.max(...landmarks.map((point) => point.x)) * canvas.width;
-          const faceBottom = Math.max(...landmarks.map((point) => point.y)) * canvas.height;
-          const centerX = (faceX + faceRight) / 2;
-          const centerY = (faceY + faceBottom) / 2;
-          const radius = Math.max(faceRight - faceX, faceBottom - faceY) * 0.58;
-          context.beginPath();
-          context.arc(centerX, centerY, radius, 0, Math.PI * 2);
-          context.strokeStyle = "rgba(220, 250, 250, 0.72)";
-          context.lineWidth = 1.5;
-          context.stroke();
-          context.beginPath();
-          context.arc(centerX, centerY, radius + 8 + Math.sin(scannerPhase) * 3, 0, Math.PI * 2);
-          context.strokeStyle = "rgba(170, 225, 225, 0.22)";
-          context.stroke();
-           context.beginPath();
-           context.arc(centerX, centerY, radius + 16, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * livenessProgress() / 100));
-           context.strokeStyle = "#00e5ff";
-           context.lineWidth = 5;
-           context.stroke();
-        }
+      if (qualityContext && qualityCanvas && now - lastQualityAt > 500) {
+        quality = guidedScanBrightness(video, qualityCanvas, qualityContext);
+        lastQualityAt = now;
+      }
 
-        if (results.faceLandmarks?.length) {
-          const landmarks = results.faceLandmarks[0];
-          const quality = assessFaceQuality(landmarks);
-          context.setLineDash([8, 5]);
-          context.beginPath();
-          context.rect(quality.left * canvas.width, quality.top * canvas.height, quality.width * canvas.width, (quality.bottom - quality.top) * canvas.height);
-          context.strokeStyle = "rgba(220, 250, 250, 0.42)";
-          context.lineWidth = 1;
-          context.stroke();
-          context.setLineDash([]);
-           if (completeButton) completeButton.disabled = livenessState < 4;
-          if (!quality.isCloseEnough) { setLivenessInstruction("Move closer to the camera"); window.requestAnimationFrame(detectFrame); return; }
-          if (!quality.isCentered) { setLivenessInstruction("Center your face in the frame"); window.requestAnimationFrame(detectFrame); return; }
-          if (!quality.isStraight && livenessState === 0) { setLivenessInstruction("Please keep your head straight"); window.requestAnimationFrame(detectFrame); return; }
-          const leftMouth = landmarks[61], rightMouth = landmarks[291], nose = landmarks[1], leftCheek = landmarks[234], rightCheek = landmarks[454];
-          const mouthWidth = pointDistance(leftMouth, rightMouth);
-          if (livenessState === 0) { stateFrames += 1; if (stateFrames > 10) { livenessState = 1; stateFrames = 0; setLivenessInstruction("Please smile \u{1F60A}"); } }
-          else if (livenessState === 1) { smileBaseline = smileBaseline || mouthWidth; if (mouthWidth > smileBaseline * 1.2) { livenessState = 2; setLivenessInstruction("Slowly turn your head to the right \u{1F449}"); } }
-          else if (livenessState === 2 && Math.abs(nose.x - rightCheek.x) < Math.abs(nose.x - leftCheek.x)) { livenessState = 3; setLivenessInstruction("Slowly turn your head to the left \u{1F448}"); }
-          else if (livenessState === 3 && Math.abs(nose.x - leftCheek.x) < Math.abs(nose.x - rightCheek.x)) { livenessState = 4; metricsBuffer = []; detectedFrames = 0; setLivenessInstruction("Return to neutral: look straight ahead and relax"); }
-           if (livenessState !== 4) { if (status) status.textContent = `Liveness verification ${livenessProgress()}% complete`; }
-           if (livenessState === 4 && video.currentTime !== lastDecodedTime && quality.isStraight && (!smileBaseline || mouthWidth <= smileBaseline * 1.08)) {
-             lastDecodedTime = video.currentTime;
-             const metrics = calculateFacialMetrics(landmarks);
-              metricsBuffer.push(metrics);
-              detectedFrames += 1;
-              if (status) status.textContent = `Collecting neutral measurements ${Math.min(100, Math.round((detectedFrames / 30) * 100))}%`;
-              if (detectedFrames >= 30 && completeButton && completeButton.disabled && !scanReady) {
-              scanReady = true;
-                const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.floor(sorted.length / 2)]; };
-                const aggregate = (key) => Math.round(median(metricsBuffer.map((item) => Number(item[key]))));
-                const aggregateZone = (zone) => Math.round(median(metricsBuffer.map((item) => Number(item.zoneScores?.[zone]))));
-                const avgSymmetry = aggregate("symmetryScore");
-                const zoneScores = Object.fromEntries(Object.keys(metrics.zoneScores).map((zone) => [zone, aggregateZone(zone)]));
-                const ratio = Number(median(metricsBuffer.map((item) => item.jawlineRatio)).toFixed(2));
-                const shapeCounts = {};
-                metricsBuffer.forEach((item) => { shapeCounts[item.faceShape] = (shapeCounts[item.faceShape] || 0) + 1; });
-                const faceShape = Object.keys(shapeCounts).reduce((first, second) => shapeCounts[first] > shapeCounts[second] ? first : second);
-                const scanResults = { scanId: crypto.randomUUID(), timestamp: new Date().toISOString(), algorithmVersion: "2.0.0", symmetryScore: avgSymmetry, jawlineScore: aggregate("jawlineScore"), asymmetryScore: 100 - avgSymmetry, faceShape, jawlineRatio: ratio, zoneScores, acceptedFrameCount: metricsBuffer.length, variability: { symmetryScore: median(metricsBuffer.map((item) => Math.abs(item.symmetryScore - avgSymmetry))) }, quality: { neutralFrames: metricsBuffer.length }, confidence: "moderate", validationStatus: "valid", limitations: ["Measurements are geometric observations, not medical or attractiveness ratings."] };
-                localStorage.setItem("scanResults", JSON.stringify(scanResults));
-                if (status) status.textContent = "Analysis Complete!";
-                setLivenessInstruction("Scan complete. Review your measurements below.");
-                completeButton.disabled = false;
-              }
-            }
-          }
-        }
-        window.requestAnimationFrame(detectFrame);
-      };
-      window.requestAnimationFrame(detectFrame);
-    
-  } catch (err) {
-    console.error("[FaceScan] Camera or MediaPipe error:", err);
-    if (loading) loading.hidden = true;
-    if (status) {
-      status.textContent = "AI Error: " + (err.message || "Unable to initialize face tracking.");
-    }
-    const cameraUnavailable = ["NotFoundError", "NotSupportedError"].includes(err.name);
-    if (cameraUnavailable) {
-      showCameraWarning("No camera is available on this device. Use the QR code to continue on your phone.");
-    } else {
-      showCameraError("Camera could not start. Please allow camera access and try again.");
-    }
+      const faceCount = results.faceLandmarks?.length || 0;
+      const landmarks = faceCount ? results.faceLandmarks[0] : null;
+      const blendshapes = results.faceBlendshapes?.[0] || null;
+      const matrixSource = results.facialTransformationMatrixes?.[0] || null;
+      const matrix = matrixSource?.data || matrixSource || null;
+      const outcome = guided.processScanFrame(state, {
+        landmarks,
+        blendshapes,
+        matrix,
+        faceCount,
+        brightness: quality.brightness,
+        clippedFraction: quality.clippedFraction,
+        timestamp,
+        now
+      });
+
+      guidedScanRenderUI(state, outcome);
+      drawGuidedOverlay(canvas, overlayContext, video, state, outcome, results);
+      if (outcome.stageCaptured) guidedScanFlash();
+      if (outcome.allComplete || state.complete) finishGuidedScan(state);
+    };
+    runtime.rafId = window.requestAnimationFrame(step);
+  } catch (error) {
+    guidedScanFail(error);
   }
+}
+
+function initGuidedScanControls() {
+  if (!document.getElementById("start-camera-btn")) return;
+  document.getElementById("stage-retry")?.addEventListener("click", () => {
+    const guided = guidedScanModule();
+    const runtime = guidedScanRuntime;
+    if (!guided || !runtime?.state) return;
+    guided.retryCurrentStage(runtime.state, "user-retry");
+    guidedScanInstruction("Step reset. Follow the instruction to continue.");
+    guidedScanFeedback("Recording restarted for this step.", "info");
+    guidedScanRenderUI(runtime.state, null);
+  });
+
+  document.getElementById("stage-skip")?.addEventListener("click", () => {
+    const guided = guidedScanModule();
+    const runtime = guidedScanRuntime;
+    if (!guided || !runtime?.state) return;
+    const confirmed = window.confirm("Skip this step? It will be recorded as skipped, not passed.");
+    if (!confirmed) return;
+    guided.skipCurrentStage(runtime.state, "user-skipped");
+    guidedScanRenderUI(runtime.state, null);
+    if (runtime.state.complete) finishGuidedScan(runtime.state);
+  });
+
+  document.getElementById("scan-retry")?.addEventListener("click", () => {
+    releaseGuidedCapture();
+    const container = document.getElementById("camera-container");
+    const startButton = document.getElementById("start-camera-btn");
+    if (container) container.hidden = true;
+    if (startButton) {
+      startButton.hidden = false;
+      startButton.textContent = "Start Face Scan \u2192";
+    }
+    startCameraScan();
+  });
+
+  document.getElementById("scan-audio-toggle")?.addEventListener("click", (event) => {
+    guidedScanAudioEnabled = !guidedScanAudioEnabled;
+    const button = event.currentTarget;
+    button.setAttribute("aria-pressed", String(guidedScanAudioEnabled));
+    button.textContent = guidedScanAudioEnabled ? "Voice: on" : "Voice: off";
+    if (!guidedScanAudioEnabled && "speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (error) { /* ignore */ }
+    } else {
+      guidedScanLastSpoken = "";
+      guidedScanInstruction(document.getElementById("liveness-instruction")?.textContent || "Position your face inside the oval.");
+    }
+  });
+
+  window.addEventListener("pagehide", () => releaseGuidedCapture());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && guidedScanAudioEnabled && "speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (error) { /* ignore */ }
+    }
+  });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -834,7 +1203,6 @@ window.addEventListener("DOMContentLoaded", () => {
   initSurvey();
   initResults();
   initScan();
-  initQualityWarning();
   setupInstallAppButton();
 
   const startCameraButton = document.getElementById("start-camera-btn");
