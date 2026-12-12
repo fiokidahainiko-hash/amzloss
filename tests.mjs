@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   aggregateMeasurements, assessCamera, assessPose, classifyFaceShape, isNeutralExpression,
-  isUniqueFrame, jawlineMeasurements, medianAbsoluteDeviation, normalizeLandmarks, rejectOutliers,
-  symmetryFromPairs, validLandmarks, isValidScanResult, validateRoutinePayload, providerFallback, resultsDisplayState
+  isUniqueFrame, jawlineMeasurements, medianAbsoluteDeviation, normalizeLandmarks, pairedDeviationFromPairs,
+  rejectOutliers, validLandmarks, isValidScanResult, validateRoutinePayload, providerFallback, resultsDisplayState
 } from "./facial-analysis.mjs";
+import { MEASUREMENT_VERSION } from "./guided-scan.mjs";
 
 const fixture = () => Array.from({ length: 500 }, () => ({ x: 0.5, y: 0.5 }));
 
@@ -36,23 +37,39 @@ test("rejects extreme outliers and computes MAD", () => {
   assert.deepEqual(rejectOutliers([10, 10, 11, 10, 100]), [10, 10, 11, 10]);
   assert.equal(medianAbsoluteDeviation([10, 10, 11, 10]), 0);
 });
-test("aggregates measurements without face-shape voting", () => {
-  const frames = [1, 2, 3].map((value) => ({ symmetryScore: value, jawToCheekRatio: value, jawToLowerFaceRatio: value, asymmetryScore: 100 - value, zoneScores: { eyes: value } }));
-  assert.equal(aggregateMeasurements(frames).symmetryScore, 2);
+test("aggregates raw ratios and deviations without face-shape voting or scores", () => {
+  const frames = [1, 2, 3].map((value) => ({
+    ratios: { jawToCheekWidth: value / 10 },
+    asymmetry: { zones: { eyes: value / 100 } }
+  }));
+  const result = aggregateMeasurements(frames);
+  assert.equal(result.measurementVersion, MEASUREMENT_VERSION);
+  assert.equal(result.ratios.jawToCheekWidth, 0.2);
+  assert.equal(result.asymmetry.zones.eyes, 0.02);
+  assert.ok(Math.abs(result.variability.ratioMad - 0.1) < 1e-9);
+  assert.equal("symmetryScore" in result, false);
+  assert.equal("zoneScores" in result, false);
 });
 test("returns qualified uncertainty near face-shape boundary", () => {
-  assert.equal(classifyFaceShape({ faceLength: 15, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 }).confidence, "low");
-  assert.match(classifyFaceShape({ faceLength: 15, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 }).label, /Mixed/);
+  const borderline = classifyFaceShape({ faceLength: 15, foreheadWidth: 10, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(borderline.confidence, "none");
+  assert.match(borderline.label, /not reliably classifiable/i);
+  const longer = classifyFaceShape({ faceLength: 17, foreheadWidth: 10, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(longer.confidence, "low");
+  assert.equal(longer.tendency, "longer");
 });
-test("supports pair symmetry and jawline geometry", () => {
-  assert.equal(symmetryFromPairs([[{ x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }]], 0.5), 100);
+test("supports raw pair deviation and jawline geometry", () => {
+  const level = pairedDeviationFromPairs([[{ x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 }]], 0.5);
+  assert.equal(level.medianDeviation, 0);
+  assert.equal(level.unit, "normalized-coordinate-fraction");
   const points = fixture(); points[172] = { x: 0.4, y: 0.8 }; points[397] = { x: 0.6, y: 0.8 }; points[1] = { x: 0.5, y: 0.4 }; points[152] = { x: 0.5, y: 0.9 };
   assert.ok(Math.abs(jawlineMeasurements(points).jawWidth - 0.2) < Number.EPSILON);
 });
 
 test("scan result persistence, completion, and missing-data rendering require validation", () => {
-  const valid = { scanId: "scan-1", timestamp: "2026-01-01", algorithmVersion: "2", validationStatus: "valid", acceptedFrameCount: 30 };
+  const valid = { scanId: "scan-1", timestamp: "2026-01-01", algorithmVersion: "3.0.0", measurementVersion: MEASUREMENT_VERSION, validationStatus: "valid", acceptedFrameCount: 30 };
   assert.equal(isValidScanResult(valid), true);
+  assert.equal(isValidScanResult({ ...valid, measurementVersion: "2.0.0" }), false, "old measurement formats are not rendered as current");
   assert.equal(resultsDisplayState({}), "unavailable");
 });
 test("routine payload validation rejects malformed AI output", () => {

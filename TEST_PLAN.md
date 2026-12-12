@@ -44,7 +44,7 @@ hold, unavailable blendshapes, stage skip and retry, frontal consistency
 retries, expression/geometry separation, metric ratios, browser-build sync, and
 the structured capture-stage schema.
 
-`tests.mjs` covers coordinate normalization, invalid/missing landmarks, head-roll rejection, camera resolution and lighting thresholds, expression and decoded-frame gates, outlier rejection, MAD variability, aggregate measurements, qualified face-shape uncertainty, symmetry pairs, jawline geometry, and the minimum persisted scan completion fields.
+`tests.mjs` covers coordinate normalization, invalid/missing landmarks, head-roll rejection, camera resolution and lighting thresholds, expression and decoded-frame gates, outlier rejection, MAD variability, raw ratio and deviation aggregation (no symmetry or zone scores), qualified face-shape uncertainty, raw pair deviations, jawline geometry, measurement-version rejection, and the minimum persisted scan completion fields.
 
 `coach-tests.mjs` covers exercise-library metadata, profile handling, safety
 exclusions, duration fitting, weekly scheduling, feedback adaptation, and AI
@@ -186,3 +186,56 @@ it does not claim success from a mocked function call.
 
 
 
+
+## Phase 2 facial measurement coverage
+
+The measurement pipeline now separates raw geometry, repeatability, and
+descriptive tendencies. Automated coverage in `guided-scan-tests.mjs`,
+`tests.mjs`, and `results-ui-tests.mjs` verifies:
+
+- Identical landmark input produces byte-identical metric output.
+- Small deterministic landmark noise does not change the reported shape
+  tendency or confidence.
+- Missing landmarks, short arrays, and non-finite coordinates return
+  `null`/unavailable instead of a default category.
+- The same aspect ratio at 1280x720 and 640x360 produces identical ratios.
+- Horizontal distances are scaled by the real camera aspect ratio.
+- The first and last frontal captures are compared for repeatability; identical
+  captures are `repeatable`, small shifts are `moderate`, larger shifts are
+  `variable`, and a missing capture is `unavailable`.
+- Head rotation is reflected in `poseDeviation` and is never averaged into
+  frontal geometry.
+- Side, blink, and smile captures never change frontal measurements.
+- Only frontal captures are aggregated; side observations are flagged
+  `usableForFrontalGeometry: false`.
+- Face-shape tendencies require both frontal captures to agree; disagreement
+  returns `Intermediate / not reliably classifiable` with `none` confidence.
+- No `symmetryScore`, `asymmetryScore`, `zoneScores`, or `zoneAnalysis` field is
+  produced or rendered.
+- The Results renderer rejects scans whose `measurementVersion` is not `3.1.0`.
+- The browser build `guided-scan.js` stays in sync with `guided-scan.mjs` and
+  exposes `calculateSessionMetrics`, `repeatabilityFromCaptures`, and
+  `MEASUREMENT_VERSION`.
+
+### Real-device validation still required
+
+Synthetic fixtures prove determinism and plumbing, not real-world accuracy.
+Still required on physical devices:
+
+1. Ten repeat scans of the same person in the same lighting; confirm the
+   tendency label stays the same or explicitly reports intermediate, and that
+   repeatability is not systematically `variable`.
+2. Front camera at 640x480, 1280x720, and 1920x1080; confirm aspect handling and
+   that metric values change only within expected landmark noise.
+3. Portrait and landscape phone orientations; confirm the preview and captured
+   landmark coordinates stay aligned.
+4. Dim, side-lit, and backlit rooms; confirm capture quality rejects or warns
+   rather than producing confident measurements.
+5. Glasses, fringe, beard, and partial occlusion; confirm missing landmarks
+   surface as unavailable rather than a default face shape.
+6. Deliberate small head yaw (5-10 degrees) and roll; confirm pose deviation
+   rises and repeatability downgrades.
+7. Smile and blink stages; confirm neutral geometry is unchanged.
+8. Compare against manually measured reference ratios for a small consenting
+   sample before making any accuracy claim. Do not claim validated face-shape
+   categories from these tests alone.

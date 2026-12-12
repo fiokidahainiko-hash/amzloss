@@ -109,7 +109,7 @@
       filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.45));
     }
     .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-    .ring-value { color: #fff; font-size: clamp(1.8rem, 4vw, 2.5rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .ring-value { color: #fff; font-size: clamp(1.05rem, 2.6vw, 1.45rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; text-align: center; padding: 0 8px; }
     .ring-caption { display: block; margin-top: 6px; color: var(--report-muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
     .consistency-copy { min-width: 0; }
     .consistency-eyebrow { margin: 0 0 10px; color: var(--report-cyan); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
@@ -121,17 +121,15 @@
     .consistency-card[data-tone="unavailable"] .consistency-eyebrow { color: #8b96aa; }
 
     .band-legend { max-width: 520px; }
-    .band-bar { display: grid; grid-template-columns: repeat(4, 1fr); height: 8px; border-radius: 999px; overflow: hidden; background: #1b2436; }
+    .band-bar { display: grid; grid-template-columns: repeat(3, 1fr); height: 8px; border-radius: 999px; overflow: hidden; background: #1b2436; }
     .band-seg { display: block; height: 100%; }
     .band-seg.variable { background: linear-gradient(90deg, #ff6b57, #ff8f6b); }
     .band-seg.moderate { background: linear-gradient(90deg, #ffb35c, #ffd28a); }
-    .band-seg.good { background: linear-gradient(90deg, #7a5cff, #b829ff); }
-    .band-seg.high { background: linear-gradient(90deg, #00e5ff, #5ef0ff); }
-    .band-labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; color: #8391a8; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
+    .band-seg.good { background: linear-gradient(90deg, #00e5ff, #5ef0ff); }
+    .band-labels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; color: #8391a8; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
     .band-labels span { text-align: center; }
     .band-labels span:first-child { text-align: left; }
     .band-labels span:last-child { text-align: right; }
-    .band-range { display: inline; }
 
     .scan-summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
     .summary-tile { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 1px solid var(--report-line); border-radius: 16px; background: var(--report-panel); }
@@ -212,7 +210,6 @@
       .consistency-card { padding: 22px 18px; }
       .band-labels { font-size: 0.56rem; gap: 2px; }
       .band-labels span:first-child, .band-labels span:last-child { text-align: center; }
-      .band-range { display: block; margin-bottom: 2px; color: #aab7cd; }
       .glossary-hint { display: none; }
       .glossary-grid { padding: 0 16px 16px; }
       .glossary-note { padding: 0 16px 18px; }
@@ -245,7 +242,7 @@
           </header>
 
           <section class="consistency-card" id="consistency-card" data-tone="unavailable" aria-labelledby="overall-verdict-text">
-            <div class="consistency-ring" role="img" aria-label="Experimental capture-quality indicator">
+            <div class="consistency-ring" role="img" aria-label="Frontal capture repeatability indicator">
               <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
                 <defs>
                   <linearGradient id="ring-gradient" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
@@ -257,30 +254,30 @@
                 <circle id="overall-ring" class="ring-progress" cx="60" cy="60" r="52"></circle>
               </svg>
               <div class="ring-center">
-                <span id="overall-score-val" class="ring-value">--%</span>
-                <span class="ring-caption">capture quality</span>
+                <span id="overall-score-val" class="ring-value">--</span>
+                <span class="ring-caption">frontal repeatability</span>
               </div>
             </div>
             <div class="consistency-copy">
-              <p class="consistency-eyebrow">Experimental capture-quality indicator</p>
-              <h2 id="overall-verdict-text" class="consistency-title">Calculating&hellip;</h2>
-              <p id="overall-verdict-desc" class="consistency-desc">Reading your validated landmark data&hellip;</p>
-              <p class="consistency-note">Derived from bilateral landmark balance measured against fixed geometric tolerances. It is not a beauty, attractiveness, facial-symmetry, or medical score, and those tolerances are not clinically validated.</p>
-              <div class="band-legend" aria-label="Experimental measurement consistency bands">
+              <p class="consistency-eyebrow">Frontal capture repeatability</p>
+              <h2 id="overall-verdict-text" class="consistency-title">Checking repeatability&hellip;</h2>
+              <p id="overall-verdict-desc" class="consistency-desc">Comparing the first and last frontal captures&hellip;</p>
+              <p class="consistency-note">Compares landmark positions, head pose, and the jaw-to-cheek ratio between the first and last frontal captures. It estimates session repeatability, not scientific accuracy, and it is not a beauty or medical score.</p>
+              <div class="band-legend" aria-label="Frontal repeatability levels">
                 <div class="band-bar" aria-hidden="true">
-                  <span class="band-seg variable"></span><span class="band-seg moderate"></span><span class="band-seg good"></span><span class="band-seg high"></span>
+                  <span class="band-seg variable"></span><span class="band-seg moderate"></span><span class="band-seg good"></span>
                 </div>
                 <div class="band-labels">
-                  <span><span class="band-range">0&ndash;49</span> Variable</span><span><span class="band-range">50&ndash;74</span> Moderate</span><span><span class="band-range">75&ndash;89</span> Good</span><span><span class="band-range">90&ndash;100</span> High</span>
+                  <span>Variable</span><span>Moderate</span><span>Repeatable</span>
                 </div>
               </div>
             </div>
           </section>
 
           <section class="scan-summary-strip" aria-label="Scan summary">
-            <div class="summary-tile"><span class="summary-label">Face shape</span><strong id="ui-face-shape" class="summary-value">--</strong></div>
+            <div class="summary-tile"><span class="summary-label">Shape tendency</span><strong id="ui-face-shape" class="summary-value">--</strong></div>
             <div class="summary-tile"><span class="summary-label">Jaw / lower face</span><strong id="ui-jawline-score" class="summary-value">--</strong></div>
-            <div class="summary-tile"><span class="summary-label">Landmark asymmetry</span><strong id="ui-asymmetry-score" class="summary-value">--</strong></div>
+            <div class="summary-tile"><span class="summary-label">Median asymmetry</span><strong id="ui-asymmetry-score" class="summary-value">--</strong></div>
             <div class="summary-tile"><span class="summary-label">Jaw-to-cheek ratio</span><strong id="ui-jawline" class="summary-value">--</strong></div>
           </section>
 
@@ -288,7 +285,7 @@
             <div class="section-head">
               <div>
                 <h2 id="metrics-title" class="section-title">Facial metrics</h2>
-                <p class="section-subtitle">Bilateral landmark balance from your validated capture. Each value is experimental and geometry-based.</p>
+                <p class="section-subtitle">Raw left-right landmark deviations from your frontal captures, shown as a percentage of cheek width. Smaller means the paired landmarks were more level in this capture. These are not attractiveness or medical scores.</p>
               </div>
               <p id="ai-insight" class="section-insight" hidden></p>
             </div>
@@ -297,37 +294,37 @@
                 <div class="metric-top"><h3 class="metric-name">Eye Level</h3><span class="metric-badge badge" id="badge-eyes">Not available</span></div>
                 <p class="metric-value" id="val-eyes">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-eyes"></span></div>
-                <p class="metric-desc">Relative vertical alignment of corresponding eye landmarks.</p>
+                <p class="metric-desc">Vertical difference between corresponding eye landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="nose">
                 <div class="metric-top"><h3 class="metric-name">Nose Deviation</h3><span class="metric-badge badge" id="badge-nose">Not available</span></div>
                 <p class="metric-value" id="val-nose">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-nose"></span></div>
-                <p class="metric-desc">Measured offset of the nose landmark from the estimated facial midline.</p>
+                <p class="metric-desc">Horizontal offset of the nose landmark from the estimated facial midline, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="mouth">
                 <div class="metric-top"><h3 class="metric-name">Mouth Parity</h3><span class="metric-badge badge" id="badge-mouth">Not available</span></div>
                 <p class="metric-value" id="val-mouth">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-mouth"></span></div>
-                <p class="metric-desc">Relative vertical alignment of the mouth corners.</p>
+                <p class="metric-desc">Vertical difference between the mouth corners, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="jaw">
-                <div class="metric-top"><h3 class="metric-name">Jaw Symmetry</h3><span class="metric-badge badge" id="badge-jaw">Not available</span></div>
+                <div class="metric-top"><h3 class="metric-name">Jaw Landmark Deviation</h3><span class="metric-badge badge" id="badge-jaw">Not available</span></div>
                 <p class="metric-value" id="val-jaw">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-jaw"></span></div>
-                <p class="metric-desc">Left-right balance of the lower-jaw landmarks around the estimated midline.</p>
+                <p class="metric-desc">Difference between the left and right jaw-edge distances to the cheek edges, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="brows">
                 <div class="metric-top"><h3 class="metric-name">Brow Alignment</h3><span class="metric-badge badge" id="badge-brows">Not available</span></div>
                 <p class="metric-value" id="val-brows">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-brows"></span></div>
-                <p class="metric-desc">Relative vertical alignment of corresponding brow landmarks.</p>
+                <p class="metric-desc">Vertical difference between corresponding brow landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="cheeks">
-                <div class="metric-top"><h3 class="metric-name">Cheek Proportions</h3><span class="metric-badge badge" id="badge-cheeks">Not available</span></div>
+                <div class="metric-top"><h3 class="metric-name">Cheek Landmark Deviation</h3><span class="metric-badge badge" id="badge-cheeks">Not available</span></div>
                 <p class="metric-value" id="val-cheeks">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-cheeks"></span></div>
-                <p class="metric-desc">Left-right balance of the cheek landmarks relative to the estimated midline.</p>
+                <p class="metric-desc">Difference between the left and right cheek-edge distances to the nose landmark, divided by cheek width.</p>
               </article>
             </div>
           </section>
@@ -338,14 +335,14 @@
               <span class="glossary-hint">Definitions</span>
             </summary>
             <div class="glossary-grid">
-              <div class="glossary-card"><span class="glossary-term">Eye Level</span><p>Describes the relative vertical alignment of corresponding eye landmarks.</p></div>
-              <div class="glossary-card"><span class="glossary-term">Nose Deviation</span><p>Describes the measured offset of the nose landmark relative to the estimated facial midline.</p></div>
-              <div class="glossary-card"><span class="glossary-term">Mouth Parity</span><p>Describes the relative alignment of the mouth corners.</p></div>
-              <div class="glossary-card"><span class="glossary-term">Jaw Symmetry</span><p>Describes the measured left-right balance of the lower-jaw landmarks around the estimated midline.</p></div>
-              <div class="glossary-card"><span class="glossary-term">Brow Alignment</span><p>Describes the relative vertical alignment of corresponding brow landmarks.</p></div>
-              <div class="glossary-card"><span class="glossary-term">Cheek Proportions</span><p>Describes the left-right balance of cheek landmarks relative to the estimated midline.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Eye Level</span><p>Vertical difference between corresponding eye landmarks.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Nose Deviation</span><p>Horizontal offset of the nose landmark from the estimated facial midline.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Mouth Parity</span><p>Vertical difference between the mouth corners.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Jaw Landmark Deviation</span><p>Difference between the left and right jaw-edge distances to the cheek edges.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Brow Alignment</span><p>Vertical difference between corresponding brow landmarks.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Cheek Landmark Deviation</span><p>Difference between the left and right cheek-edge distances to the nose landmark.</p></div>
             </div>
-            <p class="glossary-note">All values describe geometric landmark consistency from a 2D camera view. They are not attractiveness, beauty, facial-symmetry, or medical scores.</p>
+            <p class="glossary-note">All values are raw geometric landmark differences from the frontal captures, expressed as a percentage of cheek width. Smaller means the paired landmarks were more level in this capture. They are not attractiveness, beauty, facial-symmetry, or medical scores.</p>
           </details>
 
           <div class="program-panel">
@@ -396,9 +393,16 @@
       const engine = window.DebloatExerciseEngine;
       const library = (engine?.EXERCISE_LIBRARY || []).map(({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }) => ({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }));
       const history = readStorage("debloatExerciseHistory");
-      const validatedScan = scan && scan.validationStatus === "valid" && Number(scan.acceptedFrameCount) > 0
-        ? { faceShape: scan.faceShape, confidence: scan.confidence, limitations: scan.limitations }
-        : { note: "No validated scan measurement is available. Do not infer facial measurements." };
+      const validationSupported = scan && scan.validationStatus === "valid" && scan.measurementVersion === "3.1.0";
+      const validatedScan = validationSupported
+        ? {
+          measurementVersion: scan.measurementVersion,
+          repeatability: scan.repeatability || null,
+          classification: scan.classification || null,
+          ratios: scan.ratios || null,
+          limitations: scan.limitations || []
+        }
+        : { note: "No supported validated scan measurement is available. Do not infer or invent facial measurements." };
       const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -524,12 +528,12 @@
       document.getElementById("review-button").addEventListener("click", () => { reviewModal.hidden = false; });
       document.getElementById("review-close").addEventListener("click", () => { reviewModal.hidden = true; });
       document.getElementById("review-form").addEventListener("submit", (event) => { event.preventDefault(); const reviews = readStorage("debloatReviews"); const entries = Array.isArray(reviews.entries) ? reviews.entries : []; entries.push({ rating: document.getElementById("review-rating").value, text: document.getElementById("review-text").value.trim(), createdAt: new Date().toISOString() }); localStorage.setItem("debloatReviews", JSON.stringify({ entries })); reviewModal.hidden = true; document.getElementById("program-status").textContent = "Thanks for sharing your feedback."; });
-      const validatedScan = data && data.validationStatus === "valid" && Number(data.acceptedFrameCount) > 0;
+      const validatedScan = data && data.validationStatus === "valid" && Number(data.acceptedFrameCount) > 0 && data.measurementVersion === "3.1.0";
       renderAnalysisScorecard();
       if (Array.isArray(fallback.days) && fallback.days.length) renderRoutine(fallback);
       document.getElementById("ui-summary").textContent = validatedScan
-        ? `Your routine is based on your survey answers${data.faceShape ? ` and a validated ${String(data.faceShape).toLowerCase()} facial measurement` : ""}. Measurements are geometric observations, not attractiveness or medical ratings.`
-        : "Your routine is based on your survey answers. No validated facial measurement is available yet, so no scan-based claims are shown.";
+        ? `Your routine is based on your survey answers${data.classification?.label ? ` and a validated ${String(data.classification.label).toLowerCase()} measurement` : ""}. Measurements are geometric observations, not attractiveness or medical ratings.`
+        : "Your routine is based on your survey answers. No supported validated facial measurement is available yet, so no scan-based claims are shown.";
       let routine = fallback;
       try { routine = normalizeRoutine(await askCurator(profile, data, goal), fallback); } catch (error) { console.warn("AI curator unavailable; using the approved local routine.", error); }
       if (!routine || !Array.isArray(routine.days) || !routine.days.length) routine = fallback;

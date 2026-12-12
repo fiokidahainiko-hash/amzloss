@@ -12,7 +12,7 @@ test("report header presents the analysis title, subtitle, date and quality", ()
   assert.match(html, /A geometric read of your latest scan/);
   assert.match(html, /id="report-scan-date"/);
   assert.match(html, /id="report-scan-quality"/);
-  assert.match(html, /Experimental capture-quality indicator/);
+  assert.match(html, /Frontal capture repeatability/);
 });
 
 test("legacy symmetry score bar and harmony markup are gone", () => {
@@ -25,7 +25,7 @@ test("legacy symmetry score bar and harmony markup are gone", () => {
   assert.equal(/conic-gradient\(#ffa500/.test(app), false);
 });
 
-test("measurement consistency uses a circular SVG progress indicator", () => {
+test("repeatability uses a circular SVG progress indicator", () => {
   assert.match(html, /id="overall-ring"/);
   assert.match(html, /class="ring-track"/);
   assert.match(html, /class="ring-progress"/);
@@ -39,15 +39,16 @@ test("measurement consistency uses a circular SVG progress indicator", () => {
   assert.match(html, /stroke-dasharray/);
 });
 
-test("the percentage is explicitly an experimental capture-quality indicator", () => {
-  assert.match(html, /not a beauty, attractiveness, facial-symmetry, or medical score/);
-  assert.match(html, /tolerances are not clinically validated/);
-  assert.match(app, /Experimental landmark consistency from this scan/);
-  assert.match(app, /Not attractiveness, beauty, or a medical measure/);
+test("repeatability is explicit about what it does and does not measure", () => {
+  assert.match(html, /not a beauty or medical score/);
+  assert.match(html, /estimates session repeatability, not scientific accuracy/);
+  assert.match(app, /Smaller means the paired landmarks were more level in this capture/);
+  assert.match(app, /not attractiveness, beauty, or a medical measure/);
+  assert.equal(/tolerances are not clinically validated/.test(html), false, "the old tolerance-scored indicator is gone");
 });
 
 test("six facial metric cards use the required names and availability defaults", () => {
-  const names = ["Eye Level", "Nose Deviation", "Mouth Parity", "Jaw Symmetry", "Brow Alignment", "Cheek Proportions"];
+  const names = ["Eye Level", "Nose Deviation", "Mouth Parity", "Jaw Landmark Deviation", "Brow Alignment", "Cheek Landmark Deviation"];
   let previous = -1;
   for (const name of names) {
     const index = html.indexOf(`>${name}<`);
@@ -71,27 +72,37 @@ test("metrics grid is responsive: three, two, then one column", () => {
 
 test("glossary is an expandable set of compact definition cards", () => {
   assert.match(html, /<details class="glossary" open>/);
-  for (const term of ["Eye Level", "Nose Deviation", "Mouth Parity", "Jaw Symmetry", "Brow Alignment", "Cheek Proportions"]) {
+  for (const term of ["Eye Level", "Nose Deviation", "Mouth Parity", "Jaw Landmark Deviation", "Brow Alignment", "Cheek Landmark Deviation"]) {
     assert.match(html, new RegExp(`class="glossary-term">${term}<`));
   }
   assert.match(html, /class="glossary-note"/);
 });
 
-test("renderer uses real scan data and never invents values", () => {
+test("renderer uses only supported stored measurements and never invents values", () => {
   assert.match(app, /scanResults\.validationStatus === "valid"/);
   assert.match(app, /Number\(scanResults\.acceptedFrameCount\) > 0/);
-  assert.match(app, /scanResults\.zoneScores/);
+  assert.match(app, /EXPECTED_MEASUREMENT_VERSION/);
+  assert.match(app, /scanResults\.ratios\?\.jawToCheekWidth/);
+  assert.match(app, /scanResults\.asymmetry\?\.zonePercent/);
+  assert.match(app, /scanResults\.repeatability/);
   assert.match(app, /scanResults\.timestamp/);
-  assert.match(app, /scanResults\.confidence/);
-  assert.match(app, /label\.textContent = available \? `\$\{Math\.round\(value\)\}%` : "Not available"/);
-  assert.match(app, /textContent = .* : "Not available"/);
+  assert.match(app, /"Not available"/);
 });
 
-test("renderer animates the ring and reuses the consistency bands", () => {
-  assert.match(app, /function animateConsistencyRing\(/);
+test("fabricated zone scores, AI scores and numeric bands are gone", () => {
+  assert.equal(/zoneAnalysis/.test(app), false, "no AI zone-score schema");
+  assert.equal(/zoneScores/.test(app), false, "no stored 0-100 zone scores");
+  assert.equal(/symmetryScore/.test(app), false, "no manufactured symmetry percentage");
+  assert.equal(/asymmetryScore/.test(app), false, "no inverted symmetry percentage");
+  assert.equal(/0&ndash;49|50&ndash;74|75&ndash;89|90&ndash;100/.test(html), false, "numeric bands are replaced by qualitative levels");
+});
+
+test("renderer animates the qualitative repeatability ring", () => {
+  assert.match(app, /function animateRepeatabilityRing\(/);
   assert.match(app, /strokeDashoffset/);
-  assert.match(app, /Moderate measurement consistency/);
-  assert.match(app, /Some readings may benefit from a steadier, evenly lit capture/);
+  assert.match(app, /REPEATABILITY_LABELS/);
+  assert.match(app, /Repeatable/);
+  assert.match(app, /Variable/);
   assert.match(app, /prefers-reduced-motion/);
 });
 

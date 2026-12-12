@@ -56,7 +56,7 @@
 - Final front capture is compared with the initial front capture (landmark deviation, pose deviation, jaw/cheek ratio deviation). One automatic retry is allowed; a second mismatch is accepted with `consistent: false` and lower confidence rather than silently averaged.
 - `skipCurrentStage()` records `skipped`; missing blendshapes record `unavailable`. Neither is treated as passed.
 - `finalizeScanSession()` returns the structured `captureStages` and `validation` schema.
-- `calculateFacialMetrics()` produces geometric ratios, symmetry indices, and one face-shape classification from aggregated explicit indices. There is no `jawlineScore`.
+- `calculateFacialMetrics()` produces raw geometric ratios and left-right landmark deviations. It does not produce `jawlineScore`, `symmetryScore`, `zoneScores`, or a definitive face-shape category. See "Phase 2 facial measurement rewrite" below for the current schema.
 
 ### Camera and MediaPipe pipeline (`app.js`)
 
@@ -84,11 +84,12 @@
 
 - Only `frontInitial` + `frontFinal` neutral landmarks feed static geometry; side views and expressions are stored separately.
 - Face shape is classified once from the merged neutral geometry.
-- `jawlineScore` was removed. The results page now shows:
+- `jawlineScore` was removed. The results page now shows only values computed from a validated scan:
   - Jaw-to-Cheek Ratio (`jawToCheekRatio`)
   - Jaw / Lower Face ratio (`jawToLowerFaceRatio`)
-  - geometric symmetry indices per zone
-  - face shape with low-confidence labelling
+  - raw left-right landmark deviations as a fraction of cheek width (not zone scores)
+  - a heuristic length tendency, or an explicit inconclusive result when the captures disagree
+  - initial-vs-final frontal repeatability (`Repeatable`, `Moderately repeatable`, `Variable`, or `Not available`)
 - `validationStatus` is `valid` only when neutral frontal captures exist and metrics were computed. Otherwise it is `incomplete` and the results page shows `Unavailable`.
 - `captureStages`, `validation`, quality, limitations, and stage statuses are stored in `scanResults`.
 - Blink and smile are explicitly described as interaction checks, not secure biometric liveness.
@@ -128,7 +129,7 @@ rejection, neutral-expression gating, left/right direction confirmation,
 opposite side captures, blink transition and wink rejection, smile hold,
 unavailable blendshapes, skip, retry, frontal consistency and retry, schema
 shape, expression/geometry separation, metric ratios, aspect correction,
-face-shape classification, and browser-build sync.
+heuristic face-shape tendencies (including explicit inconclusive results), and browser-build sync. The later measurement rewrite is covered separately below.
 
 All checks also passed:
 
@@ -161,8 +162,11 @@ Backups (untracked, not committed): `*.bak-20261211`.
 - **Yaw scale is empirical.** The `noseOffset × 60` mapping is a guidance
   signal calibrated to a comfortable turn band, not a goniometer. It should be
   tuned against real devices before making angle claims.
-- **Face-shape thresholds are uncalibrated.** They are labelled low confidence
-  and must not be presented as a clinical or aesthetic judgement.
+- **Face-shape thresholds are uncalibrated heuristics.** There is no validated
+  population reference set. The engine reports a broad length tendency
+  (`longer` at length/cheek ≥ 1.65, `shorter` at ≤ 1.2) or
+  `Intermediate / not reliably classifiable`. It must not be presented as a
+  clinical, aesthetic, or definitive face-shape category.
 - **Matrix handedness varies.** The matrix is stored and cross-checked, but
   landmark geometry drives left/right decisions.
 - **Blink/smile are not liveness.** A recorded blink or smile proves the user
@@ -382,5 +386,61 @@ cancellation, paused-engine resume, and retry/diagnostic UI wiring.
   text, visible captions, and a usable Retry that can succeed after fixing audio.
 - Bluetooth/headset changes mid-session and browser interruptions: confirm the
   coach resumes and does not replay an outdated stage instruction.
+
+## Phase 2 facial measurement rewrite
+
+The earlier implementation still described left-right differences as symmetry
+indices and assigned a single face-shape label. That output was not a validated
+measurement. The measurement schema is now `MEASUREMENT_VERSION = "3.1.0"`.
+Older saved scans are rejected by the results renderer instead of being shown
+as if they used the new formulas.
+
+### What changed
+
+- **Only calculated values are shown.** Missing landmarks, a missing frontal
+  capture, or an unsupported measurement version render as `Not available`. No
+  fallback percentages, default face shapes, or invented scores are written.
+- **Zone scores are gone.** `symmetryScore`, `asymmetryScore`, `zoneScores`, and
+  `zoneAnalysis` are not produced or sent to the AI coach. Eyes, nose, mouth,
+  jaw, brows, and cheeks are stored as raw left-right landmark differences,
+  each as a fraction of cheek width (`asymmetry.zones`, plus `zonePercent` for
+  display). Smaller means the paired landmarks were more level in that capture.
+  They are not quality or attractiveness scores.
+- **Repeatability replaces the six-zone consistency average.**
+  `repeatabilityFromCaptures()` compares only the initial and final frontal
+  captures: median landmark deviation scaled by face width, pose deviation in
+  degrees (yaw and roll), and jaw-to-cheek ratio deviation. The worst ratio of
+  those deviations to their thresholds sets the level:
+  - `severity ≤ 1` → Repeatable
+  - `severity ≤ 1.5` → Moderately repeatable
+  - otherwise → Variable
+  - a missing capture → Not available
+  Side, blink, and smile captures are excluded from frontal geometry because
+  their coordinates are in different poses.
+- **Face shape is a tendency, not a category.** Thresholds are longer
+  (`length / cheek width ≥ 1.65`), shorter (`≤ 1.2`), and a descriptive width
+  pattern when the upper-face and jaw widths differ by at least `0.10` of cheek
+  width. Intermediate proportions are labelled
+  `Intermediate / not reliably classifiable` with `none` confidence. A session
+  label is shown only when both frontal captures agree; disagreement is
+  inconclusive.
+- **The AI prompt receives the validated measurement summary only.** It no longer
+  includes a `zoneAnalysis` example or asks the model to invent scores.
+
+### What this does not claim
+
+These ratios are 2D landmark proportions, not centimetres. Repeatability
+estimates whether the same session produced matching frontal captures. It is
+not scientific accuracy, and the tendency labels are not a validated face-shape
+taxonomy. Real-device checks still required before any accuracy claim are listed
+in `TEST_PLAN.md` under "Real-device validation still required".
+
+### Automated result
+
+All six deterministic suites pass: 131 tests, 0 failures
+(`tests.mjs`, `guided-scan-tests.mjs`, `coach-tests.mjs`,
+`voice-coach-tests.mjs`, `scan-ui-tests.mjs`, `results-ui-tests.mjs`). This
+proves the formulas and the UI wiring are consistent. It does not prove
+real-world facial-measurement accuracy.
 
 

@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   ALGORITHM_VERSION,
   DEFAULT_THRESHOLDS,
+  MEASUREMENT_VERSION,
   SCAN_STAGES,
   calculateFacialMetrics,
+  calculateSessionMetrics,
   classifyFacialShapeGeometry,
   compareFrontalCaptures,
   computeFaceGeometry,
@@ -15,6 +17,7 @@ import {
   poseFromLandmarks,
   poseFromMatrix,
   processScanFrame,
+  repeatabilityFromCaptures,
   retryCurrentStage,
   skipCurrentStage
 } from "./guided-scan.mjs";
@@ -402,10 +405,13 @@ test("finalized session exposes the structured multi-pose schema", () => {
   const { state } = rig();
   const session = finalizeScanSession(state);
   assert.equal(session.algorithmVersion, "3.0.0");
+  assert.equal(session.measurementVersion, MEASUREMENT_VERSION);
   assert.equal(session.scanSessionId, "test-session");
   for (const id of ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]) {
     assert.ok(id in session.captureStages);
   }
+  assert.equal(session.sideObservations.left.usableForFrontalGeometry, false);
+  assert.equal(session.sideObservations.right.usableForFrontalGeometry, false);
   assert.deepEqual(session.validation.missingStages, ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]);
   assert.match(session.validation.expressionChecks.note, /not secure biometric/i);
 });
@@ -424,19 +430,57 @@ test("thresholds stay permissive enough for ordinary webcams", () => {
   assert.ok(DEFAULT_THRESHOLDS.turnMinYaw <= 15);
 });
 
-test("metrics are geometric ratios with no fabricated jawline score", () => {
+function shiftLandmarks(landmarks, dx = 0, dy = 0) {
+  return landmarks.map((point) => ({ x: point.x + dx, y: point.y + dy, z: point.z }));
+}
+
+function capture(landmarks, options = {}) {
+  return {
+    status: "captured",
+    landmarks,
+    aspect: options.aspect ?? 1,
+    pose: { yaw: options.yaw ?? 0, roll: options.roll ?? 0, pitch: 0 },
+    quality: { faceWidth: options.faceWidth ?? 0.4, stable: true },
+    acceptedFrameCount: 8
+  };
+}
+
+const session = (initial, final, extra = {}) => ({
+  captureStages: { frontInitial: initial, frontFinal: final, ...extra }
+});
+
+test("metrics are raw deviations and ratios with no fabricated scores", () => {
   const metrics = calculateFacialMetrics(face(), 1);
   assert.ok(metrics);
-  assert.ok(Number.isFinite(metrics.symmetryScore));
-  assert.ok(metrics.symmetryScore >= 0 && metrics.symmetryScore <= 100);
-  for (const value of Object.values(metrics.zoneScores)) {
+  assert.equal(metrics.measurementVersion, MEASUREMENT_VERSION);
+  assert.equal("symmetryScore" in metrics, false, "no manufactured symmetry percentage");
+  assert.equal("asymmetryScore" in metrics, false, "no inverted symmetry score");
+  assert.equal("zoneScores" in metrics, false, "no 0-100 zone scores");
+  for (const value of Object.values(metrics.asymmetry.zones)) {
+    assert.ok(Number.isFinite(value) && value >= 0, "raw deviations are non-negative fractions");
+  }
+  for (const value of Object.values(metrics.asymmetry.zonePercent)) {
     assert.ok(Number.isFinite(value) && value >= 0 && value <= 100);
   }
-  assert.ok(Number.isFinite(metrics.jawToCheekRatio) && metrics.jawToCheekRatio > 0);
-  assert.ok(Number.isFinite(metrics.jawToLowerFaceRatio) && metrics.jawToLowerFaceRatio > 0);
+  assert.ok(Number.isFinite(metrics.ratios.jawToCheekWidth) && metrics.ratios.jawToCheekWidth > 0);
+  assert.ok(Number.isFinite(metrics.ratios.jawToLowerFaceHeight) && metrics.ratios.jawToLowerFaceHeight > 0);
   assert.equal("jawlineScore" in metrics, false, "no arbitrary percentage jawline score");
-  assert.equal(metrics.metricStatus.jawlineRatio, "facial-ratio-not-centimetres");
+  assert.equal(metrics.metricStatus.units, "normalized-ratio-not-centimetres");
   assert.equal(calculateFacialMetrics([], 1), null);
+});
+
+test("identical landmark input produces identical output", () => {
+  const first = calculateFacialMetrics(face(), 1.777);
+  const second = calculateFacialMetrics(face(), 1.777);
+  assert.deepEqual(first, second);
+});
+
+test("missing or invalid landmarks produce an unavailable result", () => {
+  assert.equal(calculateFacialMetrics(null, 1), null);
+  assert.equal(calculateFacialMetrics(face().slice(0, 454), 1), null);
+  const broken = face();
+  broken[1] = { x: Number.NaN, y: 0.5, z: 0 };
+  assert.equal(calculateFacialMetrics(broken, 1), null);
 });
 
 test("camera aspect ratio is applied to horizontal distances", () => {
@@ -446,13 +490,101 @@ test("camera aspect ratio is applied to horizontal distances", () => {
   assert.ok(wide.measurements.cheekWidth / square.measurements.cheekWidth > 1.5);
 });
 
-test("face shape is classified once from geometry with low confidence", () => {
-  const oblong = classifyFacialShapeGeometry({ faceLength: 15, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 });
-  assert.match(oblong.label, /Oblong/);
-  assert.equal(oblong.confidence, "low");
-  const square = classifyFacialShapeGeometry({ faceLength: 10, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 });
-  assert.equal(square.label, "Square");
-  assert.equal(classifyFacialShapeGeometry({ faceLength: 0, foreheadWidth: 10, cheekWidth: 10, jawWidth: 10 }).label, "Uncertain");
+test("the same aspect ratio at different resolutions produces the same ratios", () => {
+  const phone = calculateFacialMetrics(face(), 1280 / 720);
+  const laptop = calculateFacialMetrics(face(), 640 / 360);
+  assert.ok(Math.abs(phone.measurements.cheekWidth - laptop.measurements.cheekWidth) < 1e-9);
+  assert.deepEqual(phone.ratios, laptop.ratios);
+});
+
+test("small landmark noise does not change the shape tendency", () => {
+  const base = calculateFacialMetrics(face(), 1);
+  for (const delta of [-0.002, 0.002]) {
+    const noisy = calculateFacialMetrics(shiftLandmarks(face(), delta, 0), 1);
+    assert.equal(noisy.faceShapeTendency, base.faceShapeTendency);
+    assert.equal(noisy.faceShapeConfidence, base.faceShapeConfidence);
+  }
+});
+
+test("face-shape classification states tendencies and refuses forced categories", () => {
+  const longer = classifyFacialShapeGeometry({ faceLength: 16.5, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(longer.tendency, "longer");
+  assert.equal(longer.confidence, "low");
+  const shorter = classifyFacialShapeGeometry({ faceLength: 12, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(shorter.tendency, "shorter");
+  const intermediate = classifyFacialShapeGeometry({ faceLength: 14, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(intermediate.tendency, "intermediate");
+  assert.equal(intermediate.confidence, "none");
+  assert.match(intermediate.label, /not reliably classifiable/i);
+  const invalid = classifyFacialShapeGeometry({ faceLength: 0, upperFaceWidth: 10, cheekWidth: 10, jawWidth: 10 });
+  assert.equal(invalid.confidence, "none");
+  assert.equal(invalid.tendency, "unavailable");
+});
+
+test("classification requires both frontal captures to agree", () => {
+  const narrow = capture(face({ width: 0.4 }));
+  const wide = capture(face({ width: 0.8 }));
+  const metrics = calculateSessionMetrics(session(narrow, wide), 1);
+  assert.ok(metrics);
+  assert.equal(metrics.classification.confidence, "none");
+  assert.match(metrics.classification.label, /not reliably classifiable/i);
+  assert.match(metrics.classification.agreement, /disagree/i);
+});
+
+test("repeatability compares initial and final frontal captures", () => {
+  const base = face();
+  const identical = repeatabilityFromCaptures(capture(base), capture(base));
+  assert.equal(identical.available, true);
+  assert.equal(identical.level, "repeatable");
+  assert.equal(identical.consistent, true);
+
+  const moderate = repeatabilityFromCaptures(capture(base), capture(shiftLandmarks(base, 0.01, 0)));
+  assert.equal(moderate.level, "moderate");
+
+  const variable = repeatabilityFromCaptures(capture(base), capture(shiftLandmarks(base, 0.03, 0)));
+  assert.equal(variable.level, "variable");
+
+  const missing = repeatabilityFromCaptures(capture(base), null);
+  assert.equal(missing.available, false);
+  assert.equal(missing.level, "unavailable");
+});
+
+test("head rotation is reflected in pose deviation, never averaged into geometry", () => {
+  const level = compareFrontalCaptures(capture(face(), { yaw: 0 }), capture(face(), { yaw: 0 }));
+  const turned = compareFrontalCaptures(capture(face(), { yaw: 0 }), capture(face(), { yaw: 18 }));
+  assert.equal(level.poseDeviation, 0);
+  assert.ok(turned.poseDeviation >= 18);
+  assert.equal(turned.consistent, false);
+});
+
+test("side, blink and smile captures never enter frontal geometry", () => {
+  const initial = capture(face());
+  const final = capture(face());
+  const clean = calculateSessionMetrics(session(initial, final), 1);
+  const contaminated = calculateSessionMetrics(session(initial, final, {
+    left: capture(face({ yaw: 25 }), { yaw: 25 }),
+    right: capture(face({ yaw: -25 }), { yaw: -25 }),
+    smile: { status: "captured", expressionData: { type: "smile", smileAverage: 0.7 } }
+  }), 1);
+  assert.deepEqual(contaminated.measurements, clean.measurements);
+  assert.deepEqual(contaminated.ratios, clean.ratios);
+  assert.deepEqual(contaminated.asymmetry, clean.asymmetry);
+});
+
+test("session metrics require at least one frontal capture", () => {
+  assert.equal(calculateSessionMetrics(null, 1), null);
+  assert.equal(calculateSessionMetrics({ captureStages: {} }, 1), null);
+  assert.equal(calculateSessionMetrics({ captureStages: { left: capture(face({ yaw: 20 })) } }, 1), null);
+});
+
+test("side observations are pose-only and flagged unusable for frontal geometry", () => {
+  const state = createScanState({ now: 0, scanSessionId: "side-session" });
+  state.captures.left = capture(face({ yaw: 20 }), { yaw: 20 });
+  state.captures.right = capture(face({ yaw: -20 }), { yaw: -20 });
+  const summary = finalizeScanSession(state);
+  assert.equal(summary.sideObservations.left.usableForFrontalGeometry, false);
+  assert.equal(summary.sideObservations.right.usableForFrontalGeometry, false);
+  assert.ok(Math.abs(summary.sideObservations.left.pose.yaw) >= 19);
 });
 
 test("browser build stays in sync with the module", () => {
@@ -464,10 +596,13 @@ test("browser build stays in sync with the module", () => {
   assert.ok(api);
   for (const name of [
     "SCAN_STAGES", "createScanState", "processScanFrame", "finalizeScanSession",
-    "calculateFacialMetrics", "compareFrontalCaptures", "skipCurrentStage", "retryCurrentStage"
+    "calculateFacialMetrics", "calculateSessionMetrics", "repeatabilityFromCaptures",
+    "classifyFacialShapeGeometry", "compareFrontalCaptures", "skipCurrentStage", "retryCurrentStage"
   ]) {
     assert.ok(name in api, `browser build is missing ${name}`);
   }
+  assert.equal(api.MEASUREMENT_VERSION, MEASUREMENT_VERSION);
   const metrics = api.calculateFacialMetrics(face(), 1);
-  assert.ok(Number.isFinite(metrics.symmetryScore));
+  assert.equal(metrics.measurementVersion, MEASUREMENT_VERSION);
+  assert.equal("symmetryScore" in metrics, false);
 });

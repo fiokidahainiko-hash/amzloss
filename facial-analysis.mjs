@@ -1,3 +1,5 @@
+import { MEASUREMENT_VERSION, classifyFacialShapeGeometry } from "./guided-scan.mjs";
+
 const REQUIRED_LANDMARKS = [1, 10, 33, 61, 105, 152, 172, 234, 263, 291, 332, 397, 454];
 
 export function normalizeLandmarks(landmarks, width, height) {
@@ -58,35 +60,58 @@ export function rejectOutliers(values, threshold = 3) {
 
 export function aggregateMeasurements(frames) {
   if (!Array.isArray(frames) || !frames.length) return null;
-  const keys = ["symmetryScore", "jawToCheekRatio", "jawToLowerFaceRatio", "asymmetryScore"];
-  const result = {};
-  for (const key of keys) result[key] = median(rejectOutliers(frames.map((frame) => Number(frame[key]))));
-  const zones = [...new Set(frames.flatMap((frame) => Object.keys(frame.zoneScores || {})))];
-  result.zoneScores = Object.fromEntries(zones.map((zone) => [zone, median(rejectOutliers(frames.map((frame) => Number(frame.zoneScores?.[zone]))))]));
-  result.variability = { symmetryScoreMad: medianAbsoluteDeviation(frames.map((frame) => Number(frame.symmetryScore))) };
-  return result;
+  const ratioKeys = [...new Set(frames.flatMap((frame) => Object.keys(frame.ratios || {})))];
+  const ratios = Object.fromEntries(ratioKeys.map((key) => [
+    key,
+    median(rejectOutliers(frames.map((frame) => Number(frame.ratios?.[key]))))
+  ]));
+  const zoneKeys = [...new Set(frames.flatMap((frame) => Object.keys(frame.asymmetry?.zones || {})))];
+  const zones = Object.fromEntries(zoneKeys.map((zone) => [
+    zone,
+    median(rejectOutliers(frames.map((frame) => Number(frame.asymmetry?.zones?.[zone]))))
+  ]));
+  const ratioValues = frames.map((frame) => Number(frame.ratios?.[ratioKeys[0]])).filter(Number.isFinite);
+  return {
+    measurementVersion: MEASUREMENT_VERSION,
+    ratios,
+    asymmetry: {
+      zones,
+      unit: "fraction-of-cheek-width",
+      note: "Median raw left-right differences across captures. Percent values are fractions of cheek width, not scores."
+    },
+    variability: {
+      ratioMad: ratioKeys.length ? medianAbsoluteDeviation(ratioValues) : null,
+      note: "Median absolute deviation across captures. It describes repeatability, not accuracy."
+    }
+  };
 }
 
-export function classifyFaceShape({ faceLength, foreheadWidth, cheekWidth, jawWidth }, margins = 0.1) {
-  const values = [faceLength, foreheadWidth, cheekWidth, jawWidth];
-  if (values.some((value) => !Number.isFinite(value) || value <= 0)) return { label: "Face shape could not be determined reliably.", confidence: "low" };
-  const lengthRatio = faceLength / cheekWidth;
-  if (Math.abs(lengthRatio - 1.5) < margins) return { label: "Mixed facial proportions — Oval/Oblong tendency.", confidence: "low" };
-  if (lengthRatio > 1.5) return { label: "Oblong", confidence: "moderate" };
-  if (Math.abs(faceLength - cheekWidth) < cheekWidth * margins) {
-    if (foreheadWidth > jawWidth * 1.1) return { label: "Heart", confidence: "moderate" };
-    if (jawWidth > foreheadWidth * 1.1) return { label: "Triangle", confidence: "moderate" };
-    return { label: "Square", confidence: "moderate" };
-  }
-  if (cheekWidth > foreheadWidth && cheekWidth > jawWidth) return { label: "Diamond", confidence: "moderate" };
-  return { label: "Oval", confidence: "low" };
+export function classifyFaceShape({ faceLength, foreheadWidth, upperFaceWidth, cheekWidth, jawWidth }) {
+  const shape = classifyFacialShapeGeometry({ faceLength, foreheadWidth, upperFaceWidth, cheekWidth, jawWidth });
+  return {
+    label: shape.label,
+    confidence: shape.confidence,
+    tendency: shape.tendency,
+    widthPattern: shape.widthPattern,
+    detail: shape.detail
+  };
 }
 
-export function symmetryFromPairs(pairs, centerline) {
+/*
+ * Raw paired-landmark deviation. This used to return an arbitrary 0-100 score;
+ * it now returns the median normalised difference so callers can decide how to
+ * present it without a manufactured percentage.
+ */
+export function pairedDeviationFromPairs(pairs, centerline) {
   if (!Array.isArray(pairs) || !Number.isFinite(centerline)) return null;
   const errors = pairs.map(([left, right]) => Math.abs((centerline - left.x) - (right.x - centerline)) + Math.abs(left.y - right.y));
-  return Math.max(0, Math.min(100, Math.round(100 - (median(errors) / 0.12) * 100)));
+  const center = median(errors);
+  return center === null ? null : { medianDeviation: center, unit: "normalized-coordinate-fraction" };
 }
+
+// Backwards-compatible name retained for older imports; the return value is a
+// raw deviation object, never a score.
+export const symmetryFromPairs = pairedDeviationFromPairs;
 
 export function jawlineMeasurements(landmarks) {
   if (!validLandmarks(landmarks)) return null;
@@ -97,7 +122,7 @@ export function jawlineMeasurements(landmarks) {
 }
 
 export function isValidScanResult(scan) {
-  return Boolean(scan && scan.validationStatus === "valid" && Number.isInteger(scan.acceptedFrameCount) && scan.acceptedFrameCount > 0 && scan.scanId && scan.timestamp && scan.algorithmVersion);
+  return Boolean(scan && scan.validationStatus === "valid" && Number.isInteger(scan.acceptedFrameCount) && scan.acceptedFrameCount > 0 && scan.scanId && scan.timestamp && scan.algorithmVersion && scan.measurementVersion === MEASUREMENT_VERSION);
 }
 
 export function validateRoutinePayload(routine) {

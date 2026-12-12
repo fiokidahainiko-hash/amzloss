@@ -20,6 +20,10 @@
   "use strict";
 
 const ALGORITHM_VERSION = "3.0.0";
+// Measurement schema version. It changes whenever a stored measurement field
+// changes meaning, so older scans are not rendered as if they used the new
+// formulas.
+const MEASUREMENT_VERSION = "3.1.0";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const finite = (value) => Number.isFinite(value);
@@ -308,6 +312,7 @@ function createScanState(options = {}) {
     algorithmVersion: ALGORITHM_VERSION,
     createdAt: options.now ? new Date(options.now).toISOString() : new Date().toISOString(),
     thresholds: { ...DEFAULT_THRESHOLDS, ...(options.thresholds || {}) },
+    aspect: finite(options.aspect) && options.aspect > 0 ? options.aspect : 1,
     stageIndex: 0,
     stages,
     captures: {},
@@ -515,7 +520,7 @@ function chooseMatrix(frames, pose) {
   return closest.matrix;
 }
 
-function summarizeStage(stage, thresholds = DEFAULT_THRESHOLDS) {
+function summarizeStage(stage, thresholds = DEFAULT_THRESHOLDS, aspect = 1) {
   const frames = stage.frames;
   const pose = {
     yaw: round(median(frames.map((frame) => frame.pose?.yaw)), 2),
@@ -527,6 +532,7 @@ function summarizeStage(stage, thresholds = DEFAULT_THRESHOLDS) {
   return {
     status: "captured",
     acceptedFrameCount: frames.length,
+    aspect: round(aspect, 4),
     landmarks: medianLandmarks(frames),
     transformationMatrix: matrix,
     matrixPose: matrix ? poseFromMatrix(matrix) : null,
@@ -560,7 +566,7 @@ function finalizeStage(state, stage, stageDefinition) {
     return capture;
   }
   if (!stage.frames.length) return null;
-  const capture = summarizeStage(stage, state.thresholds);
+  const capture = summarizeStage(stage, state.thresholds, state.aspect);
   stage.status = "captured";
   stage.capture = capture;
   state.captures[stage.id] = capture;
@@ -571,28 +577,85 @@ function finalizeStage(state, stage, stageDefinition) {
 /* Frontal comparison                                                  */
 /* ------------------------------------------------------------------ */
 
-function classifyFacialShapeGeometry({ faceLength, foreheadWidth, cheekWidth, jawWidth }) {
-  const values = [faceLength, foreheadWidth, cheekWidth, jawWidth];
+/*
+ * Heuristic tendency classifier. There is no validated population reference
+ * set behind these thresholds, so this function never claims a definitive
+ * face-shape category. It reports a broad length tendency, a descriptive width
+ * pattern, and an explicit inconclusive result for intermediate proportions.
+ */
+function classifyFacialShapeGeometry({ faceLength, foreheadWidth, upperFaceWidth, cheekWidth, jawWidth }) {
+  const upperWidth = finite(upperFaceWidth) ? upperFaceWidth : foreheadWidth;
+  const values = [faceLength, upperWidth, cheekWidth, jawWidth];
   if (values.some((value) => !finite(value) || value <= 0)) {
-    return { label: "Uncertain", confidence: "none" };
+    return {
+      label: "Not reliably classifiable",
+      confidence: "none",
+      tendency: "unavailable",
+      widthPattern: "unavailable",
+      detail: {
+        lengthToCheekWidth: null,
+        upperFaceToCheekWidth: null,
+        jawToCheekWidth: null,
+        widthDifference: null,
+        thresholds: { longer: 1.65, shorter: 1.2, widthDifference: 0.1 },
+        reasons: ["missing or invalid face geometry"],
+        note: "No validated population reference data is available. Definitive face-shape categories are not claimed."
+      }
+    };
   }
-  const lengthRatio = faceLength / cheekWidth;
-  const margin = 0.1;
-  if (Math.abs(lengthRatio - 1.5) < margin) return { label: "Oval\u2013Oblong (uncertain)", confidence: "low" };
-  if (lengthRatio > 1.5) return { label: "Oblong", confidence: "low" };
-  if (Math.abs(faceLength - cheekWidth) < cheekWidth * margin) {
-    if (foreheadWidth > jawWidth * 1.1) return { label: "Heart", confidence: "low" };
-    if (jawWidth > foreheadWidth * 1.1) return { label: "Triangle", confidence: "low" };
-    return { label: "Square", confidence: "low" };
+
+  const lengthToCheekWidth = faceLength / cheekWidth;
+  const upperFaceToCheekWidth = upperWidth / cheekWidth;
+  const jawToCheekWidth = jawWidth / cheekWidth;
+  const widthDifference = upperFaceToCheekWidth - jawToCheekWidth;
+  const reasons = [];
+  let label = "Intermediate / not reliably classifiable";
+  let tendency = "intermediate";
+  let confidence = "none";
+
+  if (lengthToCheekWidth >= 1.65) {
+    label = "Longer-than-wide tendency";
+    tendency = "longer";
+    confidence = "low";
+    reasons.push("face length is at least 1.65 times cheek width");
+  } else if (lengthToCheekWidth <= 1.2) {
+    label = "Shorter/round tendency";
+    tendency = "shorter";
+    confidence = "low";
+    reasons.push("face length is at most 1.2 times cheek width");
+  } else {
+    reasons.push("length-to-cheek-width is in an intermediate range");
   }
-  if (cheekWidth > foreheadWidth && cheekWidth > jawWidth) return { label: "Diamond", confidence: "low" };
-  return { label: "Oval", confidence: "low" };
+
+  let widthPattern = "upper-face and jaw width are similar";
+  if (widthDifference >= 0.1) widthPattern = "upper face wider than jaw";
+  else if (widthDifference <= -0.1) widthPattern = "jaw wider than upper face";
+  else if (jawToCheekWidth <= 0.82) widthPattern = "jaw narrower than cheekbones";
+  else if (jawToCheekWidth >= 0.95) widthPattern = "jaw nearly as wide as cheekbones";
+  reasons.push(`upper-face minus jaw width is ${round(widthDifference, 3)} of cheek width`);
+
+  return {
+    label,
+    confidence,
+    tendency,
+    widthPattern,
+    detail: {
+      lengthToCheekWidth: round(lengthToCheekWidth, 4),
+      upperFaceToCheekWidth: round(upperFaceToCheekWidth, 4),
+      jawToCheekWidth: round(jawToCheekWidth, 4),
+      widthDifference: round(widthDifference, 4),
+      thresholds: { longer: 1.65, shorter: 1.2, widthDifference: 0.1 },
+      reasons,
+      note: "Heuristic tendencies only. No validated population reference data is available, so definitive face-shape categories are not claimed."
+    }
+  };
 }
 
 /*
- * Geometric ratios only. The camera aspect ratio is applied to horizontal
- * distances so mixed normalised coordinates do not distort the proportions.
- * No value here represents centimetres, attractiveness, or a medical finding.
+ * Raw geometric measurements only. The camera aspect ratio is applied to
+ * horizontal distances so mixed normalised coordinates do not distort the
+ * proportions. Values are normalised landmark ratios, never centimetres,
+ * attractiveness scores, or medical findings.
  */
 function calculateFacialMetrics(landmarks, aspect = 1) {
   if (!Array.isArray(landmarks) || landmarks.length < 455) return null;
@@ -600,57 +663,86 @@ function calculateFacialMetrics(landmarks, aspect = 1) {
   if (![1, 10, 33, 61, 103, 105, 152, 172, 234, 263, 291, 332, 397, 454].every((index) => point(index) && finite(point(index).x) && finite(point(index).y))) {
     return null;
   }
-  const dx = (first, second) => (point(first).x - point(second).x) * aspect;
+  const safeAspect = finite(aspect) && aspect > 0 ? aspect : 1;
+  const dx = (first, second) => (point(first).x - point(second).x) * safeAspect;
   const dy = (first, second) => point(first).y - point(second).y;
   const distance = (first, second) => Math.hypot(dx(first, second), dy(first, second));
   const cheekWidth = distance(234, 454);
   if (!(cheekWidth > 0)) return null;
   const relative = (first, second) => distance(first, second) / cheekWidth;
-  const score = (error, tolerance) => Math.max(0, Math.min(100, Math.round(100 - (error / tolerance) * 100)));
   const midlineX = (point(234).x + point(454).x) / 2;
 
-  const zoneScores = {
-    eyes: score(Math.abs(dy(33, 263)) / cheekWidth, 0.1),
-    nose: score((Math.abs(point(1).x - midlineX) * aspect) / cheekWidth, 0.07),
-    mouth: score(Math.abs(dy(61, 291)) / cheekWidth, 0.06),
-    jaw: score(Math.abs(relative(234, 172) - relative(454, 397)), 0.1),
-    brows: score(Math.abs(dy(105, 334)) / cheekWidth, 0.1),
-    cheeks: score(Math.abs(relative(234, 1) - relative(454, 1)), 0.1)
+  // Raw left-right differences, expressed as a fraction of cheek width. These
+  // are measurements, not scores: smaller means the paired landmarks were more
+  // level or more equal in this capture.
+  const zoneDeviations = {
+    eyes: Math.abs(dy(33, 263)) / cheekWidth,
+    nose: Math.abs((point(1).x - midlineX) * safeAspect) / cheekWidth,
+    mouth: Math.abs(dy(61, 291)) / cheekWidth,
+    jaw: Math.abs(relative(234, 172) - relative(454, 397)),
+    brows: Math.abs(dy(105, 334)) / cheekWidth,
+    cheeks: Math.abs(relative(234, 1) - relative(454, 1))
   };
-  const symmetryScore = Math.round(Object.values(zoneScores).reduce((total, value) => total + value, 0) / Object.keys(zoneScores).length);
+  const zonePercent = Object.fromEntries(
+    Object.entries(zoneDeviations).map(([zone, value]) => [zone, round(value * 100, 2)])
+  );
+  const deviationValues = Object.values(zoneDeviations).filter(finite);
+  const medianPercent = round(median(deviationValues) * 100, 2);
 
   const faceLength = distance(10, 152);
-  const foreheadWidth = distance(103, 332);
+  const upperFaceWidth = distance(103, 332);
   const jawWidth = distance(172, 397);
   const lowerFaceHeight = distance(1, 152);
   const eyeWidth = distance(33, 263);
   const mouthWidth = distance(61, 291);
-  const jawToCheekRatio = jawWidth / cheekWidth;
-  const jawToLowerFaceRatio = jawWidth / Math.max(lowerFaceHeight, Number.EPSILON);
-  const shape = classifyFacialShapeGeometry({ faceLength, foreheadWidth, cheekWidth, jawWidth });
+  const noseOffsetFromMidline = Math.abs((point(1).x - midlineX) * safeAspect);
+
+  const ratios = {
+    faceLengthToCheekWidth: round(faceLength / cheekWidth, 4),
+    jawToCheekWidth: round(jawWidth / cheekWidth, 4),
+    upperFaceToCheekWidth: round(upperFaceWidth / cheekWidth, 4),
+    jawToLowerFaceHeight: round(jawWidth / Math.max(lowerFaceHeight, Number.EPSILON), 4),
+    eyeToCheekWidth: round(eyeWidth / cheekWidth, 4),
+    mouthToCheekWidth: round(mouthWidth / cheekWidth, 4)
+  };
+  const shape = classifyFacialShapeGeometry({ faceLength, upperFaceWidth, cheekWidth, jawWidth });
 
   return {
-    symmetryScore,
-    asymmetryScore: 100 - symmetryScore,
-    zoneScores,
+    measurementVersion: MEASUREMENT_VERSION,
+    measurements: {
+      cheekWidth: round(cheekWidth, 4),
+      jawWidth: round(jawWidth, 4),
+      faceLength: round(faceLength, 4),
+      upperFaceWidth: round(upperFaceWidth, 4),
+      lowerFaceHeight: round(lowerFaceHeight, 4),
+      eyeWidth: round(eyeWidth, 4),
+      mouthWidth: round(mouthWidth, 4),
+      noseOffsetFromMidline: round(noseOffsetFromMidline, 4)
+    },
+    ratios,
+    asymmetry: {
+      zones: Object.fromEntries(
+        Object.entries(zoneDeviations).map(([zone, value]) => [zone, round(value, 4)])
+      ),
+      zonePercent,
+      medianPercent,
+      unit: "fraction-of-cheek-width",
+      note: "Raw left-right landmark differences. Percent values are fractions of cheek width, not attractiveness or quality scores."
+    },
     faceShape: shape.label,
     faceShapeConfidence: shape.confidence,
-    jawlineRatio: round(jawToCheekRatio, 3),
-    jawToCheekRatio: round(jawToCheekRatio, 3),
-    jawToLowerFaceRatio: round(jawToLowerFaceRatio, 3),
-    measurements: {
-      cheekWidth: round(cheekWidth),
-      jawWidth: round(jawWidth),
-      faceLength: round(faceLength),
-      foreheadWidth: round(foreheadWidth),
-      lowerFaceHeight: round(lowerFaceHeight),
-      eyeWidth: round(eyeWidth),
-      mouthWidth: round(mouthWidth)
-    },
+    faceShapeTendency: shape.tendency,
+    faceShapeWidthPattern: shape.widthPattern,
+    faceShapeDetail: shape.detail,
+    // Compatibility aliases for older callers. They are ratios, not scores.
+    jawlineRatio: ratios.jawToCheekWidth,
+    jawToCheekRatio: ratios.jawToCheekWidth,
+    jawToLowerFaceRatio: ratios.jawToLowerFaceHeight,
     metricStatus: {
-      symmetry: "geometric-symmetry-index",
-      jawlineRatio: "facial-ratio-not-centimetres",
-      faceShape: "uncalibrated-geometric-classification"
+      geometry: "2d-landmark-geometry",
+      units: "normalized-ratio-not-centimetres",
+      asymmetry: "raw-normalized-difference-not-score",
+      faceShape: "heuristic-tendency-not-validated-category"
     }
   };
 }
@@ -691,6 +783,184 @@ function compareFrontalCaptures(initial, final, thresholds = DEFAULT_THRESHOLDS)
     landmarkDeviation,
     poseDeviation,
     ratioDeviation
+  };
+}
+
+/*
+ * Repeatability is a single-session comparison of the first and last frontal
+ * captures. It answers "would this same setup produce the same landmarks
+ * again?" It is not a scientific accuracy claim, and it is not the average of
+ * unrelated facial-zone ratings.
+ */
+function repeatabilityFromCaptures(initial, final, thresholds = DEFAULT_THRESHOLDS) {
+  const comparison = compareFrontalCaptures(initial, final, thresholds);
+  const { landmarkDeviation, poseDeviation, ratioDeviation } = comparison;
+  const available = finite(landmarkDeviation) && finite(poseDeviation) && finite(ratioDeviation);
+  const limits = {
+    landmarkDeviation: thresholds.frontalConsistencyLandmark,
+    poseDeviation: thresholds.frontalConsistencyPose,
+    ratioDeviation: thresholds.frontalConsistencyRatio
+  };
+  if (!available) {
+    return {
+      available: false,
+      level: "unavailable",
+      label: "Not available",
+      consistent: false,
+      landmarkDeviation,
+      poseDeviation,
+      ratioDeviation,
+      thresholds: limits,
+      severity: null,
+      reason: comparison.reason || "missing-capture",
+      note: "Two usable frontal captures are required to estimate repeatability. No percentage is shown when they are missing."
+    };
+  }
+  const severity = Math.max(
+    landmarkDeviation / limits.landmarkDeviation,
+    poseDeviation / limits.poseDeviation,
+    ratioDeviation / limits.ratioDeviation
+  );
+  let level = "variable";
+  let label = "Variable";
+  if (severity <= 1) {
+    level = "repeatable";
+    label = "Repeatable";
+  } else if (severity <= 1.5) {
+    level = "moderate";
+    label = "Moderately repeatable";
+  }
+  return {
+    available: true,
+    level,
+    label,
+    consistent: comparison.consistent,
+    landmarkDeviation,
+    poseDeviation,
+    ratioDeviation,
+    thresholds: limits,
+    severity: round(severity, 3),
+    reason: comparison.consistent ? null : "frontal-inconsistency",
+    note: "Compares the initial and final frontal captures. It estimates session-to-session stability, not scientific accuracy."
+  };
+}
+
+function averageMetric(captures, selector) {
+  const values = captures.map(selector).filter(finite);
+  if (!values.length) return null;
+  return round(values.reduce((total, value) => total + value, 0) / values.length, 4);
+}
+
+/*
+ * Aggregate the supported measurements once per session. Only the two frontal
+ * captures contribute to frontal geometry; side, blink and smile captures are
+ * never averaged into it because their coordinates are in different poses.
+ */
+function calculateSessionMetrics(session, aspect = 1, thresholds = DEFAULT_THRESHOLDS) {
+  const initialCapture = session?.captureStages?.frontInitial || null;
+  const finalCapture = session?.captureStages?.frontFinal || null;
+  const initial = initialCapture?.landmarks?.length
+    ? calculateFacialMetrics(initialCapture.landmarks, finite(initialCapture.aspect) ? initialCapture.aspect : aspect)
+    : null;
+  const final = finalCapture?.landmarks?.length
+    ? calculateFacialMetrics(finalCapture.landmarks, finite(finalCapture.aspect) ? finalCapture.aspect : aspect)
+    : null;
+  const captures = [initial, final].filter(Boolean);
+  if (!captures.length) return null;
+
+  const measurementKeys = [
+    "cheekWidth", "jawWidth", "faceLength", "upperFaceWidth",
+    "lowerFaceHeight", "eyeWidth", "mouthWidth", "noseOffsetFromMidline"
+  ];
+  const measurements = {};
+  for (const key of measurementKeys) {
+    measurements[key] = averageMetric(captures, (metrics) => metrics.measurements?.[key]);
+  }
+
+  const ratioKeys = [
+    "faceLengthToCheekWidth", "jawToCheekWidth", "upperFaceToCheekWidth",
+    "jawToLowerFaceHeight", "eyeToCheekWidth", "mouthToCheekWidth"
+  ];
+  const ratios = {};
+  for (const key of ratioKeys) {
+    ratios[key] = averageMetric(captures, (metrics) => metrics.ratios?.[key]);
+  }
+
+  const zoneKeys = ["eyes", "nose", "mouth", "jaw", "brows", "cheeks"];
+  const zoneFractions = {};
+  for (const zone of zoneKeys) {
+    zoneFractions[zone] = averageMetric(captures, (metrics) => metrics.asymmetry?.zones?.[zone]);
+  }
+  const zonePercent = Object.fromEntries(
+    Object.entries(zoneFractions).map(([zone, value]) => [zone, finite(value) ? round(value * 100, 2) : null])
+  );
+  const presentFractions = Object.values(zoneFractions).filter(finite);
+  const medianFraction = presentFractions.length ? median(presentFractions) : null;
+
+  const classifications = captures.map((metrics) => ({
+    tendency: metrics.faceShapeTendency,
+    confidence: metrics.faceShapeConfidence,
+    label: metrics.faceShape,
+    widthPattern: metrics.faceShapeWidthPattern,
+    detail: metrics.faceShapeDetail
+  }));
+  const tendencies = classifications.map((item) => item.tendency);
+  const agreement = tendencies.length === 2 && tendencies[0] === tendencies[1] && tendencies[0] !== "unavailable";
+  const agreed = agreement ? classifications[0] : null;
+
+  const initialPose = initialCapture?.pose || null;
+  const finalPose = finalCapture?.pose || null;
+
+  return {
+    measurementVersion: MEASUREMENT_VERSION,
+    measurementSource: captures.length === 2 ? "initial-and-final-frontal-average" : "single-frontal-capture",
+    captureCount: captures.length,
+    measurements,
+    ratios,
+    asymmetry: {
+      zones: zoneFractions,
+      zonePercent,
+      medianPercent: finite(medianFraction) ? round(medianFraction * 100, 2) : null,
+      unit: "fraction-of-cheek-width",
+      note: "Raw left-right landmark differences averaged across the frontal captures. Percent values are fractions of cheek width, not attractiveness or quality scores."
+    },
+    classification: {
+      label: agreed ? agreed.label : "Intermediate / not reliably classifiable",
+      confidence: agreed ? agreed.confidence : "none",
+      tendency: agreed ? agreed.tendency : "intermediate",
+      widthPattern: agreed ? agreed.widthPattern : "unavailable",
+      agreement: tendencies.length === 2
+        ? (agreement ? "initial and final frontal captures agree" : "initial and final frontal captures disagree")
+        : "single frontal capture",
+      detail: agreed ? agreed.detail : {
+        reasons: [tendencies.length === 2 ? "initial and final frontal captures produced different tendencies" : "only one frontal capture was available"],
+        note: "Heuristic tendencies only. No validated population reference data is available."
+      }
+    },
+    faceShape: agreed ? agreed.label : "Intermediate / not reliably classifiable",
+    faceShapeConfidence: agreed ? agreed.confidence : "none",
+    faceShapeTendency: agreed ? agreed.tendency : "intermediate",
+    faceShapeWidthPattern: agreed ? agreed.widthPattern : "unavailable",
+    repeatability: repeatabilityFromCaptures(initialCapture, finalCapture, thresholds),
+    captureQuality: {
+      initialStable: initialCapture?.quality?.stable === true,
+      finalStable: finalCapture?.quality?.stable === true,
+      note: "Capture quality and repeatability are separate from scientific accuracy."
+    },
+    trackingStability: {
+      initial: initialPose ? { yawMad: initialPose.yawMad ?? null, rollMad: initialPose.rollMad ?? null } : null,
+      final: finalPose ? { yawMad: finalPose.yawMad ?? null, rollMad: finalPose.rollMad ?? null } : null
+    },
+    // Compatibility aliases for older callers. They are ratios, not scores.
+    jawToCheekRatio: ratios.jawToCheekWidth,
+    jawToLowerFaceRatio: ratios.jawToLowerFaceHeight,
+    metricStatus: {
+      geometry: "2d-landmark-geometry",
+      units: "normalized-ratio-not-centimetres",
+      asymmetry: "raw-normalized-difference-not-score",
+      faceShape: "heuristic-tendency-not-validated-category",
+      repeatability: "session-initial-vs-final-frontal"
+    }
   };
 }
 
@@ -1099,10 +1369,33 @@ function finalizeScanSession(state) {
     poseDeviation: null,
     ratioDeviation: null
   };
+  const sideObservation = (capture) => {
+    if (!capture?.landmarks?.length) {
+      return {
+        status: capture?.status || "not-run",
+        usableForFrontalGeometry: false,
+        note: "Side captures are used only for pose validation and are never averaged into frontal geometry."
+      };
+    }
+    const geometry = computeFaceGeometry(capture.landmarks);
+    return {
+      status: "captured",
+      pose: capture.pose ? { yaw: capture.pose.yaw, roll: capture.pose.roll, pitch: capture.pose.pitch } : null,
+      faceWidth: round(capture.quality?.faceWidth ?? geometry.width, 4),
+      stable: capture.quality?.stable === true,
+      usableForFrontalGeometry: false,
+      note: "Side captures are used only for pose validation and are never averaged into frontal geometry."
+    };
+  };
   return {
     scanSessionId: state.scanSessionId,
     algorithmVersion: state.algorithmVersion,
+    measurementVersion: MEASUREMENT_VERSION,
     captureStages,
+    sideObservations: {
+      left: sideObservation(captureStages.left),
+      right: sideObservation(captureStages.right)
+    },
     validation: {
       captureComplete,
       qualityChecksPassed: neutralCaptured && stability.consistent !== false,
@@ -1120,8 +1413,10 @@ function finalizeScanSession(state) {
   };
 }
 
+
 window.DebloatGuidedScan = {
   ALGORITHM_VERSION,
+  MEASUREMENT_VERSION,
   median,
   SCAN_STAGES,
   DEFAULT_THRESHOLDS,
@@ -1136,6 +1431,8 @@ window.DebloatGuidedScan = {
   classifyFacialShapeGeometry,
   calculateFacialMetrics,
   compareFrontalCaptures,
+  repeatabilityFromCaptures,
+  calculateSessionMetrics,
   processScanFrame,
   skipCurrentStage,
   retryCurrentStage,

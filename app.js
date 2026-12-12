@@ -278,13 +278,32 @@ function renderRoutine(routine) {
   showDay(0);
 }
 
-function animateConsistencyRing(value) {
+/*
+ * The ring shows a qualitative repeatability level derived from the initial
+ * and final frontal captures. It never displays an averaged zone score.
+ */
+const REPEATABILITY_LABELS = {
+  repeatable: "Repeatable",
+  moderate: "Moderate",
+  variable: "Variable",
+  unavailable: "Not available"
+};
+const REPEATABILITY_PROGRESS = {
+  repeatable: 1,
+  moderate: 0.66,
+  variable: 0.33,
+  unavailable: 0
+};
+
+function animateRepeatabilityRing(repeatability) {
   const valueElement = document.getElementById("overall-score-val");
   const ring = document.getElementById("overall-ring");
   if (!valueElement) return;
   const circumference = 2 * Math.PI * 52;
-  const target = value === null ? 0 : Math.max(0, Math.min(100, value));
-  const marker = value === null ? "unavailable" : String(Math.round(target));
+  const level = repeatability?.available && REPEATABILITY_LABELS[repeatability.level]
+    ? repeatability.level
+    : "unavailable";
+  const marker = level;
   const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Wait until the report container is visible so the loading animation is seen.
   const content = document.getElementById("content");
@@ -294,15 +313,13 @@ function animateConsistencyRing(value) {
 
   const ringContainer = document.querySelector(".consistency-ring");
   if (ringContainer) {
-    ringContainer.setAttribute("aria-label", value === null
-      ? "Experimental capture-quality indicator: not available"
-      : `Experimental capture-quality indicator: ${Math.round(target)} percent`);
+    ringContainer.setAttribute("aria-label", `Frontal capture repeatability: ${REPEATABILITY_LABELS[level]}`);
   }
 
   const apply = () => {
     if (ring) {
       ring.style.strokeDasharray = `${circumference}`;
-      const offset = circumference * (1 - target / 100);
+      const offset = circumference * (1 - REPEATABILITY_PROGRESS[level]);
       if (reducedMotion) {
         ring.style.strokeDashoffset = `${offset}`;
       } else {
@@ -310,30 +327,16 @@ function animateConsistencyRing(value) {
         window.requestAnimationFrame(() => { ring.style.strokeDashoffset = `${offset}`; });
       }
     }
-    if (value === null) {
-      valueElement.textContent = "--%";
-      return;
-    }
-    if (reducedMotion) {
-      valueElement.textContent = `${Math.round(target)}%`;
-      return;
-    }
-    const start = performance.now();
-    const duration = 900;
-    const step = (now) => {
-      const progress = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      valueElement.textContent = `${Math.round(target * eased)}%`;
-      if (progress < 1) window.requestAnimationFrame(step);
-    };
-    window.requestAnimationFrame(step);
+    valueElement.textContent = REPEATABILITY_LABELS[level];
   };
 
   // Let the report become visible before starting the loading animation.
   window.setTimeout(apply, 120);
 }
 
-function renderAnalysisScorecard(zoneAnalysis = null) {
+const EXPECTED_MEASUREMENT_VERSION = "3.1.0";
+
+function renderAnalysisScorecard() {
   if (!document.getElementById("overall-score-val")) return;
 
   let scanResults = {};
@@ -343,8 +346,13 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
     console.warn("[Results] Could not read scan results.", error);
   }
 
-  const hasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0;
-  const numberOrNull = (value) => (hasValidScan && Number.isFinite(Number(value)) ? Number(value) : null);
+  const measurementVersion = scanResults.measurementVersion ? String(scanResults.measurementVersion) : "";
+  const supportedFormat = measurementVersion === EXPECTED_MEASUREMENT_VERSION;
+  const hasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0 && supportedFormat;
+  const numberOrNull = (value) => (hasValidScan && value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
+  const zones = ["eyes", "nose", "mouth", "jaw", "brows", "cheeks"];
+  const zoneLabels = { eyes: "Eye level", nose: "Nose deviation", mouth: "Mouth parity", jaw: "Jaw landmarks", brows: "Brow alignment", cheeks: "Cheek landmarks" };
+  const zonePercent = hasValidScan ? (scanResults.asymmetry?.zonePercent || {}) : {};
 
   // Report header: scan date and validated-quality indicator.
   const dateElement = document.getElementById("report-scan-date");
@@ -354,77 +362,85 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
       ? `Scan ${timestamp.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
       : "Scan date unavailable";
   }
+  const repeatability = supportedFormat && hasValidScan ? (scanResults.repeatability || null) : null;
+  const repeatabilityLevel = repeatability?.available && REPEATABILITY_LABELS[repeatability.level]
+    ? repeatability.level
+    : "unavailable";
   const qualityElement = document.getElementById("report-scan-quality");
   if (qualityElement) {
     if (!hasValidScan) {
-      qualityElement.textContent = "No validated scan";
+      qualityElement.textContent = scanResults.validationStatus === "valid" ? "Stored scan uses an older format" : "No validated scan";
       qualityElement.dataset.tone = "unavailable";
+    } else if (repeatabilityLevel === "unavailable") {
+      qualityElement.textContent = "Validated \u00b7 repeatability unavailable";
+      qualityElement.dataset.tone = "moderate";
     } else {
-      const confidence = String(scanResults.confidence || "unknown").toLowerCase();
-      const label = confidence === "low" ? "Low confidence" : confidence === "moderate" ? "Moderate confidence" : `${scanResults.acceptedFrameCount} valid frames`;
-      qualityElement.textContent = `Validated \u00b7 ${label}`;
-      qualityElement.dataset.tone = confidence === "low" ? "moderate" : "good";
+      qualityElement.textContent = `Validated \u00b7 ${REPEATABILITY_LABELS[repeatabilityLevel]}`;
+      qualityElement.dataset.tone = repeatabilityLevel === "repeatable" ? "good" : "moderate";
     }
   }
 
   const faceShapeElement = document.getElementById("ui-face-shape");
   if (faceShapeElement) {
-    faceShapeElement.textContent = hasValidScan && scanResults.faceShape
-      ? `${scanResults.faceShape}${scanResults.faceShapeConfidence ? ` (${scanResults.faceShapeConfidence})` : ""}`
-      : "Not available";
+    if (!hasValidScan) {
+      faceShapeElement.textContent = "Not available";
+    } else {
+      const confidence = scanResults.faceShapeConfidence === "low" ? " \u00b7 heuristic tendency" : "";
+      faceShapeElement.textContent = `${scanResults.faceShape || "Intermediate / not reliably classifiable"}${confidence}`;
+    }
   }
   const jawScoreElement = document.getElementById("ui-jawline-score");
-  const jawProportion = numberOrNull(scanResults.jawToLowerFaceRatio);
+  const jawProportion = numberOrNull(scanResults.ratios?.jawToLowerFaceHeight);
   if (jawScoreElement) jawScoreElement.textContent = jawProportion === null ? "Not available" : jawProportion.toFixed(2);
   const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  const asymmetry = numberOrNull(scanResults.asymmetryScore);
-  if (asymmetryElement) asymmetryElement.textContent = asymmetry === null ? "Not available" : `${Math.round(asymmetry)}%`;
+  const medianAsymmetry = numberOrNull(scanResults.asymmetry?.medianPercent);
+  if (asymmetryElement) asymmetryElement.textContent = medianAsymmetry === null ? "Not available" : `${medianAsymmetry.toFixed(2)}% of cheek width`;
   const jawlineElement = document.getElementById("ui-jawline");
-  const jawlineRatio = numberOrNull(scanResults.jawlineRatio);
+  const jawlineRatio = numberOrNull(scanResults.ratios?.jawToCheekWidth);
   if (jawlineElement) jawlineElement.textContent = jawlineRatio === null ? "Not available" : jawlineRatio.toFixed(2);
 
-  const zones = ["eyes", "nose", "mouth", "jaw", "brows", "cheeks"];
-  const fallbackScores = hasValidScan ? (scanResults.zoneScores || {}) : {};
-  const zoneScores = Object.fromEntries(zones.map((zone) => {
-    const candidate = zoneAnalysis?.[zone]?.score ?? fallbackScores[zone];
-    return [zone, Number.isFinite(Number(candidate)) ? Math.max(0, Math.min(100, Number(candidate))) : NaN];
-  }));
-  const statusFor = (score) => (score >= 90 ? "High" : score >= 75 ? "Good" : score >= 50 ? "Moderate" : "Variable");
-
-  Object.entries(zoneScores).forEach(([zone, score]) => {
-    const available = Number.isFinite(score);
-    const value = available ? score : 0;
+  zones.forEach((zone) => {
+    const value = numberOrNull(zonePercent[zone]);
     const bar = document.getElementById(`bar-${zone}`);
     const label = document.getElementById(`val-${zone}`);
     const badge = document.getElementById(`badge-${zone}`);
-    if (bar) bar.style.width = available ? `${value}%` : "0%";
-    if (label) label.textContent = available ? `${Math.round(value)}%` : "Not available";
+    if (bar) {
+      bar.style.width = value === null ? "0%" : `${Math.max(0, Math.min(100, value))}%`;
+      bar.title = "Bar length equals the raw left-right deviation as a percentage of cheek width. It is not a quality score.";
+    }
+    if (label) label.textContent = value === null ? "Not available" : `${value.toFixed(2)}% of cheek width`;
     if (badge) {
-      const badgeText = available ? (zoneAnalysis?.[zone]?.status || statusFor(value)) : "Not available";
-      badge.textContent = badgeText;
-      badge.className = `metric-badge badge ${badgeText.toLowerCase().replace(/\s+/g, "-")}`;
-      badge.title = available
-        ? "Experimental landmark consistency from this scan. Not attractiveness, beauty, or a medical measure."
-        : "This measurement is not available from a valid scan.";
+      badge.textContent = value === null ? "Not available" : "Raw deviation";
+      badge.className = `metric-badge badge ${value === null ? "unavailable" : "measured"}`;
+      badge.title = value === null
+        ? "This measurement is not available from a supported validated scan."
+        : "Smaller means the paired landmarks were more level in this capture. This is not attractiveness, beauty, or a medical measure.";
     }
   });
 
-  const availableScores = zones.map((zone) => zoneScores[zone]).filter((score) => Number.isFinite(score));
-  const overallAvg = availableScores.length
-    ? Math.round(availableScores.reduce((total, score) => total + score, 0) / availableScores.length)
-    : null;
+  const measuredZones = zones.filter((zone) => numberOrNull(zonePercent[zone]) !== null);
+  const bands = !hasValidScan
+    ? {
+      tone: "unavailable",
+      title: scanResults.validationStatus === "valid" ? "Older scan format" : "No validated scan",
+      desc: scanResults.validationStatus === "valid"
+        ? "This saved scan used an earlier measurement format. Run a new scan to see raw frontal measurements and repeatability."
+        : "Complete a validated facial scan to see raw frontal measurements and repeatability. Values stay at Not available until a scan passes validation."
+    }
+    : repeatabilityLevel === "repeatable"
+      ? { tone: "good", title: "Repeatable frontal captures", desc: "The first and last frontal captures produced closely matching landmarks, pose, and jaw-to-cheek ratio. This estimates session repeatability, not scientific accuracy." }
+      : repeatabilityLevel === "moderate"
+        ? { tone: "moderate", title: "Moderately repeatable captures", desc: "The two frontal captures were similar but not closely matched. Treat the measurements as an estimate and retry with steadier lighting and head position for a cleaner comparison." }
+        : repeatabilityLevel === "variable"
+          ? { tone: "variable", title: "Variable frontal captures", desc: "The first and last frontal captures differed noticeably in landmarks, pose, or proportions. The measurements are shown, but a repeat scan is recommended before drawing conclusions." }
+          : { tone: "unavailable", title: "Repeatability unavailable", desc: "A validated frontal scan exists, but both frontal captures were not available for comparison. Repeatability cannot be estimated from one capture." };
 
-  const bands = overallAvg === null
-    ? hasValidScan
-      ? { tone: "unavailable", title: "Metric detail unavailable", desc: "This scan is validated, but it does not include the six zone measurements needed for this indicator. Values stay at Not available." }
-      : { tone: "unavailable", title: "No validated scan", desc: "Complete a validated facial scan to see capture-quality guidance. Values stay at Not available until a scan passes validation." }
-    : overallAvg >= 90
-      ? { tone: "high", title: "High measurement consistency", desc: "Your landmark balance scored high against the fixed experimental tolerances. This is a capture-quality proxy, not a validated measure." }
-      : overallAvg >= 75
-        ? { tone: "good", title: "Good measurement consistency", desc: "Your landmark balance scored in the good range against the fixed experimental tolerances." }
-        : overallAvg >= 50
-          ? { tone: "moderate", title: "Moderate measurement consistency", desc: "Your landmark balance scored in the moderate range. Some readings may benefit from a steadier, evenly lit capture." }
-          : { tone: "variable", title: "Variable measurement consistency", desc: "Your landmark balance scored in the variable range. Try a steadier, evenly lit capture for clearer guidance." };
+  if (hasValidScan && repeatability?.available) {
+    const landmarkPercent = Number.isFinite(Number(repeatability.landmarkDeviation)) ? (Number(repeatability.landmarkDeviation) * 100).toFixed(2) : "unavailable";
+    const poseDegrees = Number.isFinite(Number(repeatability.poseDeviation)) ? Number(repeatability.poseDeviation).toFixed(1) : "unavailable";
+    const ratioPercent = Number.isFinite(Number(repeatability.ratioDeviation)) ? (Number(repeatability.ratioDeviation) * 100).toFixed(2) : "unavailable";
+    bands.desc += ` Measured differences: landmarks ${landmarkPercent}% of face width, pose ${poseDegrees}\u00b0, jaw-to-cheek ratio ${ratioPercent}%.`;
+  }
 
   const card = document.getElementById("consistency-card");
   if (card) card.dataset.tone = bands.tone;
@@ -433,21 +449,18 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   const verdictDesc = document.getElementById("overall-verdict-desc");
   if (verdictDesc) verdictDesc.textContent = bands.desc;
 
-  animateConsistencyRing(overallAvg);
+  animateRepeatabilityRing(repeatability);
 
-  // Insight is derived from the same measured zones, never invented.
+  // Insight is derived from the same raw deviations, never invented.
   const insightElement = document.getElementById("ai-insight");
   if (insightElement) {
     let insight = "";
-    if (availableScores.length > 1) {
-      const ranked = zones
-        .filter((zone) => Number.isFinite(zoneScores[zone]))
-        .sort((first, second) => zoneScores[second] - zoneScores[first]);
-      const strongest = ranked[0];
-      const weakest = ranked[ranked.length - 1];
-      if (strongest && weakest && strongest !== weakest) {
-        const labelFor = { eyes: "Eye Level", nose: "Nose Deviation", mouth: "Mouth Parity", jaw: "Jaw Symmetry", brows: "Brow Alignment", cheeks: "Cheek Proportions" };
-        insight = `Most consistent zone: ${labelFor[strongest] || strongest}. Most variable zone: ${labelFor[weakest] || weakest}. Experimental landmark readings only.`;
+    if (measuredZones.length > 1) {
+      const ranked = measuredZones.slice().sort((first, second) => Number(zonePercent[first]) - Number(zonePercent[second]));
+      const mostLevel = ranked[0];
+      const mostVariable = ranked[ranked.length - 1];
+      if (mostLevel !== mostVariable) {
+        insight = `Most level paired landmarks: ${zoneLabels[mostLevel]} (${Number(zonePercent[mostLevel]).toFixed(2)}% of cheek width). Largest raw deviation: ${zoneLabels[mostVariable]} (${Number(zonePercent[mostVariable]).toFixed(2)}%). Raw left-right differences only; smaller is more level in this capture.`;
       }
     }
     insightElement.textContent = insight;
@@ -475,21 +488,13 @@ async function generateRoutine() {
     const history = JSON.parse(localStorage.getItem("debloatExerciseHistory") || "{}");
     const safetyProfile = engine?.normalizeProfile ? engine.normalizeProfile(userProfile) : userProfile;
     const systemPrompt = `You are an evidence-informed facial wellness coach. Use ONLY the approved exercise IDs supplied below. Never invent exercises, medical claims, facial measurements, or cosmetic guarantees. Exclude exercises conflicting with restrictions. Return complete, clear instructions and a plan within the user's time. Approved library: ${JSON.stringify(exerciseLibrary)}. Profile: ${JSON.stringify(safetyProfile)}. History and feedback: ${JSON.stringify(history)}. The user's PRIMARY GOAL is: "${primaryGoal}".
-Build a routine for the user's weekly frequency and daily time. Use only approved exercise IDs and preserve each library exercise's instructions, safety, evidence and timing. The scan is supplementary context only; do not use it to prescribe cosmetic correction. Do not generate facial-zone numerical scores or attractiveness judgments. Explain why the selected approved exercises fit the profile.
-Use the user's complete survey answers and private facial scan scores. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
+Build a routine for the user's weekly frequency and daily time. Use only approved exercise IDs and preserve each library exercise's instructions, safety, evidence and timing. The scan is supplementary context only; do not use it to prescribe cosmetic correction. Do not generate facial-zone numerical scores, statuses, or attractiveness judgments. Explain why the selected approved exercises fit the profile.
+Use the user's complete survey answers. Use only the scan measurements supplied in the user message and explain them; never invent a measurement that was not supplied. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
 
 You must respond ONLY in valid JSON matching this exact schema:
 {
   "programTitle": "7-Day ... Plan",
   "summary": "A concise, goal-specific explanation of the plan.",
-  "zoneAnalysis": {
-    "eyes": { "score": 85, "status": "Good", "insight": "Your eye level is highly symmetrical." },
-    "nose": { "score": 85, "status": "Good", "insight": "Your nose alignment is balanced." },
-    "mouth": { "score": 85, "status": "Good", "insight": "Your mouth parity is well balanced." },
-    "jaw": { "score": 95, "status": "Excellent", "insight": "Strong, well-defined jaw angle." },
-    "brows": { "score": 85, "status": "Good", "insight": "Your brow arch is even." },
-    "cheeks": { "score": 85, "status": "Good", "insight": "Your cheek width is balanced." }
-  },
   "totalDuration": "7 days",
   "durationDays": 7,
   "days": [{
@@ -505,8 +510,21 @@ You must respond ONLY in valid JSON matching this exact schema:
     }]
   }]
 }
-You must return exactly one entry in the days array for every day of the program. If you recommend a 7-day program, you MUST output 7 full days of exercises. Do not truncate the array. Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a totalDuration and durationDays field matching the programme length and the number of day objects. The number of days may be shorter or longer than 21. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
-    const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanResults)}. Please generate my routine.`;
+Do not include a facial-zone score, status, or insight block; the app renders measured values itself. You must return exactly one entry in the days array for every day of the program. If you recommend a 7-day program, you MUST output 7 full days of exercises. Do not truncate the array. Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a totalDuration and durationDays field matching the programme length and the number of day objects. The number of days may be shorter or longer than 21. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
+
+    const supportedScan = scanResults.validationStatus === "valid"
+      && scanResults.measurementVersion === EXPECTED_MEASUREMENT_VERSION;
+    const scanContext = supportedScan
+      ? {
+        measurementVersion: scanResults.measurementVersion,
+        repeatability: scanResults.repeatability ? { level: scanResults.repeatability.level, label: scanResults.repeatability.label } : null,
+        classification: scanResults.classification || null,
+        ratios: scanResults.ratios || null,
+        asymmetryPercentOfCheekWidth: scanResults.asymmetry?.zonePercent || null,
+        limitations: scanResults.limitations || []
+      }
+      : { note: "No supported validated scan measurement is available. Do not infer or invent facial measurements." };
+    const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanContext)}. Please generate my routine.`;
 
     // FETCHING FROM CLOUDFLARE WORKER
     const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
@@ -1326,28 +1344,6 @@ function drawGuidedOverlay(canvas, context, video, state, outcome, results) {
   }
 }
 
-function guidedAverage(first, second) {
-  const values = [first, second].filter((value) => Number.isFinite(value));
-  return values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
-}
-
-function mergeNeutralLandmarks(initial, final) {
-  if (!Array.isArray(initial) || !initial.length) return Array.isArray(final) && final.length ? final : null;
-  if (!Array.isArray(final) || !final.length) return initial;
-  const count = Math.min(initial.length, final.length);
-  const merged = [];
-  for (let index = 0; index < count; index += 1) {
-    const first = initial[index] || {};
-    const second = final[index] || {};
-    merged.push({
-      x: guidedAverage(first.x, second.x),
-      y: guidedAverage(first.y, second.y),
-      z: guidedAverage(first.z, second.z)
-    });
-  }
-  return merged;
-}
-
 function finishGuidedScan(state) {
   const guided = guidedScanModule();
   const runtime = guidedScanRuntime;
@@ -1360,10 +1356,11 @@ function finishGuidedScan(state) {
   const summary = guided.finalizeScanSession(state);
   const initialCapture = summary.captureStages.frontInitial;
   const finalCapture = summary.captureStages.frontFinal;
-  const neutralLandmarks = mergeNeutralLandmarks(initialCapture?.landmarks, finalCapture?.landmarks);
-  const metrics = neutralLandmarks ? guided.calculateFacialMetrics(neutralLandmarks, aspect) : null;
-  const neutralCaptured = Boolean(summary.validation.neutralFrontalCaptured && neutralLandmarks && metrics);
+  const sessionMetrics = guided.calculateSessionMetrics(summary, aspect);
+  const neutralCaptured = Boolean(summary.validation.neutralFrontalCaptured && sessionMetrics);
   const stability = summary.validation.measurementStability || {};
+  const repeatability = sessionMetrics?.repeatability || null;
+  const repeatabilityLevel = repeatability?.available ? repeatability.level : "unavailable";
   const limitations = [
     "Facial measurements are geometric ratios from a 2D camera view. They are not centimetres, medical findings, or attractiveness ratings.",
     "Pose is estimated from landmark geometry and cross-checked with the facial transformation matrix; an ordinary webcam cannot produce a calibrated 3D scan.",
@@ -1375,8 +1372,8 @@ function finishGuidedScan(state) {
   if (summary.validation.unavailableStages.length) {
     limitations.push(`Unavailable stages on this device: ${summary.validation.unavailableStages.join(", ")}.`);
   }
-  if (stability.consistent === false) {
-    limitations.push("The two frontal samples differed beyond the stability threshold, so confidence is reduced.");
+  if (repeatabilityLevel === "moderate" || repeatabilityLevel === "variable") {
+    limitations.push("The first and last frontal captures did not match closely. The measurements are shown, but repeatability is limited and a second scan is recommended.");
   }
   if (!neutralCaptured) {
     limitations.push("No complete neutral frontal capture was available, so facial measurements are marked unavailable.");
@@ -1386,17 +1383,19 @@ function finishGuidedScan(state) {
     scanId: (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `scan-${Date.now().toString(36)}`),
     timestamp: new Date().toISOString(),
     algorithmVersion: guided.ALGORITHM_VERSION,
+    measurementVersion: sessionMetrics?.measurementVersion || guided.MEASUREMENT_VERSION || null,
     validationStatus: neutralCaptured ? "valid" : "incomplete",
     acceptedFrameCount: neutralCaptured ? (Number(initialCapture?.acceptedFrameCount) || 0) + (Number(finalCapture?.acceptedFrameCount) || 0) : 0,
-    confidence: neutralCaptured ? (stability.consistent === false ? "low" : "moderate") : "unavailable",
+    confidence: neutralCaptured ? repeatabilityLevel : "unavailable",
     captureStages: summary.captureStages,
+    sideObservations: summary.sideObservations,
     validation: summary.validation,
     quality: {
       frontInitial: initialCapture?.quality || null,
       frontFinal: finalCapture?.quality || null
     },
     limitations,
-    ...(metrics || {})
+    ...(sessionMetrics || {})
   };
 
   try {
@@ -1417,9 +1416,15 @@ function finishGuidedScan(state) {
   if (skip) skip.hidden = true;
 
   if (neutralCaptured) {
-    guidedScanStatus("Analysis complete. Measurements were calculated from validated neutral frontal captures.");
+    guidedScanStatus("Analysis complete. Measurements were calculated from the two validated frontal captures.");
     setGuidedInstruction("Final facial capture complete. Review your measurements below.");
-    guidedScanFeedback(stability.consistent === false ? "Capture finished with reduced confidence." : "All requested captures are complete.", stability.consistent === false ? "warn" : "ok");
+    const repeated = repeatabilityLevel === "repeatable";
+    guidedScanFeedback(
+      repeated
+        ? "Both frontal captures matched closely, so repeatability is good."
+        : "Capture finished, but the two frontal captures differed. A second scan is recommended.",
+      repeated ? "ok" : "warn"
+    );
     getVoiceCoach()?.announceScanCompletion(
       voiceCoachModule()?.COMPLETION_MESSAGE
         || "Excellent! Your facial captures are complete. We are now analyzing your measurements."
