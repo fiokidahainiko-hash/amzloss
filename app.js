@@ -278,11 +278,63 @@ function renderRoutine(routine) {
   showDay(0);
 }
 
+function animateConsistencyRing(value) {
+  const valueElement = document.getElementById("overall-score-val");
+  const ring = document.getElementById("overall-ring");
+  if (!valueElement) return;
+  const circumference = 2 * Math.PI * 52;
+  const target = value === null ? 0 : Math.max(0, Math.min(100, value));
+  const marker = value === null ? "unavailable" : String(Math.round(target));
+  const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Wait until the report container is visible so the loading animation is seen.
+  const content = document.getElementById("content");
+  if (content && content.hidden) return;
+  if (valueElement.dataset.value === marker) return;
+  valueElement.dataset.value = marker;
+
+  const ringContainer = document.querySelector(".consistency-ring");
+  if (ringContainer) {
+    ringContainer.setAttribute("aria-label", value === null
+      ? "Experimental capture-quality indicator: not available"
+      : `Experimental capture-quality indicator: ${Math.round(target)} percent`);
+  }
+
+  const apply = () => {
+    if (ring) {
+      ring.style.strokeDasharray = `${circumference}`;
+      const offset = circumference * (1 - target / 100);
+      if (reducedMotion) {
+        ring.style.strokeDashoffset = `${offset}`;
+      } else {
+        ring.style.strokeDashoffset = `${circumference}`;
+        window.requestAnimationFrame(() => { ring.style.strokeDashoffset = `${offset}`; });
+      }
+    }
+    if (value === null) {
+      valueElement.textContent = "--%";
+      return;
+    }
+    if (reducedMotion) {
+      valueElement.textContent = `${Math.round(target)}%`;
+      return;
+    }
+    const start = performance.now();
+    const duration = 900;
+    const step = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      valueElement.textContent = `${Math.round(target * eased)}%`;
+      if (progress < 1) window.requestAnimationFrame(step);
+    };
+    window.requestAnimationFrame(step);
+  };
+
+  // Let the report become visible before starting the loading animation.
+  window.setTimeout(apply, 120);
+}
+
 function renderAnalysisScorecard(zoneAnalysis = null) {
-  const symmetryElement = document.getElementById("ui-symmetry");
-  const jawlineElement = document.getElementById("ui-jawline");
-  const insightElement = document.getElementById("ai-insight");
-  if (!symmetryElement || !jawlineElement) return;
+  if (!document.getElementById("overall-score-val")) return;
 
   let scanResults = {};
   try {
@@ -292,55 +344,114 @@ function renderAnalysisScorecard(zoneAnalysis = null) {
   }
 
   const hasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0;
-  const symmetryScore = hasValidScan && Number.isFinite(Number(scanResults.symmetryScore)) ? Number(scanResults.symmetryScore) : null;
-  const jawlineRatio = hasValidScan && Number.isFinite(Number(scanResults.jawlineRatio)) ? Number(scanResults.jawlineRatio) : null;
-  symmetryElement.textContent = symmetryScore === null ? "Unavailable" : `${symmetryScore}%`;
-  jawlineElement.textContent = jawlineRatio === null ? "Unavailable" : jawlineRatio.toFixed(2);
-  const faceShapeElement = document.getElementById("ui-face-shape");
-  const jawScoreElement = document.getElementById("ui-jawline-score");
-  const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  if (faceShapeElement) {
-    const shapeLabel = scanResults.faceShape
-      ? `${scanResults.faceShape}${scanResults.faceShapeConfidence ? ` (${scanResults.faceShapeConfidence} confidence)` : ""}`
-      : "Uncertain";
-    faceShapeElement.textContent = hasValidScan ? shapeLabel : "Unavailable";
+  const numberOrNull = (value) => (hasValidScan && Number.isFinite(Number(value)) ? Number(value) : null);
+
+  // Report header: scan date and validated-quality indicator.
+  const dateElement = document.getElementById("report-scan-date");
+  if (dateElement) {
+    const timestamp = scanResults.timestamp ? new Date(scanResults.timestamp) : null;
+    dateElement.textContent = timestamp && !Number.isNaN(timestamp.getTime())
+      ? `Scan ${timestamp.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
+      : "Scan date unavailable";
   }
-  const jawProportion = hasValidScan && Number.isFinite(Number(scanResults.jawToLowerFaceRatio))
-    ? Number(scanResults.jawToLowerFaceRatio)
-    : null;
-  if (jawScoreElement) jawScoreElement.textContent = jawProportion === null ? "Unavailable" : jawProportion.toFixed(2);
-  if (asymmetryElement) asymmetryElement.textContent = hasValidScan && Number.isFinite(Number(scanResults.asymmetryScore)) ? `${scanResults.asymmetryScore}%` : "Unavailable";
+  const qualityElement = document.getElementById("report-scan-quality");
+  if (qualityElement) {
+    if (!hasValidScan) {
+      qualityElement.textContent = "No validated scan";
+      qualityElement.dataset.tone = "unavailable";
+    } else {
+      const confidence = String(scanResults.confidence || "unknown").toLowerCase();
+      const label = confidence === "low" ? "Low confidence" : confidence === "moderate" ? "Moderate confidence" : `${scanResults.acceptedFrameCount} valid frames`;
+      qualityElement.textContent = `Validated \u00b7 ${label}`;
+      qualityElement.dataset.tone = confidence === "low" ? "moderate" : "good";
+    }
+  }
+
+  const faceShapeElement = document.getElementById("ui-face-shape");
+  if (faceShapeElement) {
+    faceShapeElement.textContent = hasValidScan && scanResults.faceShape
+      ? `${scanResults.faceShape}${scanResults.faceShapeConfidence ? ` (${scanResults.faceShapeConfidence})` : ""}`
+      : "Not available";
+  }
+  const jawScoreElement = document.getElementById("ui-jawline-score");
+  const jawProportion = numberOrNull(scanResults.jawToLowerFaceRatio);
+  if (jawScoreElement) jawScoreElement.textContent = jawProportion === null ? "Not available" : jawProportion.toFixed(2);
+  const asymmetryElement = document.getElementById("ui-asymmetry-score");
+  const asymmetry = numberOrNull(scanResults.asymmetryScore);
+  if (asymmetryElement) asymmetryElement.textContent = asymmetry === null ? "Not available" : `${Math.round(asymmetry)}%`;
+  const jawlineElement = document.getElementById("ui-jawline");
+  const jawlineRatio = numberOrNull(scanResults.jawlineRatio);
+  if (jawlineElement) jawlineElement.textContent = jawlineRatio === null ? "Not available" : jawlineRatio.toFixed(2);
+
+  const zones = ["eyes", "nose", "mouth", "jaw", "brows", "cheeks"];
   const fallbackScores = hasValidScan ? (scanResults.zoneScores || {}) : {};
-  const zoneScores = Object.fromEntries(["eyes", "nose", "mouth", "jaw", "brows", "cheeks"].map((zone) => [zone, Number(zoneAnalysis?.[zone]?.score ?? fallbackScores[zone] ?? NaN)]));
-  const statusFor = (score) => score >= 90 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs Work";
+  const zoneScores = Object.fromEntries(zones.map((zone) => {
+    const candidate = zoneAnalysis?.[zone]?.score ?? fallbackScores[zone];
+    return [zone, Number.isFinite(Number(candidate)) ? Math.max(0, Math.min(100, Number(candidate))) : NaN];
+  }));
+  const statusFor = (score) => (score >= 90 ? "High" : score >= 75 ? "Good" : score >= 50 ? "Moderate" : "Variable");
+
   Object.entries(zoneScores).forEach(([zone, score]) => {
     const available = Number.isFinite(score);
-    const value = available ? Math.max(0, Math.min(100, score)) : 0;
+    const value = available ? score : 0;
     const bar = document.getElementById(`bar-${zone}`);
     const label = document.getElementById(`val-${zone}`);
     const badge = document.getElementById(`badge-${zone}`);
     if (bar) bar.style.width = available ? `${value}%` : "0%";
-    if (label) label.textContent = available ? `${value}%` : "Unavailable";
-    if (badge) { const badgeText = available ? (zoneAnalysis?.[zone]?.status || statusFor(value)) : "Unavailable"; badge.textContent = badgeText; badge.className = `badge ${badgeText.toLowerCase().replace(/\s+/g, "-")}`; badge.title = available ? (zoneAnalysis?.[zone]?.insight || "Based on validated facial measurements.") : "This measurement is not available from a valid scan."; }
+    if (label) label.textContent = available ? `${Math.round(value)}%` : "Not available";
+    if (badge) {
+      const badgeText = available ? (zoneAnalysis?.[zone]?.status || statusFor(value)) : "Not available";
+      badge.textContent = badgeText;
+      badge.className = `metric-badge badge ${badgeText.toLowerCase().replace(/\s+/g, "-")}`;
+      badge.title = available
+        ? "Experimental landmark consistency from this scan. Not attractiveness, beauty, or a medical measure."
+        : "This measurement is not available from a valid scan.";
+    }
   });
-  const availableScores = Object.entries(zoneScores).filter(([, score]) => Number.isFinite(score));
-  const strongest = availableScores.sort((first, second) => second[1] - first[1])[0]?.[0];
-  const weakest = availableScores.sort((first, second) => first[1] - second[1])[0]?.[0];
-  if (insightElement) {
-    insightElement.textContent = strongest && weakest ? `Your validated measurements show the strongest consistency in the ${strongest} zone and the greatest variation in the ${weakest} zone.` : "Complete a validated scan to view measured facial proportions.";
-  }
-  const scores = availableScores.map(([, score]) => score);
-  const overallAvg = scores.length ? Math.round(scores.reduce((total, score) => total + score, 0) / scores.length) : null;
-  const scoreValue = document.getElementById("overall-score-val");
+
+  const availableScores = zones.map((zone) => zoneScores[zone]).filter((score) => Number.isFinite(score));
+  const overallAvg = availableScores.length
+    ? Math.round(availableScores.reduce((total, score) => total + score, 0) / availableScores.length)
+    : null;
+
+  const bands = overallAvg === null
+    ? hasValidScan
+      ? { tone: "unavailable", title: "Metric detail unavailable", desc: "This scan is validated, but it does not include the six zone measurements needed for this indicator. Values stay at Not available." }
+      : { tone: "unavailable", title: "No validated scan", desc: "Complete a validated facial scan to see capture-quality guidance. Values stay at Not available until a scan passes validation." }
+    : overallAvg >= 90
+      ? { tone: "high", title: "High measurement consistency", desc: "Your landmark balance scored high against the fixed experimental tolerances. This is a capture-quality proxy, not a validated measure." }
+      : overallAvg >= 75
+        ? { tone: "good", title: "Good measurement consistency", desc: "Your landmark balance scored in the good range against the fixed experimental tolerances." }
+        : overallAvg >= 50
+          ? { tone: "moderate", title: "Moderate measurement consistency", desc: "Your landmark balance scored in the moderate range. Some readings may benefit from a steadier, evenly lit capture." }
+          : { tone: "variable", title: "Variable measurement consistency", desc: "Your landmark balance scored in the variable range. Try a steadier, evenly lit capture for clearer guidance." };
+
+  const card = document.getElementById("consistency-card");
+  if (card) card.dataset.tone = bands.tone;
   const verdictText = document.getElementById("overall-verdict-text");
-  const scoreCircle = document.querySelector(".score-circle");
-  if (scoreValue) scoreValue.textContent = overallAvg === null ? "--" : `${overallAvg}%`;
-  if (verdictText && scoreCircle) {
-    if (overallAvg === null) { verdictText.textContent = "Analysis unavailable"; verdictText.style.color = "#a0abc0"; scoreCircle.style.background = "conic-gradient(#334155 0%, #334155 100%)"; }
-    else if (overallAvg >= 90) { verdictText.textContent = "High measurement consistency"; verdictText.style.color = "#00e5ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #00e5ff 100%)"; }
-    else if (overallAvg >= 75) { verdictText.textContent = "Good measurement consistency"; verdictText.style.color = "#b829ff"; scoreCircle.style.background = "conic-gradient(#00e5ff 0%, #b829ff 100%)"; }
-    else if (overallAvg >= 50) { verdictText.textContent = "Moderate measurement consistency"; verdictText.style.color = "#ffa500"; scoreCircle.style.background = "conic-gradient(#ffa500 0%, #ffa500 100%)"; }
-    else { verdictText.textContent = "Review measurement quality"; verdictText.style.color = "#ff4500"; scoreCircle.style.background = "conic-gradient(#ff4500 0%, #ff4500 100%)"; }
+  if (verdictText) verdictText.textContent = bands.title;
+  const verdictDesc = document.getElementById("overall-verdict-desc");
+  if (verdictDesc) verdictDesc.textContent = bands.desc;
+
+  animateConsistencyRing(overallAvg);
+
+  // Insight is derived from the same measured zones, never invented.
+  const insightElement = document.getElementById("ai-insight");
+  if (insightElement) {
+    let insight = "";
+    if (availableScores.length > 1) {
+      const ranked = zones
+        .filter((zone) => Number.isFinite(zoneScores[zone]))
+        .sort((first, second) => zoneScores[second] - zoneScores[first]);
+      const strongest = ranked[0];
+      const weakest = ranked[ranked.length - 1];
+      if (strongest && weakest && strongest !== weakest) {
+        const labelFor = { eyes: "Eye Level", nose: "Nose Deviation", mouth: "Mouth Parity", jaw: "Jaw Symmetry", brows: "Brow Alignment", cheeks: "Cheek Proportions" };
+        insight = `Most consistent zone: ${labelFor[strongest] || strongest}. Most variable zone: ${labelFor[weakest] || weakest}. Experimental landmark readings only.`;
+      }
+    }
+    insightElement.textContent = insight;
+    insightElement.hidden = !insight;
   }
 }
 

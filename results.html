@@ -29,12 +29,8 @@
     [hidden] { display:none !important; }
     .loading { min-height:240px; display:grid; place-content:center; text-align:center; color:var(--muted); }
     .loading h2 { color:var(--cyan); }
-    .grid-layout { display:grid; grid-template-columns:1fr 1fr; gap:40px; margin-bottom:40px; }
     .eyebrow { margin:0 0 12px; color:var(--cyan); font-size:.78rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
-    .symmetry-score { margin:0 0 16px; color:#fff; font:700 clamp(2.2rem,5vw,3.5rem)/1.1 'Playfair Display',Georgia,serif; }
     .ai-summary { margin:0 0 22px; color:var(--muted); line-height:1.6; }
-    .jaw-box { display:flex; justify-content:space-between; padding:18px 20px; border-left:4px solid var(--purple); border-radius:8px; background:var(--panel); color:var(--muted); }
-    .jaw-box strong { color:var(--purple); font-size:1.4rem; }
     .program-panel { margin-top:20px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
      .program-panel > div:first-child { display:flex; justify-content:space-between; gap:15px; align-items:center; }
      .program-label { display:block; color:var(--muted); font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; }
@@ -45,18 +41,186 @@
      #install-app-button[hidden] { display:none; }
      #install-app-button { margin:0 0 20px; }
      .review-modal[hidden] { display:none; }.review-modal { position:fixed; inset:0; z-index:5; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.72); }.review-card { width:min(100%,430px); padding:26px; border:1px solid var(--line); border-radius:14px; background:var(--card); }.review-card h2 { color:#fff; }.review-card textarea { width:100%; min-height:100px; margin:12px 0; padding:10px; color:#fff; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
-     .zones-title { margin:0 0 22px; color:#fff; }
-    .bar-row { display:grid; grid-template-columns:120px 1fr auto 42px; gap:12px; align-items:center; margin:16px 0; } .badge { display:inline-flex; padding:4px 8px; border:1px solid; border-radius:999px; font-size:.68rem; font-weight:800; white-space:nowrap; } .badge.excellent{background:rgba(0,229,255,.2);color:#00e5ff;border-color:#00e5ff}.badge.good{background:rgba(184,41,255,.2);color:#b829ff;border-color:#b829ff}.badge.fair{background:rgba(255,165,0,.2);color:#ffa500;border-color:#ffa500}.badge.needs-work{background:rgba(255,69,0,.2);color:#ff4500;border-color:#ff4500}.zone-info{position:relative;color:var(--cyan);cursor:help}.zone-info span{position:absolute;left:24px;top:50%;z-index:2;display:none;width:260px;padding:10px;border:1px solid var(--line);border-radius:8px;color:#fff;background:var(--panel);font-size:.72rem;line-height:1.45}.zone-info:hover span,.zone-info:focus span{display:block}
-    .bar-label,.bar-val { color:#fff; font-size:.78rem; font-weight:600; }.bar-val{text-align:right;}
-    .bar-track { height:8px; overflow:hidden; border-radius:8px; background:var(--line); }.bar-fill { width:0; height:100%; border-radius:8px; background:linear-gradient(90deg,var(--cyan),var(--purple)); transition:width 1s ease; }
-    .routine-layout { display:grid; grid-template-columns:250px 1fr; gap:40px; padding-top:40px; border-top:1px solid var(--line); }
-    .visualizer { position:sticky; top:20px; height:max-content; padding:22px; border-radius:12px; background:var(--panel); text-align:center; }.visualizer p { color:var(--muted); font-size:.75rem; line-height:1.5; }
     .face-svg { width:100%; max-width:170px; height:auto; }.face-svg path { fill:none; stroke:#4a5568; stroke-width:1.5; transition:all .3s; }.face-svg path.active-jaw,.face-svg path.active-cheek,.face-svg path.active-eye,.face-svg path.active-neck,.face-svg path.active-forehead { stroke:var(--cyan); stroke-width:3; filter:drop-shadow(0 0 9px var(--cyan)); }
     @keyframes jawMove { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} } @keyframes cheekMove { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(1.2) translateY(-4px)} } @keyframes eyeSquint { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(.5)} }
     .face-svg path.active-jaw { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 80%; }.face-svg path.active-cheek { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 50%; }.face-svg path.active-eye { animation:eyeSquint 2s infinite ease-in-out; transform-origin:50% 35%; }.face-svg path.active-neck { animation:jawMove 2s infinite ease-in-out; transform-origin:50% 100%; }.face-svg path.active-forehead { animation:cheekMove 2s infinite ease-in-out; transform-origin:50% 30%; }
     .phase-group { margin-bottom:28px; }.phase-title { margin:0 0 14px; padding-bottom:10px; color:var(--cyan); border-bottom:1px solid var(--line); font-size:1.1rem; }
     .exercise-card { margin-bottom:12px; padding:16px 20px; border:1px solid var(--line); border-left:4px solid var(--cyan); border-radius:8px; background:var(--panel); cursor:pointer; transition:transform .2s,box-shadow .2s; }.exercise-card:hover { transform:translateX(5px); box-shadow:-5px 0 16px rgba(0,229,255,.18); }.exercise-card h4{margin:0 0 6px;color:#fff;font-size:1rem}.exercise-card p{margin:0 0 9px;color:var(--muted);font-size:.87rem;line-height:1.5}.exercise-card .reps{color:var(--purple);font-size:.8rem;font-weight:700}
-    @media (max-width:768px) { .dashboard-card{padding:24px 18px}.grid-layout,.routine-layout{grid-template-columns:1fr;gap:28px}.visualizer{position:static}.bar-row{grid-template-columns:92px 1fr 38px}.results-shell{width:min(100% - 24px,600px)}.program-panel > div:first-child{align-items:flex-start;flex-direction:column}.countdown-box{text-align:left}.program-actions{flex-direction:column}.program-button{width:100%} }
+    @media (max-width:768px) { .dashboard-card{padding:24px 18px}.results-shell{width:min(100% - 24px,600px)}.program-panel > div:first-child{align-items:flex-start;flex-direction:column}.countdown-box{text-align:left}.program-actions{flex-direction:column}.program-button{width:100%} }
+  </style>
+  <style>
+    /* Premium Facial Analysis Report — scoped to the report section. */
+    :root {
+      --report-card: #121826;
+      --report-panel: #1a2235;
+      --report-line: #2a3449;
+      --report-cyan: #00e5ff;
+      --report-purple: #b829ff;
+      --report-muted: #a0abc0;
+      --report-raised: linear-gradient(180deg, #141d30 0%, #111827 100%);
+    }
+
+    .report { display: grid; gap: 26px; margin-bottom: 44px; }
+
+    .report-header {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      gap: 24px; padding-bottom: 22px; border-bottom: 1px solid var(--report-line);
+    }
+    .report-heading .eyebrow { margin-bottom: 10px; }
+    .report-title {
+      margin: 0; color: #fff; font-family: 'Playfair Display', Georgia, serif;
+      font-size: clamp(1.9rem, 4vw, 2.9rem); line-height: 1.08; letter-spacing: -0.01em;
+    }
+    .report-subtitle { max-width: 56ch; margin: 12px 0 0; color: var(--report-muted); font-size: 0.95rem; line-height: 1.6; }
+    .report-intro { max-width: 60ch; margin: 8px 0 0; color: #c6d2e6; font-size: 0.9rem; line-height: 1.55; }
+    .report-meta { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .meta-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px;
+      border: 1px solid var(--report-line); border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03); color: var(--report-muted);
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap;
+    }
+    .meta-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #5b6a83; box-shadow: 0 0 0 3px rgba(91, 106, 131, 0.15); }
+    .meta-quality[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
+    .meta-quality[data-tone="good"]::before { background: var(--report-cyan); box-shadow: 0 0 8px var(--report-cyan); }
+    .meta-quality[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
+    .meta-quality[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
+    .meta-quality[data-tone="unavailable"] { color: #8b96aa; }
+
+    .consistency-card {
+      position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr);
+      gap: clamp(22px, 4vw, 48px); align-items: center; padding: clamp(24px, 4vw, 40px);
+      border: 1px solid var(--report-line); border-radius: 22px;
+      background:
+        radial-gradient(circle at 12% 20%, rgba(0, 229, 255, 0.10), transparent 45%),
+        radial-gradient(circle at 88% 80%, rgba(184, 41, 255, 0.12), transparent 50%),
+        var(--report-raised);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      overflow: hidden;
+    }
+    .consistency-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.06); }
+    .consistency-ring { position: relative; width: clamp(150px, 20vw, 190px); aspect-ratio: 1; flex: none; }
+    .consistency-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+    .ring-track { fill: none; stroke: #202b40; stroke-width: 9; }
+    .ring-progress {
+      fill: none; stroke: url(#ring-gradient); stroke-width: 9; stroke-linecap: round;
+      stroke-dasharray: 326.73; stroke-dashoffset: 326.73;
+      transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 0.61, 0.36, 1);
+      filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.45));
+    }
+    .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+    .ring-value { color: #fff; font-size: clamp(1.8rem, 4vw, 2.5rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .ring-caption { display: block; margin-top: 6px; color: var(--report-muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+    .consistency-copy { min-width: 0; }
+    .consistency-eyebrow { margin: 0 0 10px; color: var(--report-cyan); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+    .consistency-title { margin: 0 0 10px; color: #fff; font-size: clamp(1.35rem, 2.6vw, 1.9rem); line-height: 1.2; }
+    .consistency-desc { margin: 0 0 12px; color: #c6d2e6; font-size: 0.95rem; line-height: 1.6; }
+    .consistency-note { margin: 0 0 18px; color: #8391a8; font-size: 0.78rem; line-height: 1.55; }
+    .consistency-card[data-tone="moderate"] .consistency-eyebrow { color: #ffc46b; }
+    .consistency-card[data-tone="variable"] .consistency-eyebrow { color: #ff8f6b; }
+    .consistency-card[data-tone="unavailable"] .consistency-eyebrow { color: #8b96aa; }
+
+    .band-legend { max-width: 520px; }
+    .band-bar { display: grid; grid-template-columns: repeat(4, 1fr); height: 8px; border-radius: 999px; overflow: hidden; background: #1b2436; }
+    .band-seg { display: block; height: 100%; }
+    .band-seg.variable { background: linear-gradient(90deg, #ff6b57, #ff8f6b); }
+    .band-seg.moderate { background: linear-gradient(90deg, #ffb35c, #ffd28a); }
+    .band-seg.good { background: linear-gradient(90deg, #7a5cff, #b829ff); }
+    .band-seg.high { background: linear-gradient(90deg, #00e5ff, #5ef0ff); }
+    .band-labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; color: #8391a8; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
+    .band-labels span { text-align: center; }
+    .band-labels span:first-child { text-align: left; }
+    .band-labels span:last-child { text-align: right; }
+    .band-range { display: inline; }
+
+    .scan-summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .summary-tile { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 1px solid var(--report-line); border-radius: 16px; background: var(--report-panel); }
+    .summary-label { display: block; color: var(--report-muted); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+    .summary-value { margin-top: auto; color: #fff; font-size: 1.25rem; font-weight: 700; }
+
+    .metrics-section { display: grid; gap: 18px; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+    .section-title { margin: 0; color: #fff; font-size: clamp(1.25rem, 2.2vw, 1.6rem); }
+    .section-subtitle { margin: 8px 0 0; color: var(--report-muted); font-size: 0.86rem; line-height: 1.5; max-width: 62ch; }
+    .section-insight { margin: 0; color: #9ff6ff; font-size: 0.8rem; max-width: 34ch; text-align: right; line-height: 1.5; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .metric-card {
+      display: flex; flex-direction: column; gap: 12px; padding: 20px;
+      border: 1px solid var(--report-line); border-radius: 18px; background: var(--report-raised);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .metric-card:hover { transform: translateY(-3px); border-color: rgba(0, 229, 255, 0.35); box-shadow: 0 22px 50px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 229, 255, 0.08); }
+    .metric-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .metric-name { margin: 0; color: #e9eefb; font-size: 0.95rem; font-weight: 700; }
+    .metric-value { margin: 0; color: #fff; font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .metric-bar { height: 6px; border-radius: 999px; background: #202b40; overflow: hidden; }
+    .metric-fill { display: block; width: 0; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--report-cyan), var(--report-purple)); transition: width 1s ease; }
+    .metric-desc { margin: 0; color: var(--report-muted); font-size: 0.78rem; line-height: 1.55; }
+
+    .badge, .metric-badge {
+      display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid;
+      border-radius: 999px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em;
+      white-space: nowrap; text-transform: uppercase;
+    }
+    .badge.high { color: #7ff3ff; border-color: rgba(0, 229, 255, 0.45); background: rgba(0, 229, 255, 0.12); }
+    .badge.good { color: #c9b3ff; border-color: rgba(184, 41, 255, 0.45); background: rgba(184, 41, 255, 0.12); }
+    .badge.moderate { color: #ffd28a; border-color: rgba(255, 165, 0, 0.45); background: rgba(255, 165, 0, 0.12); }
+    .badge.variable { color: #ffab95; border-color: rgba(255, 90, 60, 0.45); background: rgba(255, 90, 60, 0.12); }
+    .badge.not-available { color: #9aa6ba; border-color: #33405a; background: rgba(255, 255, 255, 0.04); }
+
+    .glossary { border: 1px solid var(--report-line); border-radius: 18px; background: rgba(18, 24, 38, 0.6); overflow: hidden; }
+    .glossary[open] { background: var(--report-panel); }
+    .glossary-summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 22px; cursor: pointer; color: #fff; font-weight: 700; list-style: none; }
+    .glossary-summary::-webkit-details-marker { display: none; }
+    .glossary-summary::after { content: "+"; color: var(--report-cyan); font-size: 1.1rem; }
+    .glossary[open] .glossary-summary::after { content: "\2212"; }
+    .glossary-hint { margin-left: auto; color: var(--report-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+    .glossary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 0 22px 18px; }
+    .glossary-card { padding: 14px 16px; border: 1px solid #263149; border-radius: 12px; background: #141c2c; }
+    .glossary-term { display: block; margin-bottom: 6px; color: var(--report-cyan); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+    .glossary-card p { margin: 0; color: var(--report-muted); font-size: 0.78rem; line-height: 1.5; }
+    .glossary-note { margin: 0; padding: 0 22px 22px; color: #8391a8; font-size: 0.74rem; line-height: 1.5; }
+
+    .report .program-panel { margin-top: 0; padding: 22px; border-radius: 18px; background: var(--report-raised); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22); }
+    .report .program-panel > .program-head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .report .program-head .countdown-box { text-align: right; }
+
+    .routine-section { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 34px; padding-top: 34px; border-top: 1px solid var(--report-line); }
+    .visualizer-container { position: sticky; top: 20px; height: max-content; padding: 22px; border-radius: 14px; background: var(--report-panel); text-align: center; }
+    .visualizer-container p { color: var(--report-muted); font-size: 0.75rem; line-height: 1.5; }
+
+    @media (max-width: 900px) {
+      .metrics-grid, .glossary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .scan-summary-strip { grid-template-columns: repeat(2, 1fr); }
+      .consistency-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .consistency-copy { text-align: center; }
+      .band-legend { margin: 0 auto; }
+      .section-insight { text-align: left; }
+      .routine-section { grid-template-columns: 1fr; gap: 24px; }
+      .visualizer-container { position: static; }
+    }
+    @media (min-width: 901px) and (max-width: 990px) {
+      .metric-name { font-size: 0.88rem; }
+      .metric-badge { padding: 4px 7px; font-size: 0.58rem; }
+    }
+    @media (max-width: 640px) {
+      .report-header { flex-direction: column; align-items: flex-start; }
+      .report-meta { justify-content: flex-start; }
+      .metrics-grid, .glossary-grid, .scan-summary-strip { grid-template-columns: 1fr; }
+      .section-head { flex-direction: column; align-items: flex-start; }
+      .consistency-card { padding: 22px 18px; }
+      .band-labels { font-size: 0.56rem; gap: 2px; }
+      .band-labels span:first-child, .band-labels span:last-child { text-align: center; }
+      .band-range { display: block; margin-bottom: 2px; color: #aab7cd; }
+      .glossary-hint { display: none; }
+      .glossary-grid { padding: 0 16px 16px; }
+      .glossary-note { padding: 0 16px 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .ring-progress, .metric-fill, .metric-card { transition: none; }
+      .metric-card:hover { transform: none; }
+    }
   </style>
 </head>
 <body class="results-page">
@@ -66,26 +230,138 @@
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
         <button id="install-app-button" class="program-button" type="button" hidden>Download Debloat App</button><p id="install-status" class="ai-summary" hidden></p><p id="ios-install-hint" class="ai-summary" hidden>To install on iOS: tap the Share icon below and select 'Add to Home Screen'.</p>
-        <div class="grid-layout"><section><p class="eyebrow">AI Facial Analysis</p><h1 class="symmetry-score">Symmetry: <span id="ui-symmetry">--%</span></h1><p class="ai-summary" id="ui-summary">Loading summary...</p><div class="jaw-box"><span>Jaw-to-Cheek Ratio</span><strong id="ui-jawline">--</strong></div><div class="program-panel"><div><span class="program-label">Your programme</span><strong id="program-duration">Planning your schedule...</strong></div><div class="countdown-box"><span>Days remaining</span><strong id="days-remaining">--</strong></div><p id="program-status">Your daily plan will be ready shortly.</p><div class="program-actions"><button id="reminder-button" class="program-button" type="button">Enable daily reminder</button><button id="install-app-btn" class="primary-button" style="display: none; margin-top: 10px;" type="button">📱 Download App</button><button id="review-button" class="program-button secondary" type="button">Leave a review</button></div><p id="reminder-status" class="ai-summary" hidden></p></div></section><section><h2 class="zones-title">6-Zone Breakdown <span class="zone-info" tabindex="0">?<span>These bars compare left/right landmark balance. A higher number means more symmetric geometry in that zone, not attractiveness or a medical grade.</span></span></h2>
-          <div class="bar-row"><span class="bar-label">Eye level</span><div class="bar-track"><div class="bar-fill" id="bar-eyes"></div></div><span class="badge" id="badge-eyes">Good</span><span class="bar-val" id="val-eyes">0%</span></div><div class="bar-row"><span class="bar-label">Nose deviation</span><div class="bar-track"><div class="bar-fill" id="bar-nose"></div></div><span class="badge" id="badge-nose">Good</span><span class="bar-val" id="val-nose">0%</span></div><div class="bar-row"><span class="bar-label">Mouth parity</span><div class="bar-track"><div class="bar-fill" id="bar-mouth"></div></div><span class="badge" id="badge-mouth">Good</span><span class="bar-val" id="val-mouth">0%</span></div><div class="bar-row"><span class="bar-label">Jaw angle</span><div class="bar-track"><div class="bar-fill" id="bar-jaw"></div></div><span class="badge" id="badge-jaw">Good</span><span class="bar-val" id="val-jaw">0%</span></div><div class="bar-row"><span class="bar-label">Brow arch</span><div class="bar-track"><div class="bar-fill" id="bar-brows"></div></div><span class="badge" id="badge-brows">Good</span><span class="bar-val" id="val-brows">0%</span></div><div class="bar-row"><span class="bar-label">Cheek width</span><div class="bar-track"><div class="bar-fill" id="bar-cheeks"></div></div><span class="badge" id="badge-cheeks">Good</span><span class="bar-val" id="val-cheeks">0%</span></div>
-        </section></div>
-        <div class="harmony-report">
-  <div class="primary-analysis-row">
-    <div class="primary-tile"><span class="tile-label">Face Shape</span><h2 id="ui-face-shape" class="tile-value" style="color: #fff;">--</h2></div>
-    <div class="primary-tile"><span class="tile-label">Jaw / Lower Face</span><h2 id="ui-jawline-score" class="tile-value" style="color: #00e5ff;">--</h2></div>
-    <div class="primary-tile"><span class="tile-label">Asymmetry Score</span><h2 id="ui-asymmetry-score" class="tile-value" style="color: #b829ff;">--%</h2></div>
-  </div>
-  <h3 class="zones-title" style="text-align: center; margin-bottom: 20px;">Your Facial Harmony Report</h3>
-  <div class="overall-verdict-container">
-    <div class="score-circle"><span id="overall-score-val">--%</span></div>
-    <h2 id="overall-verdict-text" style="color: #00e5ff; font-size: 1.5rem; margin-bottom: 5px;">Calculating...</h2>
-    <p style="color: #a0abc0; font-size: 0.95rem;">Based on your 6-zone facial symmetry and proportions.</p>
-  </div>
-  <div class="harmony-details-grid">
-    <div class="harmony-legend"><h4>Score Scale</h4><div class="legend-item"><span class="dot excellent"></span> <strong>90-100%:</strong> Excellent</div><div class="legend-item"><span class="dot good"></span> <strong>75-89%:</strong> Good</div><div class="legend-item"><span class="dot fair"></span> <strong>50-74%:</strong> Fair</div><div class="legend-item"><span class="dot needs-work"></span> <strong>0-49%:</strong> Needs Work</div></div>
-    <div class="harmony-glossary"><h4>What Your Metrics Mean</h4><div class="glossary-grid"><div><strong>Eye Level:</strong> Horizontal balance of your eye corners.</div><div><strong>Nose Deviation:</strong> Offset of the nose tip from the face midline.</div><div><strong>Mouth Parity:</strong> Vertical balance of your mouth corners.</div><div><strong>Jaw Angle:</strong> Left/right balance of the lower jaw.</div><div><strong>Brow Arch:</strong> Vertical balance of the eyebrows.</div><div><strong>Cheek Width:</strong> Left/right balance of the cheek landmarks.</div></div></div>
-  </div>
-</div>
+        <section class="report" aria-labelledby="report-title">
+          <header class="report-header">
+            <div class="report-heading">
+              <p class="eyebrow">Debloat &middot; Capture Analysis</p>
+              <h1 id="report-title" class="report-title">Facial Analysis Report</h1>
+              <p class="report-subtitle">A geometric read of your latest scan. These are landmark observations, not attractiveness, beauty, or medical ratings.</p>
+              <p class="report-intro" id="ui-summary">Loading summary...</p>
+            </div>
+            <div class="report-meta">
+              <span class="meta-chip" id="report-scan-date">Scan date unavailable</span>
+              <span class="meta-chip meta-quality" id="report-scan-quality" data-tone="unavailable">No validated scan</span>
+            </div>
+          </header>
+
+          <section class="consistency-card" id="consistency-card" data-tone="unavailable" aria-labelledby="overall-verdict-text">
+            <div class="consistency-ring" role="img" aria-label="Experimental capture-quality indicator">
+              <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="ring-gradient" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#00e5ff"></stop>
+                    <stop offset="100%" stop-color="#b829ff"></stop>
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+                <circle id="overall-ring" class="ring-progress" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="ring-center">
+                <span id="overall-score-val" class="ring-value">--%</span>
+                <span class="ring-caption">capture quality</span>
+              </div>
+            </div>
+            <div class="consistency-copy">
+              <p class="consistency-eyebrow">Experimental capture-quality indicator</p>
+              <h2 id="overall-verdict-text" class="consistency-title">Calculating&hellip;</h2>
+              <p id="overall-verdict-desc" class="consistency-desc">Reading your validated landmark data&hellip;</p>
+              <p class="consistency-note">Derived from bilateral landmark balance measured against fixed geometric tolerances. It is not a beauty, attractiveness, facial-symmetry, or medical score, and those tolerances are not clinically validated.</p>
+              <div class="band-legend" aria-label="Experimental measurement consistency bands">
+                <div class="band-bar" aria-hidden="true">
+                  <span class="band-seg variable"></span><span class="band-seg moderate"></span><span class="band-seg good"></span><span class="band-seg high"></span>
+                </div>
+                <div class="band-labels">
+                  <span><span class="band-range">0&ndash;49</span> Variable</span><span><span class="band-range">50&ndash;74</span> Moderate</span><span><span class="band-range">75&ndash;89</span> Good</span><span><span class="band-range">90&ndash;100</span> High</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="scan-summary-strip" aria-label="Scan summary">
+            <div class="summary-tile"><span class="summary-label">Face shape</span><strong id="ui-face-shape" class="summary-value">--</strong></div>
+            <div class="summary-tile"><span class="summary-label">Jaw / lower face</span><strong id="ui-jawline-score" class="summary-value">--</strong></div>
+            <div class="summary-tile"><span class="summary-label">Landmark asymmetry</span><strong id="ui-asymmetry-score" class="summary-value">--</strong></div>
+            <div class="summary-tile"><span class="summary-label">Jaw-to-cheek ratio</span><strong id="ui-jawline" class="summary-value">--</strong></div>
+          </section>
+
+          <section class="metrics-section" aria-labelledby="metrics-title">
+            <div class="section-head">
+              <div>
+                <h2 id="metrics-title" class="section-title">Facial metrics</h2>
+                <p class="section-subtitle">Bilateral landmark balance from your validated capture. Each value is experimental and geometry-based.</p>
+              </div>
+              <p id="ai-insight" class="section-insight" hidden></p>
+            </div>
+            <div class="metrics-grid">
+              <article class="metric-card" data-zone="eyes">
+                <div class="metric-top"><h3 class="metric-name">Eye Level</h3><span class="metric-badge badge" id="badge-eyes">Not available</span></div>
+                <p class="metric-value" id="val-eyes">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-eyes"></span></div>
+                <p class="metric-desc">Relative vertical alignment of corresponding eye landmarks.</p>
+              </article>
+              <article class="metric-card" data-zone="nose">
+                <div class="metric-top"><h3 class="metric-name">Nose Deviation</h3><span class="metric-badge badge" id="badge-nose">Not available</span></div>
+                <p class="metric-value" id="val-nose">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-nose"></span></div>
+                <p class="metric-desc">Measured offset of the nose landmark from the estimated facial midline.</p>
+              </article>
+              <article class="metric-card" data-zone="mouth">
+                <div class="metric-top"><h3 class="metric-name">Mouth Parity</h3><span class="metric-badge badge" id="badge-mouth">Not available</span></div>
+                <p class="metric-value" id="val-mouth">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-mouth"></span></div>
+                <p class="metric-desc">Relative vertical alignment of the mouth corners.</p>
+              </article>
+              <article class="metric-card" data-zone="jaw">
+                <div class="metric-top"><h3 class="metric-name">Jaw Symmetry</h3><span class="metric-badge badge" id="badge-jaw">Not available</span></div>
+                <p class="metric-value" id="val-jaw">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-jaw"></span></div>
+                <p class="metric-desc">Left-right balance of the lower-jaw landmarks around the estimated midline.</p>
+              </article>
+              <article class="metric-card" data-zone="brows">
+                <div class="metric-top"><h3 class="metric-name">Brow Alignment</h3><span class="metric-badge badge" id="badge-brows">Not available</span></div>
+                <p class="metric-value" id="val-brows">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-brows"></span></div>
+                <p class="metric-desc">Relative vertical alignment of corresponding brow landmarks.</p>
+              </article>
+              <article class="metric-card" data-zone="cheeks">
+                <div class="metric-top"><h3 class="metric-name">Cheek Proportions</h3><span class="metric-badge badge" id="badge-cheeks">Not available</span></div>
+                <p class="metric-value" id="val-cheeks">Not available</p>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-cheeks"></span></div>
+                <p class="metric-desc">Left-right balance of the cheek landmarks relative to the estimated midline.</p>
+              </article>
+            </div>
+          </section>
+
+          <details class="glossary" open>
+            <summary class="glossary-summary">
+              <span>Understanding these measurements</span>
+              <span class="glossary-hint">Definitions</span>
+            </summary>
+            <div class="glossary-grid">
+              <div class="glossary-card"><span class="glossary-term">Eye Level</span><p>Describes the relative vertical alignment of corresponding eye landmarks.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Nose Deviation</span><p>Describes the measured offset of the nose landmark relative to the estimated facial midline.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Mouth Parity</span><p>Describes the relative alignment of the mouth corners.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Jaw Symmetry</span><p>Describes the measured left-right balance of the lower-jaw landmarks around the estimated midline.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Brow Alignment</span><p>Describes the relative vertical alignment of corresponding brow landmarks.</p></div>
+              <div class="glossary-card"><span class="glossary-term">Cheek Proportions</span><p>Describes the left-right balance of cheek landmarks relative to the estimated midline.</p></div>
+            </div>
+            <p class="glossary-note">All values describe geometric landmark consistency from a 2D camera view. They are not attractiveness, beauty, facial-symmetry, or medical scores.</p>
+          </details>
+
+          <div class="program-panel">
+            <div class="program-head">
+              <div><span class="program-label">Your programme</span><strong id="program-duration">Planning your schedule...</strong></div>
+              <div class="countdown-box"><span>Days remaining</span><strong id="days-remaining">--</strong></div>
+            </div>
+            <p id="program-status">Your daily plan will be ready shortly.</p>
+            <div class="program-actions">
+              <button id="reminder-button" class="program-button" type="button">Enable daily reminder</button>
+              <button id="install-app-btn" class="program-button secondary" style="display: none;" type="button">Download App</button>
+              <button id="review-button" class="program-button secondary" type="button">Leave a review</button>
+            </div>
+            <p id="reminder-status" class="ai-summary" hidden></p>
+          </div>
+        </section>
 <div class="routine-section"><div class="visualizer-container"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/><path id="forehead" d="M27 27 Q50 18 73 27"/><path id="neck" d="M32 105 L32 118 M68 105 L68 118"/></svg><p>Hover over exercises to see targeted zones.</p></div><div class="routine-content-wrapper" style="flex-grow:1;"><div id="day-tabs" style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;"></div><div id="exercise-container"></div></div></div>
       </div>
     </section>
@@ -271,6 +547,10 @@
       showFaceMotion(routine.days[0]?.exercises?.[0]?.zone || "cheek");
       document.getElementById("loading").hidden = true;
       document.getElementById("content").hidden = false;
+      // Re-render once the report is visible so the ring loads with its animation.
+      const ringValue = document.getElementById("overall-score-val");
+      if (ringValue) delete ringValue.dataset.value;
+      if (typeof renderAnalysisScorecard === "function") renderAnalysisScorecard();
     });
   </script>
 </body>

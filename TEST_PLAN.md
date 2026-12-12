@@ -8,7 +8,16 @@ node --test guided-scan-tests.mjs
 node --test coach-tests.mjs
 node --test voice-coach-tests.mjs
 node --test scan-ui-tests.mjs
+node --test results-ui-tests.mjs
 ```
+
+`results-ui-tests.mjs` statically verifies the results-page report redesign: the
+header title, subtitle, scan date and quality chips, removal of the old symmetry
+bar and harmony markup, the circular SVG capture-quality ring and its animation,
+the explicit "not beauty/attractiveness/medical" disclosure, the six required
+metric cards with "Not available" defaults, the 3/2/1-column responsive grid,
+the expandable glossary cards, and the renderer's use of real validated scan
+data without invented values.
 
 `voice-coach-tests.mjs` covers the pure voice-coach module with a fake speech
 adapter: duration estimation, English-voice selection and fallback, unsupported
