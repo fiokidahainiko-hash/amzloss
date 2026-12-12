@@ -207,7 +207,7 @@ face verification -> 15-second preparation countdown -> spoken briefing ->
   NORMAL guidance), per-warning cooldowns, de-duplication, stage cancellation,
   voice selection, duration estimates, and the briefing/countdown scripts. The
   browser `speechSynthesis` adapter lives in `app.js`.
-- Voice is initialised from the "Begin Guided Scan" click, before the camera
+- Voice is initialised from the "Start Face Scan" click, before the camera
   request, because browsers require a user gesture to unlock audio. A short
   confirmation is spoken and its end/error is observed; failures show an honest
   error with a retry button and captions-only guidance.
@@ -222,3 +222,72 @@ face verification -> 15-second preparation countdown -> spoken briefing ->
   current stage instruction. There is intentionally no mute toggle.
 
 Remaining device limitations are documented in `TEST_PLAN.md`.
+
+## Phase 1 implementation — preparation UX and always-on voice
+
+### Root causes found in the existing implementation
+
+1. The preparation overlay was only opened *after* camera, model, and face
+   verification, so entering `scan.html` showed no preparation screen.
+2. The overlay had only three tips and no required subtitle, five-rule layout, or
+   in-overlay start action.
+3. The briefing and several stage/quality/completion lines were paraphrased
+   rather than the required copy.
+4. The final 3-2-1 used `Promise.race` with hard timeouts, so slow speech could be
+   cut off mid-word.
+5. The scan header set "Voice coach active" unconditionally, even when
+   `voiceReady` was false.
+6. A camera/model failure left the overlay covering the error, there was no
+   preparation-level voice retry, and rapid taps could start two sessions.
+
+### Changes
+
+- `scan.html` — preparation screen now contains the exact subtitle, the five
+  required rules (lighting, camera stability, head position, face position,
+  follow instructions), the countdown ring, a preparation voice status and retry,
+  and the **Start Face Scan** action. The scan header shows **Voice guidance ON**
+  and the replay control reads **Replay current instruction**.
+- `app.js` — the preparation intro opens immediately on entry; the overlay has
+  `intro` / `loading` / `counting` modes; camera/model progress is mirrored into
+  the overlay; voice state is reported honestly; a single start guard prevents
+  duplicate sessions; the final 3-2-1 awaits real utterance completion plus a
+  minimum visual beat; completion uses the exact required sentence; failures
+  close the overlay so the camera error and retry are visible.
+- `voice-coach.mjs` / `voice-coach.js` — exact briefing, stage, quality, and
+  completion copy; `COMPLETION_MESSAGE` exposed to the app; browser build kept in
+  sync.
+- `guided-scan.mjs` / `guided-scan.js` — the right and blink stage lines and the
+  too-dark instruction now match the required copy.
+- `style-v2.css` — preparation rules, subtitle, voice status/error, countdown
+  panel, mode transitions, and responsive styles.
+- `sw.js` — cache bumped to `debloat-v6` so the updated voice build is fetched.
+- `scan-ui-tests.mjs`, `voice-coach-tests.mjs` — new preparation, honesty,
+  countdown, copy, and sync coverage.
+- `guided-scan-tests.mjs` — asserts the engine's stage instructions match the
+  required spoken copy.
+- `TEST_PLAN.md` — Phase 1 automated coverage and four-device manual checklist.
+
+### Backups
+
+Created before editing (untracked): `*.bak-20261212-phase1` for `app.js`,
+`scan.html`, `voice-coach.mjs`, `voice-coach.js`, `guided-scan.mjs`,
+`guided-scan.js`, `style-v2.css`, `scan-ui-tests.mjs`, `voice-coach-tests.mjs`,
+`guided-scan-tests.mjs`, `sw.js`, `TEST_PLAN.md`, and `GUIDED_SCAN_REPORT.md`.
+
+### Test result
+
+All six deterministic suites pass: 103 tests, 0 failures. This is static and
+unit coverage only; it does not prove real audio playback, camera accuracy, or
+permission behaviour on hardware.
+
+### Remaining browser limitations
+
+- The page cannot override the device mute switch, system volume, or a missing
+  speech service.
+- Voice availability, voice quality, and `voiceschanged` timing vary by browser
+  and OS.
+- iOS Safari requires the speech unlock to happen inside the user gesture; the
+  Start Face Scan tap is used for that, but a browser may still refuse speech.
+- When speech is unavailable the scan continues with synchronized captions and
+  an honest "Voice unavailable" state, never a false "Voice guidance ON".
+

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   BRIEFING_SEGMENTS,
+  COMPLETION_MESSAGE,
   COUNTDOWN_WORDS,
   QUALITY_MESSAGES,
   STAGE_INSTRUCTIONS,
@@ -193,11 +194,43 @@ test("priority ordering: high warnings drain before queued normal guidance", () 
 
 test("briefing and countdown scripts are complete", () => {
   assert.ok(BRIEFING_SEGMENTS.length >= 8);
+  assert.deepEqual(BRIEFING_SEGMENTS, [
+    "Welcome to your Debloat facial scan.",
+    "Before we begin, please listen carefully.",
+    "First, find a well-lit environment. Good lighting is important because it helps the camera capture your facial features clearly.",
+    "Make sure the light falls evenly on your face. Avoid standing with a bright light directly behind you.",
+    "Next, keep your phone steady and position your face inside the scanning guide.",
+    "Please avoid unnecessary head movements. Only turn your head when I specifically instruct you to do so.",
+    "Keep your face visible and follow every instruction carefully.",
+    "Do not rush the movements.",
+    "Your lighting, positioning and cooperation help us obtain better-quality measurements.",
+    "Your scan is about to begin. Get ready!"
+  ]);
   assert.deepEqual(COUNTDOWN_WORDS, ["Three.", "Two.", "One.", "Let's begin!"]);
   for (const id of ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]) {
     assert.ok(STAGE_INSTRUCTIONS[id] && STAGE_INSTRUCTIONS[id].length > 10);
   }
   assert.equal(VOICE_PRIORITY.HIGH > VOICE_PRIORITY.NORMAL, true);
+});
+
+test("stage instructions match the required spoken copy", () => {
+  assert.equal(STAGE_INSTRUCTIONS.frontInitial, "Look directly at the camera. Keep your head straight and your face relaxed.");
+  assert.equal(STAGE_INSTRUCTIONS.left, "Slowly turn your head to your left. Hold that position while we capture your face.");
+  assert.equal(STAGE_INSTRUCTIONS.right, "Now slowly turn your head to your right.");
+  assert.equal(STAGE_INSTRUCTIONS.blink, "Look forward and blink naturally once.");
+  assert.equal(STAGE_INSTRUCTIONS.smile, "Give the camera a gentle natural smile.");
+  assert.equal(STAGE_INSTRUCTIONS.frontFinal, "Return your head to the center and relax your face.");
+  assert.equal(COMPLETION_MESSAGE, "Excellent! Your facial captures are complete. We are now analyzing your measurements.");
+});
+
+test("quality lines match the required spoken copy", () => {
+  assert.equal(QUALITY_MESSAGES["too-far"], "Move a little closer to the camera.");
+  assert.equal(QUALITY_MESSAGES["too-close"], "Move slightly farther away.");
+  assert.equal(QUALITY_MESSAGES["off-centre"], "Please center your face inside the scanning guide.");
+  assert.equal(QUALITY_MESSAGES["too-dark"], "Your face is too dark. Please move to a brighter area.");
+  assert.equal(QUALITY_MESSAGES["too-fast"], "Slow down. Make the movement gently.");
+  assert.equal(QUALITY_MESSAGES["tracking-lost"], "I lost track of your face. Please return to the scanning guide.");
+  assert.equal(QUALITY_MESSAGES["wrong-direction"], "Please turn in the direction shown on your screen.");
 });
 
 test("browser build stays in sync and exposes the coach API", () => {
@@ -207,8 +240,16 @@ test("browser build stays in sync and exposes the coach API", () => {
   new Function("window", source)(fakeWindow);
   const api = fakeWindow.DebloatVoiceCoach;
   assert.ok(api);
-  for (const name of ["createVoiceCoach", "estimateSpeechDuration", "selectEnglishVoice", "STAGE_INSTRUCTIONS", "QUALITY_MESSAGES", "BRIEFING_SEGMENTS", "COUNTDOWN_WORDS"]) {
+  for (const name of ["createVoiceCoach", "estimateSpeechDuration", "selectEnglishVoice", "STAGE_INSTRUCTIONS", "QUALITY_MESSAGES", "BRIEFING_SEGMENTS", "COUNTDOWN_WORDS", "COMPLETION_MESSAGE"]) {
     assert.ok(name in api, `browser build is missing ${name}`);
   }
   assert.equal(typeof api.createVoiceCoach, "function");
+  for (const line of [
+    ...BRIEFING_SEGMENTS,
+    ...Object.values(QUALITY_MESSAGES),
+    ...Object.values(STAGE_INSTRUCTIONS),
+    COMPLETION_MESSAGE
+  ]) {
+    assert.ok(source.includes(line), `browser build copy is out of sync: ${line}`);
+  }
 });

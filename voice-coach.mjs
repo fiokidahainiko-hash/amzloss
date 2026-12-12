@@ -24,9 +24,9 @@ export const DEFAULT_SPEECH_PITCH = 1;
 
 export const STAGE_INSTRUCTIONS = {
   frontInitial: "Look directly at the camera. Keep your head straight and your face relaxed.",
-  left: "Now slowly turn your head to your left. Hold that position while we capture your face.",
-  right: "Excellent. Now slowly turn your head to your right.",
-  blink: "Look directly at the camera and blink naturally once.",
+  left: "Slowly turn your head to your left. Hold that position while we capture your face.",
+  right: "Now slowly turn your head to your right.",
+  blink: "Look forward and blink naturally once.",
   smile: "Give the camera a gentle natural smile.",
   frontFinal: "Return your head to the center and relax your face."
 };
@@ -34,38 +34,42 @@ export const STAGE_INSTRUCTIONS = {
 export const QUALITY_MESSAGES = {
   "no-face": "I cannot clearly detect your face. Please position yourself inside the guide.",
   "multiple-faces": "Please make sure only one face is visible.",
-  "too-far": "Move a little closer.",
+  "too-far": "Move a little closer to the camera.",
   "too-close": "Move slightly farther away.",
   "too-dark": "Your face is too dark. Please move to a brighter area.",
   "too-bright": "The lighting is too strong. Please avoid direct light on your face.",
-  "off-centre": "Please move your face into the center of the scanning guide.",
+  "off-centre": "Please center your face inside the scanning guide.",
   "not-frontal": "Please face the camera directly.",
   roll: "Keep your head upright and level.",
   pitch: "Keep your head level, looking straight ahead.",
-  "wrong-direction": "You are turning the wrong way. Follow the direction on your screen.",
+  "wrong-direction": "Please turn in the direction shown on your screen.",
   "turn-more": "Turn a little further in the direction shown on your screen.",
   unstable: "Please hold still for a moment.",
   "eyes-closed": "Keep your eyes open and look at the camera.",
   "not-neutral": "Please relax your expression.",
   "blendshapes-unavailable": "This expression check is unavailable on this device.",
   blur: "The camera image is not clear. Please hold your phone steady.",
-  "tracking-lost": "I lost track of your face. Please return to the previous position.",
-  "too-fast": "Slow down. Please make the movement gently.",
+  "tracking-lost": "I lost track of your face. Please return to the scanning guide.",
+  "too-fast": "Slow down. Make the movement gently.",
   "frontal-inconsistency": "Please hold the same position while we repeat the final capture."
 };
 
 export const BRIEFING_SEGMENTS = [
   "Welcome to your Debloat facial scan.",
   "Before we begin, please listen carefully.",
-  "Find a well-lit environment. Make sure light falls evenly on your face. Avoid standing with a bright light directly behind you.",
-  "Keep your phone steady and position your face inside the scanning guide.",
-  "Please avoid unnecessary head movements. Only turn your head when the instructions specifically ask you to.",
-  "Keep your face visible and follow each voice instruction carefully.",
-  "Your positioning and lighting help us obtain better-quality measurements.",
+  "First, find a well-lit environment. Good lighting is important because it helps the camera capture your facial features clearly.",
+  "Make sure the light falls evenly on your face. Avoid standing with a bright light directly behind you.",
+  "Next, keep your phone steady and position your face inside the scanning guide.",
+  "Please avoid unnecessary head movements. Only turn your head when I specifically instruct you to do so.",
+  "Keep your face visible and follow every instruction carefully.",
+  "Do not rush the movements.",
+  "Your lighting, positioning and cooperation help us obtain better-quality measurements.",
   "Your scan is about to begin. Get ready!"
 ];
 
 export const COUNTDOWN_WORDS = ["Three.", "Two.", "One.", "Let's begin!"];
+
+export const COMPLETION_MESSAGE = "Excellent! Your facial captures are complete. We are now analyzing your measurements.";
 
 const finite = (value) => Number.isFinite(value);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));

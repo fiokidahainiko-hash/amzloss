@@ -59,7 +59,7 @@ const SCAN_STAGES = [
     kind: "turn",
     direction: 1,
     title: "Left",
-    instruction: "Now slowly turn your head to your left. Hold that position while we capture your face.",
+    instruction: "Slowly turn your head to your left. Hold that position while we capture your face.",
     requiredFrames: 8
   },
   {
@@ -67,14 +67,14 @@ const SCAN_STAGES = [
     kind: "turn",
     direction: -1,
     title: "Right",
-    instruction: "Excellent. Now slowly turn your head to your right.",
+    instruction: "Now slowly turn your head to your right.",
     requiredFrames: 8
   },
   {
     id: "blink",
     kind: "blink",
     title: "Blink",
-    instruction: "Look directly at the camera and blink naturally once.",
+    instruction: "Look forward and blink naturally once.",
     requiredFrames: 1
   },
   {
@@ -365,7 +365,7 @@ function assessCommon(frame, thresholds, geometry, pose, stage) {
     return { reason: "too-close", instruction: "Move slightly farther away.", tone: "warn" };
   }
   if (finite(frame.brightness) && frame.brightness < thresholds.minBrightness) {
-    return { reason: "too-dark", instruction: "Your face is too dark. Move toward a brighter area.", tone: "warn" };
+    return { reason: "too-dark", instruction: "Your face is too dark. Please move to a brighter area.", tone: "warn" };
   }
   if ((finite(frame.brightness) && frame.brightness > thresholds.maxBrightness) ||
       (finite(frame.clippedFraction) && frame.clippedFraction > thresholds.maxClippedFraction)) {

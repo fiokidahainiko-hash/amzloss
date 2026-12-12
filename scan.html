@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Complete your private facial scan for a personalized Debloat wellness routine.">
   <title>Debloat | Free Facial Analysis</title>
-  <link rel="stylesheet" href="style-v2.css?v=voice-coach-1">
+  <link rel="stylesheet" href="style-v2.css?v=voice-coach-2">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -30,15 +30,15 @@
 
       <div class="scan-layout">
         <div class="scan-stage">
-          <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Begin Guided Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
           <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
 
           <div id="camera-container" class="camera-panel" hidden>
             <div class="scan-step-header">
               <p id="scan-step-label" class="scan-step-label">Step 1 of 6 &middot; Front</p>
               <div class="scan-header-actions">
-                <span id="voice-status" class="voice-status" aria-live="polite">Voice coach active</span>
-                <button id="scan-replay" class="scan-replay" type="button">Replay instruction</button>
+                <span id="voice-status" class="voice-status is-on" aria-live="polite">Voice guidance ON</span>
+                <button id="scan-replay" class="scan-replay" type="button">Replay current instruction</button>
               </div>
             </div>
             <ol id="scan-stage-progress" class="scan-stage-progress" aria-label="Capture progress">
@@ -107,25 +107,70 @@
     </section>
   </main>
 
-  <div id="prep-overlay" class="prep-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="prep-title">
+  <div id="prep-overlay" class="prep-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="prep-title" data-mode="intro">
     <div class="prep-card">
       <p class="prep-eyebrow">Debloat guided scan</p>
       <h2 id="prep-title" class="prep-title">GET READY FOR YOUR FACE SCAN</h2>
-      <div class="prep-ring" role="img" aria-label="Preparation countdown">
-        <svg class="prep-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-          <circle class="prep-ring-track" cx="60" cy="60" r="52"></circle>
-          <circle id="prep-ring-progress" class="prep-ring-progress" cx="60" cy="60" r="52"></circle>
-        </svg>
-        <span id="prep-countdown" class="prep-countdown" aria-live="polite">15</span>
-      </div>
-      <p id="prep-status" class="prep-status" role="status" aria-live="polite">Listen to the guidance before we begin.</p>
-      <ul class="prep-tips">
-        <li>Well-lit room with even light on your face</li>
-        <li>Phone steady, face inside the guide</li>
-        <li>Only move when the voice asks you to</li>
+      <p class="prep-subtitle">Follow these simple instructions for better-quality facial measurements.</p>
+
+      <ul class="prep-rules">
+        <li class="prep-rule">
+          <span class="prep-rule-icon" aria-hidden="true">1</span>
+          <div class="prep-rule-body">
+            <p class="prep-rule-title">Lighting</p>
+            <p class="prep-rule-text">Find a well-lit environment. Make sure light falls evenly on your face.</p>
+          </div>
+        </li>
+        <li class="prep-rule">
+          <span class="prep-rule-icon" aria-hidden="true">2</span>
+          <div class="prep-rule-body">
+            <p class="prep-rule-title">Camera stability</p>
+            <p class="prep-rule-text">Keep your phone steady. Avoid unnecessary camera movement.</p>
+          </div>
+        </li>
+        <li class="prep-rule">
+          <span class="prep-rule-icon" aria-hidden="true">3</span>
+          <div class="prep-rule-body">
+            <p class="prep-rule-title">Head position</p>
+            <p class="prep-rule-text">Keep your head straight and your face relaxed. Only turn your head when instructed.</p>
+          </div>
+        </li>
+        <li class="prep-rule">
+          <span class="prep-rule-icon" aria-hidden="true">4</span>
+          <div class="prep-rule-body">
+            <p class="prep-rule-title">Face position</p>
+            <p class="prep-rule-text">Keep your entire face visible inside the scanning guide.</p>
+          </div>
+        </li>
+        <li class="prep-rule">
+          <span class="prep-rule-icon" aria-hidden="true">5</span>
+          <div class="prep-rule-body">
+            <p class="prep-rule-title">Follow instructions</p>
+            <p class="prep-rule-text">Listen to the voice coach and follow each step carefully.</p>
+          </div>
+        </li>
       </ul>
+
+      <div class="prep-countdown-panel">
+        <div class="prep-ring" role="img" aria-label="Preparation countdown">
+          <svg class="prep-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="prep-ring-track" cx="60" cy="60" r="52"></circle>
+            <circle id="prep-ring-progress" class="prep-ring-progress" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <span id="prep-countdown" class="prep-countdown" aria-live="polite">15</span>
+        </div>
+        <p id="prep-status" class="prep-status" role="status" aria-live="polite">Review these five steps, then tap Start Face Scan.</p>
+      </div>
+
+      <p id="prep-voice-status" class="prep-voice-status is-pending" role="status" aria-live="polite">Voice guidance ready</p>
+      <div id="prep-voice-error" class="prep-voice-error" hidden role="alert">
+        <p id="prep-voice-error-text">Spoken guidance could not start on this device. Every step stays on screen, and you can retry voice below.</p>
+        <button id="prep-voice-retry" class="secondary-button" type="button">Retry voice guidance</button>
+      </div>
+
+      <button id="prep-start" class="primary-button prep-start" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
       <button id="prep-cancel" class="secondary-button prep-cancel" type="button">Cancel and return to survey</button>
-      <p class="prep-note">Voice guidance stays on during the whole scan.</p>
+      <p class="prep-note">Your camera stays on this device. Voice guidance stays on throughout the scan.</p>
     </div>
   </div>
 

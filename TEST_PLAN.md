@@ -88,3 +88,60 @@ Manual or integration testing remains required for:
 - Web Speech is not guaranteed during background tabs. The coach pauses on
   hidden pages and re-announces the current stage when the page returns.
 
+## Phase 1 — preparation screen, countdown, and always-on coach
+
+`scan-ui-tests.mjs` additionally verifies the preparation screen appears on
+entry, the exact subtitle and five rules, the in-overlay **Start Face Scan**
+action, the preparation voice status and retry, the double-start guard, the
+15-second minimum, that the final 3-2-1 waits for real utterance completion, that
+camera/model failures hide the overlay so the error is visible, and that the
+header never claims "Voice guidance ON" when speech is unavailable.
+
+`voice-coach-tests.mjs` additionally verifies the exact briefing, stage,
+quality, and completion copy, and that the generated browser build contains the
+same strings.
+
+### Manual device checklist (Phase 1)
+
+Run every item on **Android Chrome**, **iPhone Safari**, **desktop Chrome**, and
+**Microsoft Edge**. Automated tests do not prove real audio playback, camera
+accuracy, or browser permission behaviour.
+
+1. Complete the survey. Confirm `scan.html` shows the preparation screen
+   immediately with the exact subtitle and five rules.
+2. Tap **Start Face Scan**. Confirm a real spoken confirmation starts from the
+   tap (not later), then camera permission is requested.
+3. Confirm the preparation status updates while the camera and face model load,
+   and that no stage capture begins during loading.
+4. Allow the camera. Confirm the briefing starts only after the model is ready
+   and a face is detected (or after the documented verification timeout).
+5. Listen to the full briefing. Confirm every required sentence is heard in
+   order and that the visible countdown never cuts it off.
+6. Confirm the final **Three. Two. One. Let's begin!** finishes before the first
+   stage instruction. Stage 1 must not begin on a partially spoken countdown.
+7. Confirm the scan header shows **Voice guidance ON** only when speech actually
+   worked, and stays on through all six stages.
+8. Deny the microphone, or block speech, and repeat. Confirm an honest error
+   appears, captions remain usable, a voice retry is offered, and the header does
+   not falsely say voice is ON.
+9. During the scan, trigger off-centre, too-far, too-dark, and fast-turn
+   conditions. Confirm the matching spoken warning and caption, without several
+   warnings talking over each other.
+10. Confirm **Perfect! This position has been captured.** is heard only when the
+    engine actually accepts a stage.
+11. Use **Replay current instruction** and confirm it restarts the current stage
+    line instead of stacking duplicates.
+12. Background and foreground the app mid-scan. Confirm voice pauses and resumes
+    without losing the current stage.
+13. Complete the scan and confirm the exact completion line plays:
+    "Excellent! Your facial captures are complete. We are now analyzing your
+    measurements."
+14. Deny camera access or disconnect the camera. Confirm the preparation overlay
+    closes and the camera error plus retry action are visible.
+15. Double-tap **Start Face Scan** quickly. Confirm only one camera/speech
+    session starts.
+16. Check the preparation and scanning layouts at phone, tablet, and desktop
+    widths, including landscape, and confirm the live preview stays aligned after
+    preparation.
+
+

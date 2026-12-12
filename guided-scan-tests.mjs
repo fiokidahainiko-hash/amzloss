@@ -115,6 +115,14 @@ function rig() {
 test("algorithm version and stage order match the guided capture contract", () => {
   assert.equal(ALGORITHM_VERSION, "3.0.0");
   assert.deepEqual(SCAN_STAGES.map((stage) => stage.id), ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]);
+  assert.deepEqual(SCAN_STAGES.map((stage) => stage.instruction), [
+    "Look directly at the camera. Keep your head straight and your face relaxed.",
+    "Slowly turn your head to your left. Hold that position while we capture your face.",
+    "Now slowly turn your head to your right.",
+    "Look forward and blink naturally once.",
+    "Give the camera a gentle natural smile.",
+    "Return your head to the center and relax your face."
+  ]);
 });
 
 test("computes face geometry from normalized landmarks", () => {
