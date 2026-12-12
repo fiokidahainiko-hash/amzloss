@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Free facial debloat analysis designed with privacy in mind. Learn how to reduce visible puffiness naturally with a browser-first experience.">
+  <meta name="description" content="Free facial debloat analysis. Camera frames stay on your device; survey answers and derived scan measurements are used only to generate your routine.">
   <title>Debloat | Free Facial Analysis</title>
-  <link rel="stylesheet" href="style-v2.css?v=8e44311">
+  <link rel="stylesheet" href="style-v2.css?v=home-refine-1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
@@ -18,13 +18,13 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
   <script src="app.js" defer></script>
 </head>
-<body>
+<body class="home-page">
   <main>
     <section class="hero" aria-labelledby="hero-title">
       <nav class="site-nav" aria-label="Main navigation">
-        <a class="brand" href="index.html" aria-label="Debloat home" style="display: flex; align-items: center; text-decoration: none;">
-          <img src="./assets/icon-192x192.png" alt="Debloat Logo" style="height: 32px; width: 32px; margin-right: 10px; border-radius: 8px;">
-          <span style="color: #ffffff; font-size: 1.5rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span>
+        <a class="brand home-brand" href="index.html" aria-label="Debloat home">
+          <img class="home-brand-mark" src="./assets/icon-192x192.png" alt="" width="32" height="32">
+          <span class="home-brand-name">debloat<span class="brand-dot">.</span></span>
         </a>
         <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
       </nav>
@@ -33,8 +33,18 @@
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Face wellness, simplified</p>
         <h1 id="hero-title">Analyze your face.<br><span>Debloat naturally.</span></h1>
         <p class="hero-copy">Discover the everyday habits that may contribute to facial puffiness and get simple, personalized guidance to help you feel refreshed.</p>
-        <p class="privacy-note"><span class="lock-icon" aria-hidden="true">⌁</span> 100% free &middot; Runs locally in your browser &middot; Your face stays private</p>
-        <button class="primary-button" id="start-analysis" type="button">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+
+        <div class="hero-actions">
+          <button class="primary-button" id="start-analysis" type="button">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <p class="privacy-note">
+            <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <rect x="4.5" y="10" width="15" height="10" rx="2.5"></rect>
+              <path d="M8 10V7.5a4 4 0 0 1 8 0V10"></path>
+            </svg>
+            <span>100% free &middot; Camera frames stay on your device</span>
+          </p>
+          <p class="privacy-disclosure">Survey answers and derived scan measurements are sent only to generate your routine.</p>
+        </div>
       </div>
 
       <div class="hero-orbit orbit-one" aria-hidden="true"></div>
@@ -61,7 +71,7 @@
         <article class="feature-card card-purple">
           <div class="card-topline"><span class="step-number">02</span><span class="card-icon icon-scan" aria-hidden="true">◌</span></div>
           <h3>Scan your face</h3>
-          <p>Use your camera for a quick, private visual check that stays on your device.</p>
+          <p>Use your camera for a quick visual check. Frames stay on your device.</p>
           <span class="card-accent" aria-hidden="true"></span>
         </article>
 
@@ -75,12 +85,12 @@
     </section>
   </main>
 
-  <footer class="site-footer" style="padding: 40px 20px; border-top: 1px solid #2a3449; text-align: left; margin-top: 60px;">
-    <a class="brand" href="index.html" aria-label="Debloat home" style="display: inline-flex; align-items: center; text-decoration: none; margin-bottom: 10px;">
-      <img src="./assets/icon-192x192.png" alt="Debloat Logo" style="height: 24px; width: 24px; margin-right: 8px; border-radius: 6px;">
-      <span style="color: #ffffff; font-size: 1.2rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span>
+  <footer class="site-footer home-footer">
+    <a class="brand home-footer-brand" href="index.html" aria-label="Debloat home">
+      <img class="home-footer-mark" src="./assets/icon-192x192.png" alt="" width="24" height="24">
+      <span class="home-footer-name">debloat<span class="brand-dot">.</span></span>
     </a>
-    <p style="color: #a0abc0; font-size: 0.9rem; margin: 0;">Wellness insights, thoughtfully private.</p>
+    <p>Wellness insights, thoughtfully private.</p>
   </footer>
 
   <div class="auth-modal" id="auth-modal" hidden>
@@ -125,7 +135,7 @@
           <button class="auth-submit" id="auth-submit" type="submit">Continue <span aria-hidden="true">&#8594;</span></button>
         </form>
 
-        <p class="auth-privacy">We prioritize your privacy. Your facial data is never sold or shared.</p>
+        <p class="auth-privacy">Camera frames stay on your device. Survey answers and derived scan measurements are used only to generate your routine.</p>
       </div>
     </section>
   </div>
