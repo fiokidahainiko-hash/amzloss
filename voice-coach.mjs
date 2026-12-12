@@ -11,8 +11,10 @@
  *   {
  *     supported: boolean,
  *     getVoices(): SpeechSynthesisVoice[],
- *     speak({ text, rate, pitch, voice, onend, onerror }): void,
+ *     speak({ text, rate, pitch, voice, onstart, onend, onerror }): void,
  *     cancel(): void,
+ *     isPaused(): boolean,
+ *     resume(): void,
  *     addVoicesChangedListener(callback): () => void
  *   }
  */
@@ -126,6 +128,7 @@ export function createVoiceCoach(options = {}) {
   let stopped = false;
   let initialized = false;
   let sequenceToken = 0;
+  let lastAttempt = null;
 
   const supported = Boolean(speech && speech.supported !== false);
 
@@ -136,7 +139,10 @@ export function createVoiceCoach(options = {}) {
       log("getVoices-failed", error);
       voices = [];
     }
-    if (voices.length) selectedVoice = selectEnglishVoice(voices);
+    if (voices.length) {
+      const chosen = selectEnglishVoice(voices);
+      if (chosen) selectedVoice = chosen;
+    }
     return voices;
   }
 
@@ -149,9 +155,11 @@ export function createVoiceCoach(options = {}) {
     return new Promise((resolve) => {
       let settled = false;
       let unsubscribe = null;
+      let timer = null;
       const finish = () => {
         if (settled) return;
         settled = true;
+        if (timer) clearTimeout(timer);
         try { unsubscribe?.(); } catch (error) { /* ignore */ }
         refreshVoices();
         resolve(voices);
@@ -161,7 +169,7 @@ export function createVoiceCoach(options = {}) {
       } catch (error) {
         log("voiceschanged-failed", error);
       }
-      setTimeout(finish, Math.max(200, timeoutMs));
+      timer = setTimeout(finish, Math.max(200, timeoutMs));
     });
   }
 
@@ -217,10 +225,12 @@ export function createVoiceCoach(options = {}) {
   }
 
   function cancelCurrent() {
+    const wasBlocking = Boolean(current && String(current.key).startsWith("blocking:"));
     generation += 1;
     if (current && current.timer) clearTimeout(current.timer);
     if (current && typeof current.resolve === "function") current.resolve(false);
     current = null;
+    if (wasBlocking && lastAttempt) lastAttempt.cancelled = true;
     try { speech?.cancel?.(); } catch (error) { log("cancel-failed", error); }
   }
 
@@ -327,41 +337,130 @@ export function createVoiceCoach(options = {}) {
   }
 
   /**
-   * Speak one line and resolve when it ends. Bypasses the queue; used for the
-   * preparation briefing and countdown where ordering is fixed. Resolves false
-   * on unsupported speech, error, cancellation, or a safety timeout.
+   * Speak one line and resolve when it genuinely ends. Bypasses the queue; used
+   * for the preparation briefing, countdown, and the real playback test.
+   *
+   * Resolution rules:
+   * - true only after the browser fires `onend`.
+   * - false on unsupported speech, an utterance error, cancellation, or a
+   *   generous safety timeout.
+   * - The safety timeout never calls cancel(); it only reports that completion
+   *   or start never arrived, so it cannot cut a playing utterance short.
    */
   function speakBlocking(text, { maxMs = null } = {}) {
-    if (!supported || stopped) return Promise.resolve(false);
     const clean = String(text || "").trim();
-    if (!clean) return Promise.resolve(false);
-    cancelCurrent();
-    clearQueue();
+    if (!supported || stopped) {
+      lastAttempt = {
+        text: clean,
+        requested: false,
+        started: false,
+        ended: false,
+        completed: false,
+        cancelled: false,
+        error: supported ? "stopped" : "unsupported",
+        voice: selectedVoice ? selectedVoice.name : null
+      };
+      return Promise.resolve(false);
+    }
+    if (!clean) {
+      lastAttempt = {
+        text: clean,
+        requested: false,
+        started: false,
+        ended: false,
+        completed: false,
+        cancelled: false,
+        error: "empty-text",
+        voice: selectedVoice ? selectedVoice.name : null
+      };
+      return Promise.resolve(false);
+    }
+
+    // Only cancel when there is actually something active or queued. Calling
+    // speechSynthesis.cancel() immediately before the first utterance can make
+    // some browsers silently drop that utterance.
+    if (current || queue.length) {
+      cancelCurrent();
+      clearQueue();
+    }
+
     const myGeneration = generation;
+    const requestedAt = now();
+    const attempt = {
+      text: clean,
+      requested: true,
+      started: false,
+      ended: false,
+      completed: false,
+      cancelled: false,
+      error: null,
+      voice: selectedVoice ? selectedVoice.name : null,
+      voiceLang: selectedVoice ? selectedVoice.lang : null,
+      startedAtMs: null,
+      completedAtMs: null
+    };
+    lastAttempt = attempt;
+
     return new Promise((resolve) => {
       let settled = false;
-      const done = (ok) => {
+      const done = (ok, extra = {}) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        attempt.completed = ok;
+        Object.assign(attempt, extra);
+        if (ok) attempt.completedAtMs = now() - requestedAt;
         if (current && current.resolve === done) current = null;
         resolve(ok);
       };
-      const timer = setTimeout(() => done(false), finite(maxMs) ? maxMs : (estimateSpeechDuration(clean) * 1000) + 4500);
-      current = { text: clean, priority: VOICE_PRIORITY.HIGH, key: `blocking:${sequenceToken += 1}`, stageId: "prep", resolve: done };
-      if (generation !== myGeneration) return;
+      const safetyMs = finite(maxMs)
+        ? maxMs
+        : Math.max(8000, (estimateSpeechDuration(clean) * 1000 * 1.7) + 5000);
+      const timer = setTimeout(() => {
+        log("blocking-timeout", { text: clean, started: attempt.started });
+        done(false, { error: attempt.started ? "completion-timeout" : "start-timeout" });
+      }, safetyMs);
+      current = {
+        text: clean,
+        priority: VOICE_PRIORITY.HIGH,
+        key: `blocking:${sequenceToken += 1}`,
+        stageId: "prep",
+        resolve: done
+      };
+      if (generation !== myGeneration) {
+        done(false, { error: "cancelled", cancelled: true });
+        return;
+      }
       try {
         speech.speak({
           text: clean,
           rate,
           pitch,
           voice: selectedVoice,
-          onend: () => done(true),
-          onerror: (error) => { log("blocking-error", error); done(false); }
+          onstart: () => {
+            attempt.started = true;
+            attempt.startedAtMs = now() - requestedAt;
+          },
+          onend: () => {
+            attempt.ended = true;
+            done(true);
+          },
+          onerror: (error) => {
+            const reason = typeof error === "string"
+              ? error
+              : (error?.error || error?.message || "speech-error");
+            attempt.error = reason;
+            log("blocking-error", { text: clean, reason });
+            done(false, {
+              error: reason,
+              cancelled: /cancel|interrupt/i.test(reason)
+            });
+          }
         });
       } catch (error) {
+        attempt.error = error?.message || String(error);
         log("blocking-threw", error);
-        done(false);
+        done(false, { error: attempt.error });
       }
     });
   }
@@ -383,19 +482,70 @@ export function createVoiceCoach(options = {}) {
     return announceStageChange(stageId, text);
   }
 
-  async function initialize(confirmationText = "Voice guidance is ready.") {
+  function enginePaused() {
+    try {
+      if (typeof speech?.isPaused === "function") return Boolean(speech.isPaused());
+      return Boolean(speech && speech.paused);
+    } catch (error) {
+      log("paused-check-failed", error);
+      return false;
+    }
+  }
+
+  function resumeEngine() {
+    try {
+      if (typeof speech?.resume === "function") speech.resume();
+    } catch (error) {
+      log("resume-failed", error);
+    }
+  }
+
+  function getDiagnostics() {
+    return {
+      supported,
+      initialized,
+      paused: enginePaused(),
+      voiceCount: voices.length,
+      selectedVoice: selectedVoice ? { name: selectedVoice.name, lang: selectedVoice.lang } : null,
+      speaking: Boolean(current),
+      currentKey: current ? current.key : null,
+      queued: queue.length,
+      lastAttempt: lastAttempt ? { ...lastAttempt } : null,
+      rate,
+      pitch
+    };
+  }
+
+  /**
+   * Genuine playback test. Success requires the browser to fire `onend`; calling
+   * speak() is not enough. An empty voice list is allowed: the browser then uses
+   * its default voice.
+   */
+  async function testPlayback(text = "Welcome to Debloat. Your voice guidance is working.") {
     stopped = false;
     if (!supported) {
       initialized = false;
-      return { ok: false, reason: "unsupported" };
+      return { ok: false, reason: "unsupported", diagnostics: getDiagnostics() };
     }
+    resumeEngine();
     refreshVoices();
-    // Speak the confirmation synchronously inside the user-gesture task so the
-    // browser unlocks audio, then refine the voice list in the background.
-    const ok = await speakBlocking(confirmationText, { maxMs: 7000 });
+    const ok = await speakBlocking(text);
     initialized = ok;
-    if (ok) loadAvailableVoices(2500);
-    return { ok, reason: ok ? null : "playback-failed" };
+    return {
+      ok,
+      reason: ok ? null : (lastAttempt?.error || "playback-failed"),
+      diagnostics: getDiagnostics()
+    };
+  }
+
+  async function initialize(confirmationText = "Voice guidance is ready.") {
+    // Speak immediately inside the user-gesture task. Waiting for
+    // voiceschanged before the first utterance can lose the audio unlock, so the
+    // default voice is used when the list is still empty and voices are refined
+    // in the background afterwards.
+    const result = await testPlayback(confirmationText);
+    if (result.ok) loadAvailableVoices(2500);
+    return result;
   }
 
   function stop() {
@@ -406,6 +556,7 @@ export function createVoiceCoach(options = {}) {
 
   function resume() {
     stopped = false;
+    resumeEngine();
     return supported;
   }
 
@@ -425,6 +576,9 @@ export function createVoiceCoach(options = {}) {
       currentKey: current ? current.key : null,
       voiceName: selectedVoice ? selectedVoice.name : null,
       voiceLang: selectedVoice ? selectedVoice.lang : null,
+      voiceCount: voices.length,
+      paused: enginePaused(),
+      lastAttempt: lastAttempt ? { ...lastAttempt } : null,
       rate,
       pitch
     };
@@ -433,6 +587,7 @@ export function createVoiceCoach(options = {}) {
   return {
     isSupported: () => supported,
     initialize,
+    testPlayback,
     loadAvailableVoices,
     speakInstruction,
     speakPriorityInstruction,
@@ -448,6 +603,7 @@ export function createVoiceCoach(options = {}) {
     resume,
     setRate,
     setPitch,
-    getState
+    getState,
+    getDiagnostics
   };
 }

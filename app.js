@@ -691,28 +691,60 @@ function createBrowserSpeechAdapter() {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
   const Utterance = typeof window !== "undefined" ? window.SpeechSynthesisUtterance : null;
   const supported = Boolean(synth && typeof Utterance === "function");
+  // Keep a reference to the active utterance. Some browsers can garbage-collect
+  // queued utterances, which drops speech events.
+  let currentUtterance = null;
   return {
     supported,
-    getVoices: () => (supported ? synth.getVoices() || [] : []),
-    speak: ({ text, rate, pitch, voice, onend, onerror }) => {
+    getVoices: () => {
+      if (!supported) return [];
+      try {
+        return synth.getVoices() || [];
+      } catch (error) {
+        console.warn("[Voice] getVoices failed", error);
+        return [];
+      }
+    },
+    isPaused: () => Boolean(supported && synth.paused),
+    resume: () => {
+      if (!supported) return;
+      try { synth.resume(); } catch (error) { console.warn("[Voice] resume failed", error); }
+    },
+    speak: ({ text, rate, pitch, voice, onstart, onend, onerror }) => {
       if (!supported) {
         onerror?.(new Error("unsupported"));
         return;
       }
       try {
+        // A paused engine (background tab, previous interruption) accepts speak()
+        // but never plays it. Resume before every request.
+        if (synth.paused) synth.resume();
         const utterance = new Utterance(text);
         utterance.rate = rate;
         utterance.pitch = pitch;
         utterance.lang = voice?.lang || "en-US";
         if (voice) utterance.voice = voice;
-        utterance.onend = () => onend?.();
-        utterance.onerror = (event) => onerror?.(event?.error || event);
+        utterance.onstart = () => onstart?.();
+        utterance.onend = () => {
+          currentUtterance = null;
+          onend?.();
+        };
+        utterance.onerror = (event) => {
+          currentUtterance = null;
+          onerror?.(event?.error || event);
+        };
+        currentUtterance = utterance;
         synth.speak(utterance);
       } catch (error) {
+        currentUtterance = null;
         onerror?.(error);
       }
     },
-    cancel: () => { if (supported) synth.cancel(); },
+    cancel: () => {
+      if (!supported) return;
+      currentUtterance = null;
+      try { synth.cancel(); } catch (error) { console.warn("[Voice] cancel failed", error); }
+    },
     addVoicesChangedListener: (callback) => {
       if (!supported) return () => {};
       if (typeof synth.addEventListener === "function") {
@@ -730,6 +762,29 @@ function createBrowserSpeechAdapter() {
         if (synth.onvoiceschanged) synth.onvoiceschanged = previous || null;
       };
     }
+  };
+}
+
+function voiceSupportSnapshot() {
+  const hasSynth = typeof window !== "undefined" && Boolean(window.speechSynthesis);
+  const hasUtterance = typeof window !== "undefined" && typeof window.SpeechSynthesisUtterance === "function";
+  let voices = [];
+  try {
+    voices = hasSynth ? window.speechSynthesis.getVoices() || [] : [];
+  } catch (error) {
+    console.warn("[Voice] Diagnostic getVoices failed", error);
+  }
+  return {
+    speechSynthesis: hasSynth,
+    speechSynthesisUtterance: hasUtterance,
+    paused: hasSynth ? Boolean(window.speechSynthesis.paused) : null,
+    voiceCount: voices.length,
+    voices: voices.slice(0, 8).map((voice) => ({
+      name: voice.name,
+      lang: voice.lang,
+      default: Boolean(voice.default),
+      localService: Boolean(voice.localService)
+    }))
   };
 }
 
@@ -763,9 +818,17 @@ function setPrepVoiceStatus(text, tone = "on") {
   element.classList.toggle("is-pending", tone === "pending");
 }
 
+function setVoiceRetryEnabled(enabled) {
+  for (const id of ["voice-retry", "prep-voice-retry"]) {
+    const button = document.getElementById(id);
+    if (button) button.disabled = !enabled;
+  }
+}
+
 /*
  * Voice availability is reported honestly. "Voice guidance ON" is only shown
- * after a real utterance has completed, never merely because speak() was called.
+ * after a real utterance has started and completed, never merely because
+ * speak() was called.
  */
 function showVoiceError(message) {
   const box = document.getElementById("voice-error");
@@ -778,6 +841,7 @@ function showVoiceError(message) {
   if (prepBox) prepBox.hidden = false;
   setVoiceStatus("Voice unavailable", "off");
   setPrepVoiceStatus("Voice unavailable", "off");
+  setVoiceRetryEnabled(true);
 }
 
 function hideVoiceError() {
@@ -787,31 +851,90 @@ function hideVoiceError() {
   if (prepBox) prepBox.hidden = true;
   setVoiceStatus("Voice guidance ON", "on");
   setPrepVoiceStatus("Voice guidance ON", "on");
+  setVoiceRetryEnabled(true);
+}
+
+function voiceFailureMessage(result) {
+  const reason = result?.reason || "playback-failed";
+  if (reason === "unsupported") {
+    return "This browser does not expose the Web Speech API, so spoken guidance is unavailable. Every instruction is shown on screen.";
+  }
+  if (reason === "stopped") {
+    return "Voice guidance was paused before it could start. Tap Retry voice guidance.";
+  }
+  if (reason === "start-timeout") {
+    return "The browser accepted the speech request but never started playback. Check the device volume and audio output, then retry.";
+  }
+  if (reason === "completion-timeout") {
+    return "Speech started but did not finish. Tap Retry voice guidance.";
+  }
+  if (reason && reason !== "playback-failed") {
+    return `The browser reported a speech error (${reason}). Every instruction is shown on screen, and you can retry voice.`;
+  }
+  return "Voice guidance could not start. Check the device volume and audio output, then retry \u2014 or follow the on-screen instructions.";
 }
 
 async function ensureVoiceReady() {
   const coach = getVoiceCoach();
   if (!coach) {
-    showVoiceError("Spoken guidance is not available in this browser. Every instruction is shown on screen, so you can continue silently.");
+    showVoiceError("The voice coach script did not load. Reload the page, or tap Retry voice guidance. Every instruction is still shown on screen.");
     return false;
   }
   if (voiceReady) return true;
   if (voiceInitializing) return voiceInitializing;
   setVoiceStatus("Starting voice\u2026", "pending");
   setPrepVoiceStatus("Starting voice\u2026", "pending");
+  setVoiceRetryEnabled(false);
   voiceInitializing = (async () => {
     const result = await coach.initialize(VOICE_CONFIRMATION);
     voiceReady = Boolean(result.ok);
     if (voiceReady) {
       hideVoiceError();
-    } else if (result.reason === "unsupported") {
-      showVoiceError("This browser does not support spoken guidance. Every instruction is shown on screen, so you can complete the scan silently.");
     } else {
-      showVoiceError("Voice guidance could not start. Check that this device is not muted, then retry \u2014 or follow the on-screen instructions.");
+      showVoiceError(voiceFailureMessage(result));
+      console.warn("[Voice] Initialization failed", result);
     }
     return voiceReady;
-  })().finally(() => { voiceInitializing = null; });
+  })().finally(() => {
+    voiceInitializing = null;
+    setVoiceRetryEnabled(true);
+  });
   return voiceInitializing;
+}
+
+async function voiceDiagnostics({ speak = false } = {}) {
+  const coach = getVoiceCoach();
+  const support = voiceSupportSnapshot();
+  if (!coach) {
+    return {
+      moduleLoaded: false,
+      support,
+      hint: "window.DebloatVoiceCoach is missing. Check the console for a script error in voice-coach.js."
+    };
+  }
+  const test = speak
+    ? await coach.testPlayback("Welcome to Debloat. Your voice guidance is working.")
+    : null;
+  return {
+    moduleLoaded: true,
+    support,
+    state: typeof coach.getDiagnostics === "function" ? coach.getDiagnostics() : coach.getState(),
+    test
+  };
+}
+
+function initVoiceDiagnostics() {
+  let enabled = false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    enabled = params.get("voiceDebug") === "1"
+      || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  } catch (error) {
+    enabled = false;
+  }
+  if (!enabled) return;
+  window.DebloatVoiceDiagnostics = voiceDiagnostics;
+  console.info("[Voice] Diagnostics ready. Run DebloatVoiceDiagnostics({ speak: true })");
 }
 
 function guidedScanStatus(text) {
@@ -1564,14 +1687,23 @@ function replayCurrentInstruction() {
 
 async function retryVoiceGuidance() {
   if (voiceInitializing) return;
+  const coach = getVoiceCoach();
+  if (coach) {
+    try { coach.resume(); } catch (error) { console.warn("[Voice] Resume before retry failed", error); }
+  }
   voiceReady = false;
-  const ok = await ensureVoiceReady();
-  if (!ok) return;
-  // During preparation the briefing picks the voice back up on its next
-  // segment; replaying a stage instruction here would interrupt it.
-  if (prepRuntime) return;
-  guidedScanFeedback("Voice guidance is active again.", "ok");
-  replayCurrentInstruction();
+  setVoiceRetryEnabled(false);
+  try {
+    const ok = await ensureVoiceReady();
+    if (!ok) return;
+    // During preparation the briefing picks the voice back up on its next
+    // segment; replaying a stage instruction here would interrupt it.
+    if (prepRuntime) return;
+    guidedScanFeedback("Voice guidance is active again.", "ok");
+    replayCurrentInstruction();
+  } finally {
+    setVoiceRetryEnabled(true);
+  }
 }
 
 function computeAdvisory({ runtime, guided, landmarks, faceCount, quality, stageKind, outcome }) {
@@ -1958,6 +2090,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initResults();
   initScan();
   setupInstallAppButton();
+  initVoiceDiagnostics();
 
   const startCameraButton = document.getElementById("start-camera-btn");
   if (startCameraButton) {

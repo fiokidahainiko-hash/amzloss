@@ -291,3 +291,96 @@ permission behaviour on hardware.
 - When speech is unavailable the scan continues with synchronized captions and
   an honest "Voice unavailable" state, never a false "Voice guidance ON".
 
+## Phase 2 — Proven voice initialization failure and repair
+
+### Root cause (reproduced, not inferred)
+
+The preparation screen reported "VOICE UNAVAILABLE" because
+`window.DebloatVoiceCoach` never existed. Both browser builds are classic
+scripts loaded into the same global scope:
+
+```
+<script src="guided-scan.js"></script>
+<script src="voice-coach.js"></script>
+<script src="app.js"></script>
+```
+
+`guided-scan.js` declared top-level `const clamp` and `const finite`.
+`voice-coach.js` declared the same names again. The second script therefore
+threw before it could assign `window.DebloatVoiceCoach`:
+
+```
+SyntaxError: Identifier 'finite' has already been declared
+```
+
+This was reproduced with Node's `vm` module by running both files in one shared
+context. `guided-scan.js` exported `DebloatGuidedScan`; `voice-coach.js` failed
+with that exact `SyntaxError`.
+
+The old message "Spoken guidance is not available in this browser" was therefore
+misleading: the browser did expose Web Speech; the coach module had crashed
+during parsing. The retry button appeared greyed out because of low-contrast
+`.secondary-button` styling on the dark overlay, and no code path ever restored
+it after that unrecoverable load failure.
+
+### Fixes
+
+- Wrapped both generated browser builds in `(function () { "use strict"; ... })();`
+  so their helpers cannot collide. This fixes the cause for the whole file, not
+  just the two duplicated helper names.
+- `voice-coach.mjs` / `voice-coach.js`:
+  - `testPlayback()` performs a genuine utterance and returns
+    `{ ok, reason, diagnostics }`.
+  - Success requires the browser's `onend` event. `speak()` being called is not
+    success.
+  - Tracks request, `onstart`, `onend`, `onerror`, cancellation, and a generous
+    safety timeout. The timeout reports but never cancels active speech.
+  - An empty initial voice list is valid and speaks with the browser default
+    voice; preferred English voices are refined in the background through
+    `voiceschanged`.
+  - `speakBlocking()` only calls `cancel()` when something is actually active or
+    queued, avoiding the browser dropping the first utterance.
+  - `cancelCurrent()` marks an interrupted blocking attempt as cancelled instead
+    of treating it as unsupported speech.
+  - `resume()` resumes the browser speech engine; `getDiagnostics()` exposes
+    voice count, selected voice/language, pause state, and the last attempt.
+- `app.js`:
+  - The browser speech adapter forwards `onstart`, tracks the active utterance,
+    resumes a paused synthesis engine, and handles both `addEventListener` and
+    legacy `onvoiceschanged`.
+  - `ensureVoiceReady()` runs inside the Start Face Scan click before the camera
+    request, so the user gesture unlocks audio. It disables retry only during the
+    attempt and re-enables it in `finally`.
+  - `retryVoiceGuidance()` resumes the engine, rechecks support, refreshes voices,
+    reruns the real playback test, and re-enables retry in `finally`. Overlapping
+    retries are blocked by the shared `voiceInitializing` promise.
+  - `voiceFailureMessage()` reports the actual reason (`unsupported`,
+    `start-timeout`, `completion-timeout`, `stopped`, or the browser error).
+  - The development-only `DebloatVoiceDiagnostics({ speak: true })` helper is
+    gated behind localhost or `?voiceDebug=1`.
+- `style-v2.css`: retry buttons are visibly enabled on the dark overlay and show
+  a progress-only disabled state during an attempt.
+- `scan.html`: stylesheet cache key bumped to `voice-coach-3`.
+- `sw.js`: cache bumped to `debloat-v7`.
+
+### Automated result
+
+All six deterministic suites pass: 110 tests, 0 failures, plus `node --check` on
+`app.js`, `voice-coach.js`, and `guided-scan.js`. The new coverage includes the
+shared-scope regression, empty initial voice lists, `voiceschanged`, default
+voice fallback, real start/completion tracking, exact speech errors,
+retry recovery, interrupted-speech recovery, duplicate suppression, stage-change
+cancellation, paused-engine resume, and retry/diagnostic UI wiring.
+
+### Manual device tests still required
+
+- Edge and Chrome on Windows: confirm the preparation briefing and all six stage
+  instructions are audible through the selected output device.
+- Android Chrome and iPhone Safari: confirm speech starts from the Start Face Scan
+  tap, survives camera permission, and resumes after backgrounding.
+- Muted device, zero volume, and missing OS speech data: confirm the honest error
+  text, visible captions, and a usable Retry that can succeed after fixing audio.
+- Bluetooth/headset changes mid-session and browser interruptions: confirm the
+  coach resumes and does not replay an outdated stage instruction.
+
+

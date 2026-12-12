@@ -156,6 +156,66 @@ test("voice status is honest and never claimed when speech is unavailable", () =
   assert.match(appJs, /id="prep-voice-retry"|getElementById\("prep-voice-retry"\)/);
 });
 
+test("voice failure messages report the real browser reason", () => {
+  assert.match(appJs, /function voiceFailureMessage\(result\)/);
+  assert.match(appJs, /reason === "unsupported"/);
+  assert.match(appJs, /reason === "start-timeout"/);
+  assert.match(appJs, /reason === "completion-timeout"/);
+  assert.match(appJs, /reason === "stopped"/);
+  assert.match(appJs, /reason && reason !== "playback-failed"/);
+  // The unsupported sentence is reserved for a genuinely missing Web Speech API.
+  assert.equal(/Spoken guidance is not available in this browser/.test(appJs), false);
+  assert.equal(/support spoken guidance/.test(appJs), false);
+});
+
+test("retry is never permanently disabled after a voice failure", () => {
+  assert.match(appJs, /function setVoiceRetryEnabled\(enabled\)[\s\S]{0,300}button\.disabled = !enabled/);
+  assert.match(appJs, /function showVoiceError\(message\)[\s\S]{0,900}setVoiceRetryEnabled\(true\)/);
+  assert.match(appJs, /function hideVoiceError\(\)[\s\S]{0,500}setVoiceRetryEnabled\(true\)/);
+  assert.match(appJs, /voiceInitializing = \(async \(\) => \{/);
+  assert.match(appJs, /\}\)\(\)\.finally\(\(\) => \{[\s\S]{0,220}setVoiceRetryEnabled\(true\)/);
+  assert.match(appJs, /async function retryVoiceGuidance\(\)[\s\S]{0,1200}setVoiceRetryEnabled\(true\)/);
+  assert.equal(/prep-voice-retry\.disabled\s*=\s*true/.test(appJs), false, "retry must not be hard-disabled");
+});
+
+test("repeated retry taps cannot launch overlapping voice tests", () => {
+  assert.match(appJs, /async function retryVoiceGuidance\(\) \{\s*if \(voiceInitializing\) return;/);
+  assert.match(appJs, /if \(voiceInitializing\) return voiceInitializing;/);
+  assert.match(appJs, /async function retryVoiceGuidance\(\)[\s\S]{0,500}coach\.resume\(\)/);
+  assert.match(appJs, /async function retryVoiceGuidance\(\)[\s\S]{0,900}const ok = await ensureVoiceReady\(\)/);
+});
+
+test("a paused speech engine and real playback events are handled", () => {
+  assert.match(appJs, /isPaused: \(\) => Boolean\(supported && synth\.paused\)/);
+  assert.match(appJs, /resume: \(\) => \{[\s\S]{0,220}synth\.resume\(\)/);
+  assert.match(appJs, /utterance\.onstart = \(\) => onstart\?\.\(\)/);
+  assert.match(appJs, /currentUtterance = utterance/);
+  assert.match(appJs, /if \(synth\.paused\) synth\.resume\(\)/);
+});
+
+test("development voice diagnostics are gated away from ordinary users", () => {
+  assert.match(appJs, /function initVoiceDiagnostics\(\)/);
+  assert.match(appJs, /params\.get\("voiceDebug"\) === "1"/);
+  assert.match(appJs, /localhost\|127\\\.0\\\.0\\\.1\|\\\[::1\\\]/);
+  assert.match(appJs, /window\.DebloatVoiceDiagnostics = voiceDiagnostics/);
+  assert.match(appJs, /function voiceSupportSnapshot\(\)/);
+  for (const field of ["speechSynthesis", "speechSynthesisUtterance", "paused", "voiceCount"]) {
+    assert.match(appJs, new RegExp(field), `diagnostics should report ${field}`);
+  }
+  assert.match(appJs, /await coach\.testPlayback\("Welcome to Debloat\. Your voice guidance is working\."\)/);
+  assert.match(appJs, /initVoiceDiagnostics\(\)/);
+});
+
+test("classic browser builds are isolated so their helper names cannot collide", () => {
+  const guidedJs = read("guided-scan.js");
+  const voiceJs = read("voice-coach.js");
+  assert.match(guidedJs, /\(function \(\) \{\s*"use strict";/);
+  assert.match(voiceJs, /\(function \(\) \{\s*"use strict";/);
+  assert.ok(guidedJs.trimEnd().endsWith("})();"), "guided-scan.js must close its IIFE");
+  assert.ok(voiceJs.trimEnd().endsWith("})();"), "voice-coach.js must close its IIFE");
+});
+
+
 test("camera or model failure hides the preparation overlay so the error is visible", () => {
   assert.match(appJs, /function guidedScanFail\(error, fallbackMessage\)[\s\S]{0,900}showPrepOverlay\(false\)/);
   assert.match(appJs, /startButton\.textContent = "Retry Face Scan/);

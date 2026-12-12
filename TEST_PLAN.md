@@ -144,4 +144,45 @@ accuracy, or browser permission behaviour.
     widths, including landscape, and confirm the live preview stays aligned after
     preparation.
 
+## Phase 2 voice repair coverage
+
+`voice-coach-tests.mjs` now also covers the real playback contract:
+
+- Empty initial `getVoices()` still speaks immediately with the browser default
+  voice instead of declaring voice unavailable.
+- `voiceschanged` refines the voice list after the first utterance; the listener
+  is removed once voices load.
+- Success requires the browser's `onend` event; a request or `onstart` alone is
+  not treated as success.
+- The exact browser error reason is surfaced (`audio-busy`, `canceled`, etc.),
+  and cancellation is distinguished from missing Web Speech support.
+- A failed playback test can recover on retry without recreating the coach, and
+  a paused engine is resumed before each attempt.
+- An interrupted utterance does not permanently disable the coach.
+- Duplicate instructions are suppressed while active, and stage changes drop
+  queued instructions from the previous stage.
+- `guided-scan.js` then `voice-coach.js` load in one shared classic-script
+  context and both expose their globals, proving the helper-name collision is
+  fixed.
+
+`scan-ui-tests.mjs` now also verifies the browser wiring: honest failure
+messages, retry never permanently disabled, overlapping retry prevention,
+paused-engine resume, `onstart` forwarding, localhost/`?voiceDebug=1` gating of
+the diagnostic, and IIFE isolation of both browser builds.
+
+## Development voice diagnostic
+
+The diagnostic is only exposed on `localhost`/`127.0.0.1`/`[::1]` or when the page
+is opened with `?voiceDebug=1`. In the browser console run:
+
+```js
+await DebloatVoiceDiagnostics({ speak: true })
+```
+
+It reports Web Speech availability, utterance support, engine paused state,
+voice count and selected voice/language, plus the last attempt's request, start,
+completion, cancellation, error, and timing. It performs a real utterance test;
+it does not claim success from a mocked function call.
+
+
 

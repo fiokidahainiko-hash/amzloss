@@ -2092,6 +2092,22 @@ body.prep-lock {
 
 .voice-error .secondary-button {
   margin: 0;
+  color: #00e5ff;
+  border-color: rgba(0, 229, 255, 0.55);
+  background: rgba(0, 229, 255, 0.1);
+  cursor: pointer;
+}
+
+.voice-error .secondary-button:hover,
+.voice-error .secondary-button:focus-visible {
+  color: #ffffff;
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.22);
+}
+
+.voice-error .secondary-button:disabled {
+  opacity: 0.65;
+  cursor: progress;
 }
 
 /* Preparation overlay */
@@ -2327,6 +2343,22 @@ body.prep-lock {
 
 .prep-voice-error .secondary-button {
   margin: 0 auto;
+  color: #00e5ff;
+  border-color: rgba(0, 229, 255, 0.55);
+  background: rgba(0, 229, 255, 0.1);
+  cursor: pointer;
+}
+
+.prep-voice-error .secondary-button:hover,
+.prep-voice-error .secondary-button:focus-visible {
+  color: #ffffff;
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.22);
+}
+
+.prep-voice-error .secondary-button:disabled {
+  opacity: 0.65;
+  cursor: progress;
 }
 
 .prep-start {

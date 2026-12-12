@@ -16,6 +16,9 @@
  *   otherwise it is null and pitch gating is skipped rather than guessed.
  */
 
+(function () {
+  "use strict";
+
 const ALGORITHM_VERSION = "3.0.0";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -1138,3 +1141,4 @@ window.DebloatGuidedScan = {
   retryCurrentStage,
   finalizeScanSession
 };
+})();
