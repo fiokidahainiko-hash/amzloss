@@ -654,6 +654,38 @@ function initAuth() {
   document.getElementById("start-analysis")?.addEventListener("click", () => {
     window.location.href = "survey.html";
   });
+  document.getElementById("google-signin")?.addEventListener("click", handleGoogleLogin);
+}
+
+async function handleGoogleLogin() {
+  const button = document.getElementById("google-signin");
+  const status = document.getElementById("home-auth-status");
+  const bridge = window.DebloatSupabase;
+  const client = bridge?.getClient?.();
+  const showStatus = (text) => {
+    if (!status) return;
+    status.textContent = text;
+    status.hidden = !text;
+  };
+  if (!bridge?.isReady?.() || !client) {
+    showStatus("Google sign-in is not available right now. Please try again later.");
+    return;
+  }
+  if (button) button.disabled = true;
+  showStatus("");
+  try {
+    const { error } = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: new URL("account.html", window.location.href).href }
+    });
+    if (error) throw error;
+    // The browser navigates to Google on success; keep the button disabled to
+    // prevent a duplicate redirect from a double click.
+  } catch (error) {
+    console.error("Google login failed:", error?.message || error);
+    if (button) button.disabled = false;
+    showStatus("Failed to connect to Google. Please try again.");
+  }
 }
 
 /* ------------------------------------------------------------------ */

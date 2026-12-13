@@ -16,6 +16,9 @@
     }
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="supabase-config.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="supabase-client.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body class="home-page">
@@ -36,6 +39,16 @@
 
         <div class="hero-actions">
           <button class="primary-button" id="start-analysis" type="button">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <button class="google-button" id="google-signin" type="button">
+            <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+              <path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.874 2.683-6.614z"/>
+              <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.909-2.259c-.806.54-1.837.859-3.047.859-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A9 9 0 0 0 9 18z"/>
+              <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A9 9 0 0 0 0 9c0 1.452.347 2.827.957 4.042l3.007-2.332z"/>
+              <path fill="#EA4335" d="M9 3.58c1.321 0 2.507.454 3.441 1.346l2.581-2.581C13.463.892 11.426 0 9 0A9 9 0 0 0 .957 4.958L3.964 8.29C4.672 6.163 6.656 3.58 9 3.58z"/>
+            </svg>
+            Continue with Google
+          </button>
+          <p class="home-auth-status" id="home-auth-status" role="status" hidden></p>
           <p class="privacy-note">
             <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
               <rect x="4.5" y="10" width="15" height="10" rx="2.5"></rect>

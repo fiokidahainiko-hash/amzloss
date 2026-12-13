@@ -31,6 +31,13 @@
     .tabs { display:flex; gap:8px; margin:22px 0 18px; padding:5px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
     .tabs button { flex:1; padding:10px 12px; color:var(--muted); border:0; border-radius:8px; background:transparent; font:inherit; font-weight:600; font-size:.85rem; cursor:pointer; }
     .tabs button.is-active { color:#061018; background:linear-gradient(90deg, var(--cyan), var(--purple)); }
+    button.google-auth { display:flex; width:100%; align-items:center; justify-content:center; gap:10px; padding:12px 16px; color:#fff; border:1px solid var(--line); border-radius:10px; background:rgba(255,255,255,.04); font:inherit; font-weight:700; font-size:.85rem; cursor:pointer; transition:border-color 160ms ease, background 160ms ease; }
+    button.google-auth:hover, button.google-auth:focus-visible { border-color:rgba(0,229,255,.5); background:rgba(0,229,255,.06); }
+    button.google-auth:focus-visible { outline:2px solid rgba(0,229,255,.45); outline-offset:2px; }
+    button.google-auth:disabled { opacity:.55; cursor:progress; }
+    button.google-auth svg { width:18px; height:18px; flex:none; }
+    .auth-divider { display:flex; align-items:center; gap:12px; margin:18px 0; color:var(--muted); font-size:.68rem; font-weight:700; letter-spacing:.1em; text-transform:uppercase; }
+    .auth-divider::before, .auth-divider::after { content:""; flex:1; height:1px; background:var(--line); }
     label { display:block; margin:0 0 14px; color:#c6d2e6; font-size:.8rem; font-weight:600; letter-spacing:.02em; }
     input[type="text"], input[type="email"], input[type="password"] { width:100%; margin-top:7px; padding:12px 13px; color:#fff; border:1px solid var(--line); border-radius:10px; background:var(--panel); font:inherit; }
     input:focus { outline:2px solid rgba(0,229,255,.45); outline-offset:1px; }
@@ -127,6 +134,18 @@
         <button id="tab-signin" type="button" data-auth-mode="signin" class="is-active" role="tab" aria-selected="true">Sign in</button>
         <button id="tab-signup" type="button" data-auth-mode="signup" role="tab" aria-selected="false">Create account</button>
       </div>
+
+      <button id="google-signin" class="google-auth" type="button">
+        <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+          <path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.874 2.683-6.614z"/>
+          <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.909-2.259c-.806.54-1.837.859-3.047.859-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A9 9 0 0 0 9 18z"/>
+          <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A9 9 0 0 0 0 9c0 1.452.347 2.827.957 4.042l3.007-2.332z"/>
+          <path fill="#EA4335" d="M9 3.58c1.321 0 2.507.454 3.441 1.346l2.581-2.581C13.463.892 11.426 0 9 0A9 9 0 0 0 .957 4.958L3.964 8.29C4.672 6.163 6.656 3.58 9 3.58z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div id="auth-divider" class="auth-divider" aria-hidden="true"><span>or use email</span></div>
 
       <form id="auth-form" novalidate>
         <label id="name-field" hidden>Full name

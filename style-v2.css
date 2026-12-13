@@ -2550,6 +2550,56 @@ body.home-page .primary-button:focus-visible {
   outline-offset: 4px;
 }
 
+body.home-page .google-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 22px;
+  color: #e6eefc;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.84rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+
+body.home-page .google-button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+body.home-page .google-button:hover,
+body.home-page .google-button:focus-visible {
+  border-color: rgba(0, 229, 255, 0.5);
+  background: rgba(0, 229, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+body.home-page .google-button:focus-visible {
+  outline: 3px solid rgba(0, 229, 255, 0.32);
+  outline-offset: 4px;
+}
+
+body.home-page .google-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+  transform: none;
+}
+
+body.home-page .home-auth-status {
+  max-width: 34ch;
+  margin: 0;
+  color: #ffc2cb;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
 body.home-page .button-arrow {
   width: 25px;
   height: 25px;

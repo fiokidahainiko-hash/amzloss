@@ -39,6 +39,15 @@
     if (params.get("verified") === "1") {
       setMessage("auth-message", "Your email is verified. Sign in to continue.", "success");
     }
+    // Supabase returns OAuth failures in the query or hash. Surface a short,
+    // non-technical message instead of leaving the user on a blank auth card.
+    const hashParams = new URLSearchParams(String(window.location.hash || "").replace(/^#/, ""));
+    const oauthError = params.get("error_description") || params.get("error")
+      || hashParams.get("error_description") || hashParams.get("error");
+    if (oauthError) {
+      console.warn("[Auth] Google sign-in returned an error:", oauthError);
+      setMessage("auth-message", "Google sign-in did not complete. Please try again.", "error");
+    }
     const requested = params.get("mode");
     if (requested === "signup" || requested === "forgot" || requested === "reset") setMode(requested);
 
@@ -69,6 +78,7 @@
       tab.addEventListener("click", () => setMode(tab.dataset.authMode));
     });
     $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+    $("google-signin")?.addEventListener("click", handleGoogleLogin);
     $("forgot-link")?.addEventListener("click", () => setMode("forgot"));
     $("back-link")?.addEventListener("click", () => setMode("signin"));
     $("forgot-form")?.addEventListener("submit", handleForgot);
@@ -98,6 +108,8 @@
     const forgot = next === "forgot";
     const reset = next === "reset";
     $("auth-form").hidden = forgot || reset;
+    $("google-signin").hidden = forgot || reset;
+    $("auth-divider").hidden = forgot || reset;
     $("forgot-form").hidden = !forgot;
     $("reset-form").hidden = !reset;
     $("name-field").hidden = !signup;
@@ -240,6 +252,29 @@
     $("auth-area").hidden = false;
     setMode("signin");
     setMessage("auth-message", "Signed out.", "info");
+  }
+
+  async function handleGoogleLogin() {
+    const button = $("google-signin");
+    if (!client) {
+      setMessage("auth-message", "Account services are not configured yet.", "error");
+      return;
+    }
+    if (button) button.disabled = true;
+    setMessage("auth-message", "Redirecting to Google\u2026", "info");
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: new URL("account.html", window.location.href).href }
+      });
+      if (error) throw error;
+      // On success the browser leaves this page for Google. The button stays
+      // disabled so a second click cannot start a duplicate flow.
+    } catch (error) {
+      console.error("Google login failed:", error?.message || error);
+      if (button) button.disabled = false;
+      setMessage("auth-message", "Failed to connect to Google. Please try again.", "error");
+    }
   }
 
   function renderSession(nextSession) {

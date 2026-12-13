@@ -609,13 +609,26 @@ test("scan and survey are gated by a real session when configured", () => {
   assert.match(appSource, /account\.html\?next=scan\.html&from=survey/);
 });
 
-test("homepage no longer contains fake auth or a bypass script", () => {
+test("homepage keeps the real flow and offers Google sign-in without fake auth", () => {
   const html = readFileSync("index.html", "utf8");
   assert.equal(/BYPASS/i.test(html), false);
-  assert.equal(/google-signin/.test(html), false);
   assert.equal(/magic-link/.test(html), false);
   assert.equal(/auth-modal/.test(html), false);
   assert.match(html, /href="account\.html"/);
+  assert.match(html, /id="google-signin"/);
+  assert.match(html, />\s*Continue with Google\s*</);
+});
+
+test("Google sign-in is wired on the homepage and the account page", () => {
+  for (const source of [appSource, accountSource]) {
+    assert.match(source, /signInWithOAuth\(\{/);
+    assert.match(source, /provider:\s*"google"/);
+    assert.match(source, /redirectTo:\s*new URL\("account\.html", window\.location\.href\)\.href/);
+    assert.match(source, /Failed to connect to Google\. Please try again\./);
+  }
+  assert.match(appSource, /getElementById\("google-signin"\)\?\.addEventListener\("click", handleGoogleLogin\)/);
+  assert.match(accountSource, /\$\("google-signin"\)\?\.addEventListener\("click", handleGoogleLogin\)/);
+  assert.match(readFileSync("account.html", "utf8"), /id="google-signin"/);
 });
 
 test("service worker caches the account system assets", () => {
@@ -623,5 +636,5 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v9/);
+  assert.match(sw, /debloat-v10/);
 });
