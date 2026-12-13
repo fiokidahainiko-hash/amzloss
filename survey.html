@@ -8,6 +8,10 @@
   <link rel="stylesheet" href="style-v2.css?v=8e44311">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
   <link rel="apple-touch-icon" href="./assets/icon-192x192.png">
+  <script src="supabase-config.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="supabase-client.js" defer></script>
+  <script src="scan-store.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body class="survey-page">
@@ -17,7 +21,10 @@
         <img src="./assets/icon-192x192.png" alt="Debloat Logo" style="height: 32px; width: 32px; margin-right: 10px; border-radius: 8px;">
         <span style="color: #ffffff; font-size: 1.5rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span>
       </a>
-      <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
+      <div style="display:flex;align-items:center;gap:16px;">
+        <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
+        <a href="account.html" style="color:#c6d2e6;text-decoration:none;font-size:.85rem;">Account</a>
+      </div>
     </nav>
 
     <section class="survey-card" aria-labelledby="survey-title">

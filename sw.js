@@ -1,14 +1,19 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v7';
+const CACHE_NAME = 'debloat-v8';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
   '/survey.html',
   '/scan.html',
   '/results.html',
+  '/account.html',
   '/style.css',
   '/style-v2.css',
   '/app.js',
+  '/account.js',
+  '/scan-store.js',
+  '/supabase-config.js',
+  '/supabase-client.js',
   '/exercise-engine.js',
   '/guided-scan.js',
   '/voice-coach.js',

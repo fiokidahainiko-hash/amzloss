@@ -435,9 +435,23 @@ not scientific accuracy, and the tendency labels are not a validated face-shape
 taxonomy. Real-device checks still required before any accuracy claim are listed
 in `TEST_PLAN.md` under "Real-device validation still required".
 
+### Phase 2.1 — diagnostics and validation
+
+A development-only diagnostic layer now records, per scan, the frame acceptance
+and rejection counts with reasons, camera and viewport dimensions, per-stage
+pose and tracking stability, image quality, landmark completeness, initial and
+final proportions, tendency, confidence, and within-session agreement. It
+contains no images, video, or raw landmarks, stays in local storage, is gated
+behind `?measureDebug=1` or localhost, and is never sent to the AI provider.
+`compareScanSessions` adds separate between-session statistics; it is not the
+same as the within-session first-to-final comparison shown as frontal
+repeatability. No formula or threshold changed. The audit, five-scan protocol,
+camera condition matrix, and reference-validation requirements are in
+`MEASUREMENT_VALIDATION_PHASE_2_1.md`.
+
 ### Automated result
 
-All six deterministic suites pass: 131 tests, 0 failures
+All six deterministic suites pass: 136 tests, 0 failures
 (`tests.mjs`, `guided-scan-tests.mjs`, `coach-tests.mjs`,
 `voice-coach-tests.mjs`, `scan-ui-tests.mjs`, `results-ui-tests.mjs`). This
 proves the formulas and the UI wiring are consistent. It does not prove

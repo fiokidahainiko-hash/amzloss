@@ -86,6 +86,12 @@
     .meta-quality[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
     .meta-quality[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
     .meta-quality[data-tone="unavailable"] { color: #8b96aa; }
+    .meta-cloud[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
+    .meta-cloud[data-tone="good"]::before { background: var(--report-cyan); box-shadow: 0 0 8px var(--report-cyan); }
+    .meta-cloud[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
+    .meta-cloud[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
+    button.meta-chip { cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; }
+    button.meta-chip::before { display: none; }
 
     .consistency-card {
       position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr);
@@ -238,6 +244,8 @@
             <div class="report-meta">
               <span class="meta-chip" id="report-scan-date">Scan date unavailable</span>
               <span class="meta-chip meta-quality" id="report-scan-quality" data-tone="unavailable">No validated scan</span>
+              <span class="meta-chip meta-cloud" id="cloud-save-status" data-tone="unavailable">Cloud sync not configured</span>
+              <button class="meta-chip meta-cloud" id="retry-cloud-save" type="button" hidden>Retry save</button>
             </div>
           </header>
 
@@ -262,7 +270,7 @@
               <p class="consistency-eyebrow">Frontal capture repeatability</p>
               <h2 id="overall-verdict-text" class="consistency-title">Checking repeatability&hellip;</h2>
               <p id="overall-verdict-desc" class="consistency-desc">Comparing the first and last frontal captures&hellip;</p>
-              <p class="consistency-note">Compares landmark positions, head pose, and the jaw-to-cheek ratio between the first and last frontal captures. It estimates session repeatability, not scientific accuracy, and it is not a beauty or medical score.</p>
+              <p class="consistency-note">Compares landmark positions, head pose, and the jaw-to-cheek ratio between the first and last frontal captures of this same scan. It is within-session agreement, not long-term repeatability or scientific accuracy, and it is not a beauty or medical score.</p>
               <div class="band-legend" aria-label="Frontal repeatability levels">
                 <div class="band-bar" aria-hidden="true">
                   <span class="band-seg variable"></span><span class="band-seg moderate"></span><span class="band-seg good"></span>
@@ -369,7 +377,12 @@
       <span style="color: #ffffff; font-size: 1.2rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span>
     </a>
     <p style="color: #a0abc0; font-size: 0.9rem; margin: 0;">Wellness insights, thoughtfully private.</p>
+    <p style="margin: 8px 0 0;"><a href="account.html" style="color: #c6d2e6; font-size: 0.85rem;">Your account and scan history</a></p>
   </footer>
+  <script src="supabase-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="supabase-client.js"></script>
+  <script src="scan-store.js"></script>
   <script src="exercise-engine.js"></script>
   <script src="app.js"></script>
   <div id="review-modal" class="review-modal" hidden><form id="review-form" class="review-card"><h2>How did your routine feel?</h2><p class="ai-summary">Your feedback helps us improve the experience.</p><label for="review-rating">Rating</label><select id="review-rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Needs work</option><option value="1">1 — Poor</option></select><textarea id="review-text" placeholder="Share your experience (optional)"></textarea><div class="program-actions"><button class="program-button" type="submit">Submit review</button><button id="review-close" class="program-button secondary" type="button">Not now</button></div></form></div>

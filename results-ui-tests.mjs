@@ -41,7 +41,8 @@ test("repeatability uses a circular SVG progress indicator", () => {
 
 test("repeatability is explicit about what it does and does not measure", () => {
   assert.match(html, /not a beauty or medical score/);
-  assert.match(html, /estimates session repeatability, not scientific accuracy/);
+  assert.match(html, /within-session agreement, not long-term repeatability or scientific accuracy/);
+  assert.match(html, /first and last frontal captures of this same scan/);
   assert.match(app, /Smaller means the paired landmarks were more level in this capture/);
   assert.match(app, /not attractiveness, beauty, or a medical measure/);
   assert.equal(/tolerances are not clinically validated/.test(html), false, "the old tolerance-scored indicator is gone");

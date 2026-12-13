@@ -317,8 +317,31 @@ export function createScanState(options = {}) {
     blink: { phase: "awaiting-open", closedFrames: 0, peakLeft: 0, peakRight: 0, openedAt: null },
     smile: { baseline: null, samples: 0, holdFrames: 0, peakLeft: 0, peakRight: 0 },
     finalComparison: null,
+    // Counts only. Reasons are quality gates, not measurement errors, and they
+    // are never mixed into a score.
+    frameStats: {
+      accepted: 0,
+      rejected: 0,
+      duplicate: 0,
+      unstable: 0,
+      byReason: {}
+    },
     complete: false
   };
+}
+
+function noteFrame(state, kind, reason) {
+  if (!state.frameStats) {
+    state.frameStats = { accepted: 0, rejected: 0, duplicate: 0, unstable: 0, byReason: {} };
+  }
+  const stats = state.frameStats;
+  if (kind === "accepted") stats.accepted += 1;
+  else if (kind === "duplicate") stats.duplicate += 1;
+  else if (kind === "unstable") stats.unstable += 1;
+  else {
+    stats.rejected += 1;
+    if (reason) stats.byReason[reason] = (stats.byReason[reason] || 0) + 1;
+  }
 }
 
 export function currentStage(state) {
@@ -671,19 +694,25 @@ export function calculateFacialMetrics(landmarks, aspect = 1) {
   // Raw left-right differences, expressed as a fraction of cheek width. These
   // are measurements, not scores: smaller means the paired landmarks were more
   // level or more equal in this capture.
+  // Landmark 334 is validated here because it is not part of the guarded list
+  // above. A missing or non-finite brow landmark makes only the brow deviation
+  // unavailable; it never becomes zero and never blocks the other measurements.
+  const browPoint = point(334);
+  const browAvailable = Boolean(browPoint) && finite(browPoint.x) && finite(browPoint.y);
   const zoneDeviations = {
     eyes: Math.abs(dy(33, 263)) / cheekWidth,
     nose: Math.abs((point(1).x - midlineX) * safeAspect) / cheekWidth,
     mouth: Math.abs(dy(61, 291)) / cheekWidth,
     jaw: Math.abs(relative(234, 172) - relative(454, 397)),
-    brows: Math.abs(dy(105, 334)) / cheekWidth,
+    brows: browAvailable ? Math.abs(dy(105, 334)) / cheekWidth : null,
     cheeks: Math.abs(relative(234, 1) - relative(454, 1))
   };
   const zonePercent = Object.fromEntries(
-    Object.entries(zoneDeviations).map(([zone, value]) => [zone, round(value * 100, 2)])
+    Object.entries(zoneDeviations).map(([zone, value]) => [zone, finite(value) ? round(value * 100, 2) : null])
   );
   const deviationValues = Object.values(zoneDeviations).filter(finite);
-  const medianPercent = round(median(deviationValues) * 100, 2);
+  const deviationMedian = median(deviationValues);
+  const medianPercent = finite(deviationMedian) ? round(deviationMedian * 100, 2) : null;
 
   const faceLength = distance(10, 152);
   const upperFaceWidth = distance(103, 332);
@@ -723,7 +752,7 @@ export function calculateFacialMetrics(landmarks, aspect = 1) {
       zonePercent,
       medianPercent,
       unit: "fraction-of-cheek-width",
-      note: "Raw left-right landmark differences. Percent values are fractions of cheek width, not attractiveness or quality scores."
+      note: "Raw left-right landmark differences. Percent values are fractions of cheek width, not attractiveness or quality scores. They are not combined with capture quality, tracking stability, repeatability, or classification confidence."
     },
     faceShape: shape.label,
     faceShapeConfidence: shape.confidence,
@@ -837,7 +866,7 @@ export function repeatabilityFromCaptures(initial, final, thresholds = DEFAULT_T
     thresholds: limits,
     severity: round(severity, 3),
     reason: comparison.consistent ? null : "frontal-inconsistency",
-    note: "Compares the initial and final frontal captures. It estimates session-to-session stability, not scientific accuracy."
+    note: "Within-session agreement only: the first and last frontal captures of this same scan. It is not long-term or between-session repeatability, and it is not scientific accuracy."
   };
 }
 
@@ -961,6 +990,172 @@ export function calculateSessionMetrics(session, aspect = 1, thresholds = DEFAUL
 }
 
 /* ------------------------------------------------------------------ */
+/* Development diagnostics                                             */
+/* ------------------------------------------------------------------ */
+
+const DIAGNOSTIC_RATIO_KEYS = [
+  "faceLengthToCheekWidth", "jawToCheekWidth", "upperFaceToCheekWidth",
+  "jawToLowerFaceHeight", "eyeToCheekWidth", "mouthToCheekWidth"
+];
+
+function populationStats(values) {
+  const valid = values.filter(finite);
+  if (!valid.length) return { count: 0, mean: null, median: null, standardDeviation: null, min: null, max: null, range: null };
+  const center = valid.reduce((total, value) => total + value, 0) / valid.length;
+  const variance = valid.reduce((total, value) => total + (value - center) ** 2, 0) / valid.length;
+  const min = Math.min(...valid);
+  const max = Math.max(...valid);
+  return {
+    count: valid.length,
+    mean: round(center, 4),
+    median: round(median(valid), 4),
+    standardDeviation: round(Math.sqrt(variance), 4),
+    min: round(min, 4),
+    max: round(max, 4),
+    range: round(max - min, 4)
+  };
+}
+
+function relativeVariation(stats) {
+  if (!stats || !finite(stats.standardDeviation) || !finite(stats.mean) || stats.mean === 0) return null;
+  return round(stats.standardDeviation / Math.abs(stats.mean), 4);
+}
+
+function captureSummary(capture) {
+  if (!capture || capture.status !== "captured") {
+    return { status: capture?.status || "not-run", reason: capture?.reason || null };
+  }
+  const landmarks = Array.isArray(capture.landmarks) ? capture.landmarks : [];
+  const complete = landmarks.filter((point) => point && finite(point.x) && finite(point.y)).length;
+  return {
+    status: "captured",
+    acceptedFrameCount: capture.acceptedFrameCount ?? null,
+    pose: capture.pose ? { yaw: capture.pose.yaw ?? null, roll: capture.pose.roll ?? null, pitch: capture.pose.pitch ?? null } : null,
+    trackingStability: capture.pose ? { yawMad: capture.pose.yawMad ?? null, rollMad: capture.pose.rollMad ?? null } : null,
+    imageQuality: capture.quality ? {
+      faceWidth: capture.quality.faceWidth ?? null,
+      brightness: capture.quality.brightness ?? null,
+      clippedFraction: capture.quality.clippedFraction ?? null,
+      stable: capture.quality.stable === true
+    } : null,
+    landmarkCompleteness: {
+      present: complete,
+      expected: landmarks.length || null,
+      complete: landmarks.length >= 468 && complete >= 468
+    }
+  };
+}
+
+/*
+ * A debugging report with no images, video, or raw landmark coordinates.
+ * The proportions it includes are still personal measurement data and must
+ * stay on the device unless the user explicitly exports them.
+ */
+export function buildMeasurementDiagnostic(session, metrics = null, context = {}) {
+  const stages = session?.captureStages || {};
+  const initialMetrics = stages.frontInitial?.landmarks?.length
+    ? calculateFacialMetrics(stages.frontInitial.landmarks, stages.frontInitial.aspect || context.aspect || 1)
+    : null;
+  const finalMetrics = stages.frontFinal?.landmarks?.length
+    ? calculateFacialMetrics(stages.frontFinal.landmarks, stages.frontFinal.aspect || context.aspect || 1)
+    : null;
+  const proportionsOf = (item) => item ? {
+    ratios: item.ratios,
+    tendency: item.faceShapeTendency,
+    confidence: item.faceShapeConfidence,
+    label: item.faceShape,
+    widthPattern: item.faceShapeWidthPattern
+  } : null;
+  return {
+    kind: "debloat-measurement-diagnostic",
+    containsImages: false,
+    containsRawLandmarks: false,
+    scanSessionId: session?.scanSessionId || context.scanId || null,
+    algorithmVersion: session?.algorithmVersion || context.algorithmVersion || null,
+    measurementVersion: session?.measurementVersion || metrics?.measurementVersion || null,
+    camera: {
+      width: finite(context.cameraWidth) ? context.cameraWidth : null,
+      height: finite(context.cameraHeight) ? context.cameraHeight : null,
+      aspect: finite(context.aspect) ? round(context.aspect, 4) : null,
+      viewportWidth: finite(context.viewportWidth) ? context.viewportWidth : null,
+      viewportHeight: finite(context.viewportHeight) ? context.viewportHeight : null
+    },
+    frames: session?.frameStats || { accepted: 0, rejected: 0, duplicate: 0, unstable: 0, byReason: {} },
+    stages: {
+      frontInitial: captureSummary(stages.frontInitial),
+      frontFinal: captureSummary(stages.frontFinal),
+      left: captureSummary(stages.left),
+      right: captureSummary(stages.right),
+      blink: { status: stages.blink?.status || "not-run" },
+      smile: { status: stages.smile?.status || "not-run" }
+    },
+    withinSessionAgreement: metrics?.repeatability || null,
+    proportions: {
+      initial: proportionsOf(initialMetrics),
+      final: proportionsOf(finalMetrics),
+      session: metrics ? {
+        ratios: metrics.ratios,
+        tendency: metrics.faceShapeTendency,
+        confidence: metrics.faceShapeConfidence,
+        label: metrics.faceShape,
+        widthPattern: metrics.faceShapeWidthPattern,
+        agreement: metrics.classification?.agreement || null
+      } : null
+    },
+    validationStatus: context.validationStatus || null,
+    limitations: [
+      "Capture quality, tracking stability, within-session frontal agreement, between-session repeatability, classification confidence, and anatomical accuracy are separate. This report does not combine them.",
+      "withinSessionAgreement compares the first and last frontal captures of this one scan. It is not long-term repeatability.",
+      "Face-shape fields are heuristic tendencies. They are not a validated face-shape category.",
+      "No image, video, or raw landmark coordinates are included."
+    ]
+  };
+}
+
+/*
+ * Compare independent completed scans of the same setup. This is deliberately
+ * separate from repeatabilityFromCaptures(), which only compares the first and
+ * last frontal capture inside one scan. Agreement of the tendency label is
+ * recorded, but it is not treated as evidence of anatomical accuracy.
+ */
+export function compareScanSessions(scans) {
+  const list = Array.isArray(scans) ? scans.filter(Boolean) : [];
+  const usable = list.filter((scan) => scan.validationStatus === "valid" && scan.ratios);
+  const rejected = list
+    .filter((scan) => scan.validationStatus !== "valid" || !scan.ratios)
+    .map((scan) => ({
+      scanSessionId: scan.scanId || scan.scanSessionId || null,
+      validationStatus: scan.validationStatus || "unknown",
+      reason: scan.validation?.missingStages?.length
+        ? `missing stages: ${scan.validation.missingStages.join(", ")}`
+        : (scan.validationStatus === "incomplete" ? "no validated neutral frontal capture" : "measurements unavailable")
+    }));
+  const measurements = {};
+  for (const key of DIAGNOSTIC_RATIO_KEYS) {
+    const stats = populationStats(usable.map((scan) => scan.ratios?.[key]));
+    measurements[key] = { ...stats, relativeVariation: relativeVariation(stats) };
+  }
+  const tendencies = usable.map((scan) => scan.faceShapeTendency || scan.classification?.tendency || "unavailable");
+  const counts = {};
+  for (const tendency of tendencies) counts[tendency] = (counts[tendency] || 0) + 1;
+  const distinct = Object.keys(counts);
+  return {
+    kind: "debloat-between-session-comparison",
+    scanCount: list.length,
+    comparedCount: usable.length,
+    rejected,
+    measurements,
+    classification: {
+      tendencies,
+      counts,
+      unanimous: distinct.length === 1 && tendencies.length > 0,
+      note: "Matching tendency labels across scans does not prove the measurements are anatomically accurate. A disagreement means the heuristic was not stable for this set."
+    },
+    distinction: "This compares independent scan sessions. It is not the within-session first-to-final frontal comparison shown as frontal repeatability."
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Main frame processor                                                */
 /* ------------------------------------------------------------------ */
 
@@ -990,6 +1185,7 @@ export function processScanFrame(state, rawFrame) {
 
   const timestamp = Number(rawFrame?.timestamp);
   if (!finite(timestamp) || timestamp <= state.lastTimestamp + 0.0005) {
+    noteFrame(state, "duplicate");
     return result({
       stageId: definition.id,
       stageIndex: state.stageIndex,
@@ -1020,6 +1216,7 @@ export function processScanFrame(state, rawFrame) {
       stage.acceptedFrameCount = 0;
       stage.reason = failure.reason;
     }
+    noteFrame(state, "rejected", failure.reason);
     state.lastInstruction = failure.instruction;
     return result({
       stageId: definition.id,
@@ -1033,6 +1230,7 @@ export function processScanFrame(state, rawFrame) {
 
   stage.frames.push(compactFrame(rawFrame, geometry, pose));
   stage.acceptedFrameCount = stage.frames.length;
+  noteFrame(state, "accepted");
 
   if (stage.frames.length >= definition.requiredFrames) {
     if (!isStageStable(stage.frames, thresholds)) {
@@ -1040,6 +1238,7 @@ export function processScanFrame(state, rawFrame) {
       // accepting jittery data. This never advances on a timer.
       stage.frames = stage.frames.slice(-Math.max(thresholds.stabilityMinFrames, 4));
       stage.acceptedFrameCount = stage.frames.length;
+      noteFrame(state, "unstable");
       state.lastInstruction = "Hold still for a moment while tracking settles.";
       return result({
         stageId: definition.id,
@@ -1122,6 +1321,7 @@ function finishExpressionStage(state, definition, stage, expressionData, now) {
 
 function processExpressionFrame(state, definition, stage, frame, thresholds, now) {
   if (!Array.isArray(frame?.landmarks) || !computeFaceGeometry(frame.landmarks)) {
+    noteFrame(state, "rejected", "no-face");
     return result({
       stageId: definition.id,
       stageIndex: state.stageIndex,
@@ -1135,6 +1335,7 @@ function processExpressionFrame(state, definition, stage, frame, thresholds, now
   const pose = combinePose(frame.landmarks, frame.matrix);
   const failure = assessExpressionFrame(frame, thresholds, geometry, pose);
   if (failure) {
+    noteFrame(state, "rejected", failure.reason);
     return result({
       stageId: definition.id,
       stageIndex: state.stageIndex,
@@ -1387,6 +1588,7 @@ export function finalizeScanSession(state) {
     scanSessionId: state.scanSessionId,
     algorithmVersion: state.algorithmVersion,
     measurementVersion: MEASUREMENT_VERSION,
+    frameStats: state.frameStats || { accepted: 0, rejected: 0, duplicate: 0, unstable: 0, byReason: {} },
     captureStages,
     sideObservations: {
       left: sideObservation(captureStages.left),

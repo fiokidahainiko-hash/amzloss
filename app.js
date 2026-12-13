@@ -79,40 +79,6 @@ function showCameraError(message) {
   }
 }
 
-function openAuthModal() {
-  const modal = document.getElementById("auth-modal");
-  if (!modal) return;
-  modal.hidden = false;
-  document.body.classList.add("modal-open");
-  modal.querySelector("input")?.focus();
-}
-
-function closeAuthModal() {
-  const modal = document.getElementById("auth-modal");
-  if (!modal) return;
-  modal.hidden = true;
-  document.body.classList.remove("modal-open");
-}
-
-function setAuthMode(mode) {
-  const isSignup = mode === "signup";
-  const title = document.getElementById("auth-title");
-  const submit = document.getElementById("auth-submit");
-  const loginTab = document.getElementById("login-tab");
-  const signupTab = document.getElementById("signup-tab");
-
-  if (title) title.textContent = isSignup ? "Create your space." : "Welcome back.";
-  if (submit) submit.innerHTML = `${isSignup ? "Create account" : "Continue"} <span aria-hidden="true">&#8594;</span>`;
-  if (loginTab) {
-    loginTab.classList.toggle("is-active", !isSignup);
-    loginTab.setAttribute("aria-selected", String(!isSignup));
-  }
-  if (signupTab) {
-    signupTab.classList.toggle("is-active", isSignup);
-    signupTab.setAttribute("aria-selected", String(isSignup));
-  }
-}
-
 const userProfile = {};
 
 function initSurvey() {
@@ -169,7 +135,7 @@ function initSurvey() {
     }
   });
 
-  form.addEventListener("submit", (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!fieldForStep(currentStep)) {
       if (error) error.hidden = false;
@@ -180,10 +146,22 @@ function initSurvey() {
     new FormData(form).forEach((value, key) => {
       userProfile[key] = value;
     });
+    // Survey answers are preserved here before any authentication step, so a
+    // new account never has to repeat the questionnaire.
     localStorage.setItem("userProfile", JSON.stringify(userProfile));
     // Signal to the scan page that the survey just completed so it can present
     // the preparation flow immediately without discarding any answers.
     localStorage.setItem("debloatScanPending", "1");
+
+    const bridge = window.DebloatSupabase;
+    if (bridge?.isReady?.()) {
+      const session = await bridge.getSession();
+      if (!session?.user) {
+        // Keep the answers and send the visitor through real authentication.
+        window.location.href = "account.html?next=scan.html&from=survey";
+        return;
+      }
+    }
     window.location.href = "scan.html";
   });
 
@@ -428,7 +406,7 @@ function renderAnalysisScorecard() {
         : "Complete a validated facial scan to see raw frontal measurements and repeatability. Values stay at Not available until a scan passes validation."
     }
     : repeatabilityLevel === "repeatable"
-      ? { tone: "good", title: "Repeatable frontal captures", desc: "The first and last frontal captures produced closely matching landmarks, pose, and jaw-to-cheek ratio. This estimates session repeatability, not scientific accuracy." }
+      ? { tone: "good", title: "Repeatable frontal captures", desc: "The first and last frontal captures of this scan produced closely matching landmarks, pose, and jaw-to-cheek ratio. This is within-session agreement, not long-term repeatability or scientific accuracy." }
       : repeatabilityLevel === "moderate"
         ? { tone: "moderate", title: "Moderately repeatable captures", desc: "The two frontal captures were similar but not closely matched. Treat the measurements as an estimate and retry with steadier lighting and head position for a cleaner comparison." }
         : repeatabilityLevel === "variable"
@@ -582,6 +560,13 @@ Do not include a facial-zone score, status, or insight block; the app renders me
 }
 
 function initResults() {
+  // The results page has its own inline routine renderer, so cloud status must
+  // be wired independently of the legacy routine-loading elements below.
+  if (document.getElementById("cloud-save-status")) {
+    renderCloudSaveStatus();
+    document.getElementById("retry-cloud-save")?.addEventListener("click", retryCloudSave);
+    maybeAutoSyncScan().catch((error) => console.warn("[Results] Cloud sync check failed.", error));
+  }
   const loading = document.getElementById("routine-loading");
   const content = document.getElementById("routine-content");
   if (!loading || !content) return;
@@ -594,7 +579,20 @@ function initResults() {
   });
 }
 
-function initScan() {
+async function enforceScanAuthentication() {
+  const bridge = window.DebloatSupabase;
+  // When Supabase is not configured (or its client could not load), the
+  // local-only scanner still works so development is not blocked. Once ready,
+  // a real session is required.
+  if (!bridge?.isReady?.()) return true;
+  const session = await bridge.getSession();
+  if (session?.user) return true;
+  window.location.replace("account.html?next=scan.html&reason=auth");
+  return false;
+}
+
+async function initScan() {
+  if (!(await enforceScanAuthentication())) return;
   initGuidedScanControls();
   const completeButton = document.getElementById("complete-scan");
   const loading = document.getElementById("scan-complete-loading");
@@ -651,26 +649,10 @@ function initScan() {
 }
 
 function initAuth() {
-  document.getElementById("start-analysis")?.addEventListener("click", openAuthModal);
-  document.querySelectorAll("[data-auth-close]").forEach((element) => {
-    element.addEventListener("click", closeAuthModal);
-  });
-
-  document.querySelectorAll("[data-auth-mode]").forEach((tab) => {
-    tab.addEventListener("click", () => setAuthMode(tab.dataset.authMode));
-  });
-
-  document.getElementById("google-signin")?.addEventListener("click", () => {
+  // The homepage starts the real flow. Authentication is required after the
+  // survey, where the answers can be preserved while the account is created.
+  document.getElementById("start-analysis")?.addEventListener("click", () => {
     window.location.href = "survey.html";
-  });
-
-  document.getElementById("auth-form")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    window.location.href = "survey.html";
-  });
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeAuthModal();
   });
 }
 
@@ -953,6 +935,274 @@ function initVoiceDiagnostics() {
   if (!enabled) return;
   window.DebloatVoiceDiagnostics = voiceDiagnostics;
   console.info("[Voice] Diagnostics ready. Run DebloatVoiceDiagnostics({ speak: true })");
+}
+
+/* ------------------------------------------------------------------ */
+/* Development measurement diagnostics (local only)                    */
+/* ------------------------------------------------------------------ */
+
+const MEASUREMENT_DIAGNOSTIC_KEY = "debloatMeasurementDiagnostics";
+const MEASUREMENT_DIAGNOSTIC_LIMIT = 20;
+
+function measurementDiagnosticsEnabled() {
+  let enabled = false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    enabled = params.get("measureDebug") === "1"
+      || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
+  } catch (error) {
+    enabled = false;
+  }
+  return enabled;
+}
+
+function readMeasurementDiagnostics() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(MEASUREMENT_DIAGNOSTIC_KEY) || "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function recordMeasurementDiagnostic(report) {
+  if (!measurementDiagnosticsEnabled() || !report) return;
+  const all = readMeasurementDiagnostics();
+  all.push(report);
+  while (all.length > MEASUREMENT_DIAGNOSTIC_LIMIT) all.shift();
+  try {
+    localStorage.setItem(MEASUREMENT_DIAGNOSTIC_KEY, JSON.stringify(all));
+  } catch (error) {
+    console.warn("[Measure] Could not store the local diagnostic report.", error);
+  }
+}
+
+function downloadMeasurementDiagnostics() {
+  const scans = readMeasurementDiagnostics();
+  const report = {
+    kind: "debloat-measurement-diagnostics-export",
+    exportedAt: new Date().toISOString(),
+    containsImages: false,
+    containsRawLandmarks: false,
+    protocol: "Five scans, same camera, lighting, distance, head position, and neutral expression.",
+    scans
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `debloat-measure-diagnostics-${Date.now()}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return report;
+}
+
+function initMeasurementDiagnostics() {
+  if (!measurementDiagnosticsEnabled()) return;
+  const guided = guidedScanModule();
+  window.DebloatMeasurementDiagnostics = {
+    all: readMeasurementDiagnostics,
+    latest: () => readMeasurementDiagnostics().slice(-1)[0] || null,
+    compare: (scans) => guided?.compareScanSessions
+      ? guided.compareScanSessions(scans || readMeasurementDiagnostics())
+      : null,
+    export: downloadMeasurementDiagnostics,
+    download: downloadMeasurementDiagnostics,
+    clear: () => {
+      localStorage.removeItem(MEASUREMENT_DIAGNOSTIC_KEY);
+      return true;
+    }
+  };
+  console.info("[Measure] Diagnostics ready. Run DebloatMeasurementDiagnostics.export() to download a sanitized report.");
+}
+
+/* ------------------------------------------------------------------ */
+/* Account scan persistence and results save status                    */
+/* ------------------------------------------------------------------ */
+
+function cloudConfigured() {
+  return Boolean(window.DebloatSupabase?.isReady?.());
+}
+
+function cloudConsentGranted() {
+  return localStorage.getItem("debloatCloudConsent") === "granted";
+}
+
+function readLocalJson(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (error) { return null; }
+}
+
+function readScanResults() {
+  return readLocalJson("scanResults");
+}
+
+function writeScanResults(scan) {
+  try { localStorage.setItem("scanResults", JSON.stringify(scan)); } catch (error) {
+    console.warn("[CloudSave] Could not update the local scan record.", error);
+  }
+}
+
+function renderCloudSaveStatus() {
+  const chip = document.getElementById("cloud-save-status");
+  if (!chip) return;
+  const retry = document.getElementById("retry-cloud-save");
+  const results = readScanResults();
+  const status = results?.cloudSave?.status || null;
+  let tone = "unavailable";
+  let text = "Not saved";
+  let showRetry = false;
+
+  if (!cloudConfigured()) {
+    text = "Cloud sync not configured";
+  } else if (!results?.scanId) {
+    text = "No scan to save";
+  } else if (status === "saved") {
+    tone = "good";
+    text = "Saved to your account";
+  } else if (status === "saving") {
+    text = "Saving to your account\u2026";
+  } else if (status === "pending") {
+    tone = "moderate";
+    text = "Pending sync \u2014 retry";
+    showRetry = true;
+  } else if (status === "unauthenticated") {
+    tone = "moderate";
+    text = "Sign in to save this scan";
+    showRetry = true;
+  } else if (status === "foreign-owner") {
+    tone = "moderate";
+    text = "This scan belongs to another account";
+    showRetry = true;
+  } else if (status === "consent-required" || !cloudConsentGranted()) {
+    text = "Cloud storage off";
+  } else {
+    showRetry = true;
+  }
+
+  chip.textContent = text;
+  chip.dataset.tone = tone;
+  if (retry) retry.hidden = !showRetry;
+}
+
+async function persistScanToAccount(scanResults, diagnostic) {
+  const store = window.DebloatScanStore;
+  const bridge = window.DebloatSupabase;
+  if (!store || !bridge?.isReady?.()) {
+    scanResults.cloudSave = { status: "unconfigured", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
+  const session = await bridge.getSession();
+  if (!session?.user) {
+    scanResults.cloudSave = { status: "unauthenticated", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
+  if (!cloudConsentGranted()) {
+    scanResults.cloudSave = { status: "consent-required", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
+  // A scan made while signed in belongs to that account. Do not upload it into
+  // a different account that later uses the same browser.
+  if (scanResults.ownerUserId && scanResults.ownerUserId !== session.user.id) {
+    scanResults.cloudSave = { status: "foreign-owner", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
+  if (!scanResults.ownerUserId) {
+    scanResults.ownerUserId = session.user.id;
+    writeScanResults(scanResults);
+  }
+  const result = await store.saveScan({
+    client: bridge.getClient(),
+    scan: scanResults,
+    surveySnapshot: readLocalJson("userProfile"),
+    diagnostic,
+    storage: localStorage
+  });
+  scanResults.cloudSave = {
+    status: result.status,
+    remoteId: result.id || null,
+    duplicate: Boolean(result.duplicate),
+    error: result.error || null,
+    at: new Date().toISOString()
+  };
+  writeScanResults(scanResults);
+  renderCloudSaveStatus();
+}
+
+function rebuildDiagnostic(scanResults) {
+  const guided = guidedScanModule();
+  if (!guided?.buildMeasurementDiagnostic || !scanResults) return null;
+  try {
+    return guided.buildMeasurementDiagnostic({
+      scanSessionId: scanResults.scanSessionId || scanResults.scanId,
+      algorithmVersion: scanResults.algorithmVersion,
+      measurementVersion: scanResults.measurementVersion,
+      captureStages: scanResults.captureStages || {},
+      frameStats: scanResults.frameStats
+    }, scanResults, {
+      scanId: scanResults.scanId,
+      aspect: scanResults.camera?.aspect,
+      cameraWidth: scanResults.camera?.width,
+      cameraHeight: scanResults.camera?.height,
+      viewportWidth: scanResults.camera?.viewportWidth,
+      viewportHeight: scanResults.camera?.viewportHeight,
+      validationStatus: scanResults.validationStatus
+    });
+  } catch (error) {
+    return null;
+  }
+}
+
+async function retryCloudSave() {
+  const results = readScanResults();
+  if (!results) return;
+  results.cloudSave = { status: "saving", at: new Date().toISOString() };
+  writeScanResults(results);
+  renderCloudSaveStatus();
+  await persistScanToAccount(results, rebuildDiagnostic(results));
+  renderCloudSaveStatus();
+}
+
+async function maybeAutoSyncScan() {
+  const results = readScanResults();
+  // Legacy scans have no cloudSave marker. They are imported only through the
+  // explicit "Import existing scans" action, never uploaded silently.
+  if (!results?.scanId || !results.cloudSave || results.cloudSave.status === "saved") return;
+  const bridge = window.DebloatSupabase;
+  if (!bridge?.isReady?.() || !cloudConsentGranted()) return;
+  const session = await bridge.getSession();
+  if (!session?.user) return;
+  const store = window.DebloatScanStore;
+  if (!store) return;
+  const client = bridge.getClient();
+  try {
+    await store.syncPending({ client, storage: localStorage });
+    const listed = await store.listScans(client);
+    const remote = listed.ok
+      ? listed.scans.find((row) => row.client_scan_id === results.scanId)
+      : null;
+    if (remote) {
+      results.cloudSave = { status: "saved", remoteId: remote.id, at: new Date().toISOString() };
+      writeScanResults(results);
+    } else {
+      // The scan may never have been queued (for example it finished before
+      // sign-in). Save it directly now that a session and consent exist.
+      await persistScanToAccount(results, rebuildDiagnostic(results));
+      return;
+    }
+  } catch (error) {
+    console.warn("[Results] Could not sync the pending scan.", error);
+  }
+  renderCloudSaveStatus();
 }
 
 function guidedScanStatus(text) {
@@ -1390,13 +1640,39 @@ function finishGuidedScan(state) {
     captureStages: summary.captureStages,
     sideObservations: summary.sideObservations,
     validation: summary.validation,
+    frameStats: summary.frameStats,
+    scanSessionId: summary.scanSessionId || null,
+    camera: {
+      width: video?.videoWidth || null,
+      height: video?.videoHeight || null,
+      aspect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    },
     quality: {
       frontInitial: initialCapture?.quality || null,
       frontFinal: finalCapture?.quality || null
     },
     limitations,
+    cloudSave: { status: "saving", at: new Date().toISOString() },
     ...(sessionMetrics || {})
   };
+
+  let cloudDiagnostic = null;
+  try {
+    cloudDiagnostic = guided.buildMeasurementDiagnostic(summary, sessionMetrics, {
+      scanId: scanResults.scanId,
+      algorithmVersion: scanResults.algorithmVersion,
+      aspect,
+      cameraWidth: video?.videoWidth,
+      cameraHeight: video?.videoHeight,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      validationStatus: scanResults.validationStatus
+    });
+  } catch (error) {
+    console.warn("[Measure] Could not build the diagnostic report.", error);
+  }
 
   try {
     localStorage.setItem("scanResults", JSON.stringify(scanResults));
@@ -1404,6 +1680,20 @@ function finishGuidedScan(state) {
     console.warn("[GuidedScan] Could not save scan results locally.", error);
     guidedScanShowError("The scan finished, but this browser could not save the result. Free some storage and try again.");
   }
+
+  // Development diagnostics stay on this device. They are never sent to the AI
+  // provider, and they contain no images, video, or raw landmark coordinates.
+  if (measurementDiagnosticsEnabled() && cloudDiagnostic) {
+    try {
+      recordMeasurementDiagnostic(cloudDiagnostic);
+    } catch (error) {
+      console.warn("[Measure] Could not store the local diagnostic report.", error);
+    }
+  }
+
+  // Cloud saving is asynchronous and only reports success after Supabase
+  // acknowledges the row. A failure leaves the scan queued on this device.
+  persistScanToAccount(scanResults, cloudDiagnostic);
 
   const completeButton = document.getElementById("complete-scan");
   if (completeButton) {
@@ -1793,6 +2083,7 @@ function syncVoiceForOutcome(runtime, state, outcome) {
 }
 
 async function handleStartClick() {
+  if (!(await enforceScanAuthentication())) return;
   if (scanStartInProgress) return;
   const runtime = guidedScanRuntime;
   if (runtime?.running) {
@@ -2096,6 +2387,7 @@ window.addEventListener("DOMContentLoaded", () => {
   initScan();
   setupInstallAppButton();
   initVoiceDiagnostics();
+  initMeasurementDiagnostics();
 
   const startCameraButton = document.getElementById("start-camera-btn");
   if (startCameraButton) {

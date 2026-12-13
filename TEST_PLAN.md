@@ -9,6 +9,7 @@ node --test coach-tests.mjs
 node --test voice-coach-tests.mjs
 node --test scan-ui-tests.mjs
 node --test results-ui-tests.mjs
+node --test supabase-tests.mjs
 ```
 
 `results-ui-tests.mjs` statically verifies the results-page report redesign: the
@@ -239,3 +240,89 @@ Still required on physical devices:
 8. Compare against manually measured reference ratios for a small consenting
    sample before making any accuracy claim. Do not claim validated face-shape
    categories from these tests alone.
+
+## Phase 2.1 — measurement diagnostics and validation
+
+`guided-scan-tests.mjs` additionally verifies:
+
+- Accepted, rejected, duplicate, and unstable frames are counted separately,
+  with rejection reasons counted by name.
+- `finalizeScanSession` carries those counts without folding them into a score.
+- `buildMeasurementDiagnostic` reports camera, viewport, per-stage pose,
+  tracking stability, image quality, landmark completeness, proportions,
+  tendency, and within-session agreement.
+- The diagnostic JSON contains no image, video, or raw landmark coordinates.
+- `compareScanSessions` returns mean, median, population standard deviation,
+  range, and relative variation, plus every rejected scan and its reason.
+- A unanimous tendency label is recorded as agreement only, never as accuracy.
+
+`scan-ui-tests.mjs` additionally verifies the diagnostic is gated behind
+`?measureDebug=1` or localhost, is stored only in local storage, offers a JSON
+export, and is absent from the AI request payload.
+
+### Five-scan protocol (manual)
+
+Run five separate scans with the same camera, lighting, distance, head position,
+and neutral expression. Open the scan page on localhost or with
+`?measureDebug=1`, then use:
+
+```js
+DebloatMeasurementDiagnostics.compare()
+DebloatMeasurementDiagnostics.export()
+```
+
+Record mean, median, standard deviation, range, relative variation, tendency
+counts, and every rejected scan with its reason. A matching label is not proof
+of accuracy. The full protocol, camera condition matrix, and reference-validation
+requirements are in `MEASUREMENT_VALIDATION_PHASE_2_1.md`.
+
+### Still requires hardware and people
+
+- The five-scan protocol and its statistics.
+- Bright, dim, side-lit, closer, farther, rotated, alternate-resolution, and
+  alternate-viewport conditions (A–H in the protocol document).
+- Classification stability near the `1.65` and `1.2` boundaries.
+- Landmark completeness with glasses, fringe, beard, and occlusion.
+- Any comparison against a calibrated, independently measured reference.
+
+## Supabase account and scan-history suite
+
+`supabase-tests.mjs` runs against an in-memory fake Supabase client and the real
+`scan-store.mjs`. It covers:
+
+- Unauthenticated saves refused; failed/expired sessions treated as signed out.
+- Valid, low-confidence, and incomplete scans stored as separate rows.
+- Measurement/scanner/algorithm versions, survey snapshot, capture quality,
+  frame counts, repeatability, classification confidence, diagnostics, and the
+  original result snapshot.
+- Missing measurements preserved as null, never zero.
+- Raw landmarks, transformation matrices, images, and internal save state
+  stripped before storage.
+- Duplicate retries resolve the existing row instead of inserting another.
+- Failed saves queued with a stable `clientScanId` and owner, no duplicates.
+- Pending sync uploads only the current user's entries.
+- Sign-out isolation, failed history reads, individual load/delete, and
+  cross-account delete refusal.
+- History totals/latest/versions, full and individual export shape, local import
+  analysis and dedup, stored-snapshot comparison, and self-service deletion.
+- Static checks of the migration (RLS, policies, grants, unique constraint,
+  SECURITY DEFINER deletion), the SQL isolation test, config placeholders, a
+  single shared client, page script order, honest save states, auth gating,
+  removal of the fake homepage handlers, and the service-worker cache list.
+
+These tests prove the client/store logic and static wiring. They do not prove
+database RLS; run `supabase/tests/rls_isolation.sql` against a real Supabase
+project as described in `SUPABASE_SETUP.md`.
+
+### Manual Supabase checks (after credentials are configured)
+
+1. Create account A, verify email, sign in, and confirm the dashboard loads.
+2. Complete a scan as A; confirm the results chip says **Saved to your account**
+   only after the row appears, and that the row is present in the account page.
+3. Sign out, sign in as account B, and confirm B's history is empty and A's scan
+   is not readable through the UI or the API.
+4. Disable the network during a save; confirm **Pending sync — retry**, then
+   reconnect and retry; confirm exactly one row exists.
+5. Export all scans, import a local scan, delete one scan, then delete account A
+   and confirm its rows are gone from the table.
+6. Run the SQL isolation test and confirm it raises no exception.

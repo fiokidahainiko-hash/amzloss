@@ -1,0 +1,663 @@
+/*
+ * Account page controller: Supabase Auth, private scan history, comparison,
+ * export, local import, and account deletion.
+ *
+ * The authenticated Supabase session is the only source of truth. Nothing here
+ * treats a stored email address as a login.
+ */
+(function () {
+  "use strict";
+
+  const CONSENT_KEY = "debloatCloudConsent";
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.DebloatSupabase;
+  const store = () => window.DebloatScanStore;
+
+  let client = null;
+  let session = null;
+  let rows = [];
+  let mode = "signin";
+  let redirecting = false;
+
+  document.addEventListener("DOMContentLoaded", init);
+
+  async function init() {
+    wire();
+    const b = bridge();
+    if (!b || typeof b.isConfigured !== "function" || !b.isConfigured()) {
+      $("setup-notice").hidden = false;
+      return;
+    }
+    client = b.getClient();
+    if (!client) {
+      $("setup-notice").hidden = false;
+      return;
+    }
+    $("auth-area").hidden = false;
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("verified") === "1") {
+      setMessage("auth-message", "Your email is verified. Sign in to continue.", "success");
+    }
+    const requested = params.get("mode");
+    if (requested === "signup" || requested === "forgot" || requested === "reset") setMode(requested);
+
+    $("cloud-consent").checked = localStorage.getItem(CONSENT_KEY) === "granted";
+
+    b.onAuthStateChange((event, nextSession) => {
+      if (event === "PASSWORD_RECOVERY") {
+        $("auth-area").hidden = false;
+        $("dashboard").hidden = true;
+        setMode("reset");
+        return;
+      }
+      renderSession(nextSession);
+    });
+
+    const initial = await b.getSession();
+    if (mode === "reset") {
+      $("auth-area").hidden = false;
+      $("dashboard").hidden = true;
+      setMode("reset");
+      return;
+    }
+    renderSession(initial);
+  }
+
+  function wire() {
+    document.querySelectorAll("[data-auth-mode]").forEach((tab) => {
+      tab.addEventListener("click", () => setMode(tab.dataset.authMode));
+    });
+    $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+    $("forgot-link")?.addEventListener("click", () => setMode("forgot"));
+    $("back-link")?.addEventListener("click", () => setMode("signin"));
+    $("forgot-form")?.addEventListener("submit", handleForgot);
+    $("reset-form")?.addEventListener("submit", handleReset);
+    $("signout-btn")?.addEventListener("click", handleSignOut);
+    $("cloud-consent")?.addEventListener("change", (event) => {
+      localStorage.setItem(CONSENT_KEY, event.target.checked ? "granted" : "denied");
+    });
+    $("export-all")?.addEventListener("click", exportAll);
+    $("import-local")?.addEventListener("click", importLocal);
+    $("delete-account")?.addEventListener("click", handleDeleteAccount);
+    $("compare-btn")?.addEventListener("click", compareSelected);
+    $("sync-now")?.addEventListener("click", syncNow);
+    $("detail-close")?.addEventListener("click", () => { $("detail-modal").hidden = true; });
+    $("detail-modal")?.addEventListener("click", (event) => {
+      if (event.target.id === "detail-modal") $("detail-modal").hidden = true;
+    });
+    $("history-list")?.addEventListener("click", handleHistoryClick);
+    $("history-list")?.addEventListener("change", updateCompareButton);
+  }
+
+  /* ---------------- Authentication ---------------- */
+
+  function setMode(next) {
+    mode = next;
+    const signup = next === "signup";
+    const forgot = next === "forgot";
+    const reset = next === "reset";
+    $("auth-form").hidden = forgot || reset;
+    $("forgot-form").hidden = !forgot;
+    $("reset-form").hidden = !reset;
+    $("name-field").hidden = !signup;
+    $("confirm-field").hidden = !signup;
+    $("consent-field").hidden = !signup;
+    $("forgot-link").hidden = forgot || reset;
+    $("back-link").hidden = !forgot;
+    $("tab-signin").classList.toggle("is-active", next === "signin");
+    $("tab-signup").classList.toggle("is-active", signup);
+    $("tab-signin").setAttribute("aria-selected", String(next === "signin"));
+    $("tab-signup").setAttribute("aria-selected", String(signup));
+    $("auth-title").textContent = signup
+      ? "Create your account"
+      : reset
+        ? "Reset your password"
+        : forgot
+          ? "Forgot your password?"
+          : "Sign in";
+    $("auth-subtitle").textContent = signup
+      ? "One account keeps your scan history private and available on any device."
+      : reset
+        ? "Choose a new password for your account."
+        : forgot
+          ? "Enter your account email to receive a reset link."
+          : "Sign in to keep your facial scan history across devices. Camera images never leave your device.";
+    $("auth-submit").textContent = signup ? "Create account" : "Sign in";
+    $("auth-password").autocomplete = signup ? "new-password" : "current-password";
+    hideMessage("auth-message");
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    const signup = mode === "signup";
+    const email = $("auth-email").value.trim();
+    const password = $("auth-password").value;
+    const name = $("auth-name").value.trim();
+    const confirm = $("auth-confirm").value;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return setMessage("auth-message", "Enter a valid email address.", "error");
+    }
+    if (password.length < 8) {
+      return setMessage("auth-message", "Password must be at least 8 characters.", "error");
+    }
+    if (signup) {
+      if (name.length < 2) return setMessage("auth-message", "Enter your full name.", "error");
+      if (password !== confirm) return setMessage("auth-message", "The passwords do not match.", "error");
+      if (!$("auth-consent").checked) {
+        return setMessage("auth-message", "Please agree to store your derived measurements before creating an account.", "error");
+      }
+    }
+
+    setBusy($("auth-submit"), true);
+    hideMessage("auth-message");
+    try {
+      if (signup) {
+        const verifyTarget = new URL(bridge().redirectUrl("verified"), window.location.href);
+        const next = safeNext();
+        if (next) verifyTarget.searchParams.set("next", next);
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: name },
+            emailRedirectTo: verifyTarget.href
+          }
+        });
+        if (error) throw error;
+        localStorage.setItem(CONSENT_KEY, "granted");
+        if (data.session) {
+          setMessage("auth-message", "Account created. You are signed in.", "success");
+          renderSession(data.session);
+        } else if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+          setMessage("auth-message", "If this email already has an account, sign in or reset your password.", "info");
+        } else {
+          setMessage("auth-message", "Account created. Check your email to verify your address, then sign in.", "success");
+        }
+      } else {
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        setMessage("auth-message", "Signed in.", "success");
+        renderSession(data.session);
+      }
+    } catch (error) {
+      setMessage("auth-message", friendlyAuthError(error), "error");
+    } finally {
+      setBusy($("auth-submit"), false);
+    }
+  }
+
+  async function handleForgot(event) {
+    event.preventDefault();
+    const email = $("forgot-email").value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return setMessage("auth-message", "Enter a valid email address.", "error");
+    }
+    setBusy($("forgot-submit"), true);
+    try {
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: bridge().redirectUrl("recovery")
+      });
+      if (error && !/rate limit/i.test(error.message || "")) throw error;
+      setMessage("auth-message", "If an account exists for that email, a password reset link is on its way.", "success");
+    } catch (error) {
+      setMessage("auth-message", friendlyAuthError(error), "error");
+    } finally {
+      setBusy($("forgot-submit"), false);
+    }
+  }
+
+  async function handleReset(event) {
+    event.preventDefault();
+    const password = $("reset-password").value;
+    const confirm = $("reset-confirm").value;
+    if (password.length < 8) return setMessage("auth-message", "Password must be at least 8 characters.", "error");
+    if (password !== confirm) return setMessage("auth-message", "The passwords do not match.", "error");
+    setBusy($("reset-submit"), true);
+    try {
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw error;
+      setMessage("auth-message", "Password updated. You can continue.", "success");
+      window.history.replaceState({}, "", window.location.pathname);
+      setMode("signin");
+      const current = await bridge().getSession();
+      renderSession(current);
+    } catch (error) {
+      setMessage("auth-message", friendlyAuthError(error), "error");
+    } finally {
+      setBusy($("reset-submit"), false);
+    }
+  }
+
+  async function handleSignOut() {
+    await client.auth.signOut();
+    session = null;
+    rows = [];
+    $("history-list").innerHTML = "";
+    $("compare-panel").hidden = true;
+    $("dashboard").hidden = true;
+    $("auth-area").hidden = false;
+    setMode("signin");
+    setMessage("auth-message", "Signed out.", "info");
+  }
+
+  function renderSession(nextSession) {
+    session = nextSession || null;
+    if (mode === "reset") {
+      $("auth-area").hidden = false;
+      $("dashboard").hidden = true;
+      return;
+    }
+    if (session?.user) {
+      $("auth-area").hidden = true;
+      $("dashboard").hidden = false;
+      loadDashboard(session.user);
+      const next = safeNext();
+      if (next && !redirecting) {
+        redirecting = true;
+        window.location.replace(next);
+      }
+    } else {
+      $("dashboard").hidden = true;
+      $("auth-area").hidden = false;
+    }
+  }
+
+  function safeNext() {
+    const next = new URLSearchParams(window.location.search).get("next");
+    return next && /^(scan|survey|results|exercise)\.html(\?[^#]*)?$/.test(next) ? next : null;
+  }
+
+  function friendlyAuthError(error) {
+    const message = String(error?.message || error || "Something went wrong.");
+    if (/invalid login credentials/i.test(message)) return "Email or password is incorrect.";
+    if (/email not confirmed/i.test(message)) return "Verify your email before signing in.";
+    if (/user already registered/i.test(message)) return "This email already has an account. Sign in instead.";
+    if (/password should be at least/i.test(message)) return "Password must be at least 8 characters.";
+    if (/rate limit|too many/i.test(message)) return "Too many attempts. Wait a moment and try again.";
+    if (/fetch|network|failed to fetch/i.test(message)) return "Could not reach the account service. Check your connection and try again.";
+    return message;
+  }
+
+  /* ---------------- Dashboard ---------------- */
+
+  async function loadDashboard(user) {
+    $("profile-email").textContent = user.email || "—";
+    const fallbackName = user.user_metadata?.full_name || (user.email || "").split("@")[0] || "Your account";
+    $("profile-name").textContent = fallbackName;
+
+    try {
+      const profile = await store().loadProfile(client, user.id);
+      if (profile.ok && profile.profile?.display_name) $("profile-name").textContent = profile.profile.display_name;
+    } catch (error) {
+      /* The profile row is optional; the auth metadata name is still shown. */
+    }
+
+    try {
+      const synced = await store().syncPending({ client, storage: localStorage });
+      if (synced.synced > 0) {
+        setMessage("dash-message", `Synced ${synced.synced} pending scan${synced.synced === 1 ? "" : "s"} to your account.`, "success");
+      }
+    } catch (error) {
+      console.warn("[Account] Pending sync failed.", error);
+    }
+
+    const result = await store().listScans(client);
+    if (!result.ok) {
+      setMessage("dash-message", `Could not load your scan history: ${result.error}`, "error");
+      rows = [];
+    } else {
+      rows = result.scans;
+    }
+    renderStats();
+    renderHistory();
+    renderPending(user);
+  }
+
+  function renderStats() {
+    const stats = store().historyStats(rows);
+    $("stat-total").textContent = String(stats.total);
+    $("stat-latest").textContent = stats.latestDate ? formatDate(stats.latestDate) : "—";
+    $("stat-versions").textContent = stats.measurementVersions.length ? stats.measurementVersions.join(", ") : "—";
+  }
+
+  function renderPending(user) {
+    const pending = store().pendingForUser(localStorage, user.id);
+    $("pending-notice").hidden = pending.length === 0;
+    if (pending.length) {
+      $("pending-text").textContent = `${pending.length} scan${pending.length === 1 ? "" : "s"} saved on this device are waiting to sync.`;
+    }
+  }
+
+  function renderHistory() {
+    const list = $("history-list");
+    $("history-empty").hidden = rows.length > 0;
+    if (!rows.length) {
+      list.innerHTML = "";
+      updateCompareButton();
+      return;
+    }
+    list.innerHTML = rows.map((row) => {
+      const snapshot = row.result_snapshot || {};
+      const tendency = snapshot.faceShape || row.classification_confidence?.label || "Tendency unavailable";
+      const confidence = row.classification_confidence?.confidence ?? snapshot.faceShapeConfidence ?? "none";
+      const repeat = row.repeatability?.label || row.repeatability?.level || "Repeatability unavailable";
+      const version = row.measurement_version ? `v${esc(row.measurement_version)}` : "version unavailable";
+      return `
+        <article class="history-row" data-id="${esc(row.id)}">
+          <input type="checkbox" class="compare-pick" value="${esc(row.id)}" aria-label="Select scan from ${esc(formatDate(row.created_at))} for comparison">
+          <div class="history-main">
+            <strong>${esc(formatDate(row.created_at))}<span class="pill" data-status="${esc(row.scan_status)}">${esc(row.scan_status)}</span></strong>
+            <p>${esc(tendency)} · confidence ${esc(confidence)} · ${esc(repeat)}</p>
+            <p>${version} · ${esc(qualityLabel(row))} · ${esc(cameraLabel(row))}</p>
+          </div>
+          <div class="history-actions">
+            <button type="button" data-action="view">View</button>
+            <button type="button" data-action="export">Export</button>
+            <button type="button" data-action="delete">Delete</button>
+          </div>
+        </article>`;
+    }).join("");
+    updateCompareButton();
+  }
+
+  function handleHistoryClick(event) {
+    const article = event.target.closest("[data-id]");
+    if (!article) return;
+    const row = rows.find((item) => item.id === article.dataset.id);
+    if (!row) return;
+    const button = event.target.closest("[data-action]");
+    if (button) {
+      if (button.dataset.action === "view") viewScan(row);
+      if (button.dataset.action === "export") exportOne(row);
+      if (button.dataset.action === "delete") removeScan(row);
+      return;
+    }
+    // The summary itself opens the saved snapshot; the checkbox is excluded.
+    if (event.target.closest(".history-main")) viewScan(row);
+  }
+
+  function viewScan(row) {
+    const snapshot = row.result_snapshot || {};
+    const ratios = row.measurements?.ratios || snapshot.ratios || {};
+    const zones = row.measurements?.asymmetry?.zonePercent || snapshot.asymmetry?.zonePercent || {};
+    const detail = [
+      ["Scan date", formatDate(row.created_at)],
+      ["Status", row.scan_status],
+      ["Measurement version", row.measurement_version || "unavailable"],
+      ["Scanner version", row.scanner_version || "unavailable"],
+      ["Algorithm version", row.algorithm_version || "unavailable"],
+      ["Schema version", row.schema_version],
+      ["Tendency", snapshot.faceShape || row.classification_confidence?.label || "unavailable"],
+      ["Confidence", row.classification_confidence?.confidence || "none"],
+      ["Width pattern", snapshot.faceShapeWidthPattern || row.classification_confidence?.widthPattern || "unavailable"],
+      ["Within-session repeatability", row.repeatability?.label || "unavailable"],
+      ["Jaw / cheek", formatNumber(ratios.jawToCheekWidth)],
+      ["Face length / cheek", formatNumber(ratios.faceLengthToCheekWidth)],
+      ["Jaw / lower face", formatNumber(ratios.jawToLowerFaceHeight)],
+      ["Eye deviation", formatPercent(zones.eyes)],
+      ["Nose deviation", formatPercent(zones.nose)],
+      ["Mouth deviation", formatPercent(zones.mouth)],
+      ["Jaw deviation", formatPercent(zones.jaw)],
+      ["Brow deviation", formatPercent(zones.brows)],
+      ["Cheek deviation", formatPercent(zones.cheeks)],
+      ["Accepted frames", String(row.frame_statistics?.accepted ?? "unavailable")],
+      ["Rejected frames", String(row.frame_statistics?.rejected ?? "unavailable")],
+      ["Duplicate frames", String(row.frame_statistics?.duplicate ?? "unavailable")],
+      ["Unstable frames", String(row.frame_statistics?.unstable ?? "unavailable")],
+      ["Camera", cameraLabel(row)],
+      ["Capture quality", qualityLabel(row)]
+    ];
+    $("detail-body").innerHTML = `
+      <div class="detail-grid">
+        ${detail.map(([label, value]) => `<div class="detail-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}
+      </div>
+      <details>
+        <summary>Full saved snapshot (JSON)</summary>
+        <pre>${esc(JSON.stringify({ scan: row.result_snapshot, diagnostics: row.diagnostics, survey: row.survey_snapshot }, null, 2))}</pre>
+      </details>`;
+    $("detail-title").textContent = `Scan ${formatDate(row.created_at)}`;
+    $("detail-modal").hidden = false;
+  }
+
+  async function removeScan(row) {
+    const confirmed = window.confirm(`Delete the scan from ${formatDate(row.created_at)}? This removes it from your account and cannot be undone.`);
+    if (!confirmed) return;
+    const result = await store().deleteScan(client, row.id);
+    if (!result.ok) return setMessage("dash-message", `Could not delete the scan: ${result.error}`, "error");
+    rows = rows.filter((item) => item.id !== row.id);
+    renderStats();
+    renderHistory();
+    setMessage("dash-message", "Scan deleted from your account.", "success");
+  }
+
+  function updateCompareButton() {
+    const count = document.querySelectorAll(".compare-pick:checked").length;
+    $("compare-btn").disabled = count < 2;
+  }
+
+  function compareSelected() {
+    const selectedIds = [...document.querySelectorAll(".compare-pick:checked")].map((input) => input.value);
+    const selected = rows.filter((row) => selectedIds.includes(row.id));
+    const guided = window.DebloatGuidedScan;
+    if (!guided?.compareScanSessions) {
+      return setMessage("dash-message", "The comparison module did not load. Reload the page and try again.", "error");
+    }
+    const result = guided.compareScanSessions(store().mapForComparison(selected));
+    const ratioNames = {
+      faceLengthToCheekWidth: "Face length / cheek",
+      jawToCheekWidth: "Jaw / cheek",
+      upperFaceToCheekWidth: "Upper face / cheek",
+      jawToLowerFaceHeight: "Jaw / lower face",
+      eyeToCheekWidth: "Eyes / cheek",
+      mouthToCheekWidth: "Mouth / cheek"
+    };
+    const tableRows = Object.entries(result.measurements).map(([key, stats]) => `
+      <tr>
+        <td>${esc(ratioNames[key] || key)}</td>
+        <td>${stats.count}</td>
+        <td>${formatNumber(stats.mean)}</td>
+        <td>${formatNumber(stats.median)}</td>
+        <td>${formatNumber(stats.standardDeviation)}</td>
+        <td>${formatNumber(stats.range)}</td>
+        <td>${stats.relativeVariation === null ? "—" : `${(stats.relativeVariation * 100).toFixed(2)}%`}</td>
+      </tr>`).join("");
+    $("compare-panel").hidden = false;
+    $("compare-panel").innerHTML = `
+      <h3 style="margin:0 0 4px;">Compared ${result.comparedCount} scan${result.comparedCount === 1 ? "" : "s"}</h3>
+      <p class="muted" style="font-size:.78rem;margin:0 0 8px;">Tendency counts: ${esc(JSON.stringify(result.classification.counts))}. A matching label is not proof of accuracy.</p>
+      <table class="compare-table">
+        <thead><tr><th>Measurement</th><th>n</th><th>Mean</th><th>Median</th><th>SD</th><th>Range</th><th>Relative variation</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+      ${result.rejected.length ? `<p class="muted" style="font-size:.78rem;">Excluded: ${esc(result.rejected.map((item) => `${item.clientScanId || item.scanSessionId || "scan"}: ${item.reason}`).join("; "))}</p>` : ""}
+      <p class="muted" style="font-size:.76rem;">${esc(result.distinction)}</p>`;
+  }
+
+  /* ---------------- Export ---------------- */
+
+  function exportAll() {
+    if (!rows.length) return setMessage("dash-message", "There are no saved scans to export yet.", "info");
+    const payload = store().exportPayload({ scans: rows, user: session?.user });
+    download(`debloat-scan-history-${dateStamp()}.json`, payload);
+    setMessage("dash-message", `Exported ${rows.length} scan${rows.length === 1 ? "" : "s"} as JSON.`, "success");
+  }
+
+  function exportOne(row) {
+    const payload = {
+      ...store().exportPayload({ scans: [row], user: session?.user }),
+      kind: "debloat-scan-export"
+    };
+    download(`debloat-scan-${dateStamp(row.created_at)}.json`, payload);
+  }
+
+  function download(filename, payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ---------------- Local import ---------------- */
+
+  async function importLocal() {
+    let scan = null;
+    try { scan = JSON.parse(localStorage.getItem("scanResults") || "null"); } catch (error) { scan = null; }
+    if (!scan) return setMessage("dash-message", "The local scan could not be read.", "error");
+    if (scan.ownerUserId && scan.ownerUserId !== session?.user?.id) {
+      return setMessage("dash-message", "This local scan belongs to a different account. Sign in as that account to import it.", "error");
+    }
+
+    const analysis = store().analyzeLocalImport(localStorage);
+    if (!analysis.records.length) {
+      if (analysis.invalid.length) {
+        return setMessage(
+          "dash-message",
+          "The local scan cannot be imported because it is missing a scan identifier or measurement version. It was not uploaded.",
+          "info"
+        );
+      }
+      return setMessage("dash-message", "No importable scan was found on this device.", "info");
+    }
+    const record = analysis.records[0];
+    const invalidNote = analysis.invalid.length
+      ? `\n\n${analysis.invalid.length} record(s) will be skipped as invalid or missing a measurement version.`
+      : "";
+    const confirmed = window.confirm(
+      `Import this local scan into your account?\n\n`
+      + `Scan: ${record.clientScanId}\n`
+      + `Measurement version: ${record.measurementVersion}\n`
+      + `Status: ${record.validationStatus}\n`
+      + `Date: ${record.timestamp || "unknown"}${invalidNote}\n\n`
+      + `Only derived measurements, capture quality, and diagnostics are uploaded. Images and raw landmarks are never uploaded. Your local copy is kept.`
+    );
+    if (!confirmed) return;
+
+    let diagnostics = [];
+    try { diagnostics = JSON.parse(localStorage.getItem("debloatMeasurementDiagnostics") || "[]"); } catch (error) { diagnostics = []; }
+    const diagnostic = Array.isArray(diagnostics)
+      ? diagnostics.find((item) => item.scanId === scan.scanId || item.scanSessionId === scan.scanId) || null
+      : null;
+    let survey = null;
+    try { survey = JSON.parse(localStorage.getItem("userProfile") || "null"); } catch (error) { survey = null; }
+
+    const result = await store().importLocalScan({
+      client,
+      scan,
+      surveySnapshot: survey,
+      diagnostic,
+      storage: localStorage
+    });
+    if (result.status === "saved") {
+      setMessage("dash-message", result.duplicate ? "That scan is already saved in your account." : "Local scan imported.", "success");
+    } else if (result.status === "pending") {
+      setMessage("dash-message", "The import could not reach the account service, so it stays queued on this device and will retry.", "info");
+    } else {
+      setMessage("dash-message", `Import failed: ${result.error || result.status}`, "error");
+    }
+    await loadDashboard(session.user);
+  }
+
+  async function syncNow() {
+    const result = await store().syncPending({ client, storage: localStorage });
+    if (result.synced > 0) setMessage("dash-message", `Synced ${result.synced} scan${result.synced === 1 ? "" : "s"}.`, "success");
+    else if (result.remaining > 0) setMessage("dash-message", "Still offline or the service rejected the sync. Your scans remain queued on this device.", "error");
+    await loadDashboard(session.user);
+  }
+
+  /* ---------------- Account deletion ---------------- */
+
+  async function handleDeleteAccount() {
+    const accountId = session?.user?.id || null;
+    const first = window.confirm(
+      "Delete your Debloat account?\n\nThis permanently deletes your profile and every scan saved to your account. Local device copies are not deleted automatically. This cannot be undone."
+    );
+    if (!first) return;
+    const typed = window.prompt('Type DELETE to confirm account deletion.');
+    if (typed !== "DELETE") return setMessage("dash-message", "Account deletion cancelled.", "info");
+
+    const result = await store().deleteOwnAccount(client);
+    if (!result.ok) return setMessage("dash-message", `Account deletion failed: ${result.error}`, "error");
+    const remaining = store().readPending(localStorage).filter((entry) => entry.userId !== accountId);
+    localStorage.setItem(store().PENDING_KEY, JSON.stringify(remaining));
+    session = null;
+    rows = [];
+    $("dashboard").hidden = true;
+    $("auth-area").hidden = false;
+    setMode("signin");
+    setMessage("auth-message", "Your account and its saved scans were deleted.", "success");
+  }
+
+  /* ---------------- Tiny helpers ---------------- */
+
+  function setMessage(id, text, tone = "info") {
+    const element = $(id);
+    if (!element) return;
+    element.hidden = false;
+    element.dataset.tone = tone;
+    element.textContent = text;
+  }
+
+  function hideMessage(id) {
+    const element = $(id);
+    if (element) element.hidden = true;
+  }
+
+  function setBusy(button, busy) {
+    if (!button) return;
+    button.disabled = busy;
+    if (busy) {
+      button.dataset.label = button.textContent;
+      button.textContent = "Please wait…";
+    } else if (button.dataset.label) {
+      button.textContent = button.dataset.label;
+    }
+  }
+
+  function formatDate(value) {
+    if (!value) return "Unknown date";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+  }
+
+  function dateStamp(value) {
+    const date = value ? new Date(value) : new Date();
+    return Number.isNaN(date.getTime()) ? String(Date.now()) : date.toISOString().slice(0, 10);
+  }
+
+  function formatNumber(value) {
+    return typeof value === "number" && Number.isFinite(value) ? value.toFixed(3) : "—";
+  }
+
+  function formatPercent(value) {
+    return typeof value === "number" && Number.isFinite(value) ? `${value.toFixed(2)}%` : "—";
+  }
+
+  function qualityLabel(row) {
+    const quality = row.capture_quality || {};
+    const initial = quality.frontInitial || quality.initial;
+    if (!initial) return "quality unavailable";
+    const parts = [];
+    if (typeof initial.brightness === "number") parts.push(`brightness ${initial.brightness}`);
+    if (typeof initial.clippedFraction === "number") parts.push(`clipped ${(initial.clippedFraction * 100).toFixed(1)}%`);
+    parts.push(initial.stable === true ? "stable" : "not stable");
+    return parts.join(" · ");
+  }
+
+  function cameraLabel(row) {
+    const camera = row.camera_metadata || {};
+    return camera.width && camera.height ? `${camera.width}×${camera.height}` : "camera metadata unavailable";
+  }
+
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[character]));
+  }
+})();

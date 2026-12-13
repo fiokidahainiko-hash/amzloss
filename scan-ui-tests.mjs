@@ -206,6 +206,23 @@ test("development voice diagnostics are gated away from ordinary users", () => {
   assert.match(appJs, /initVoiceDiagnostics\(\)/);
 });
 
+test("development measurement diagnostics stay local and gated", () => {
+  assert.match(appJs, /function measurementDiagnosticsEnabled\(\)/);
+  assert.match(appJs, /params\.get\("measureDebug"\) === "1"/);
+  assert.match(appJs, /window\.DebloatMeasurementDiagnostics = \{/);
+  assert.match(appJs, /const MEASUREMENT_DIAGNOSTIC_KEY = "debloatMeasurementDiagnostics"/);
+  assert.match(appJs, /guided\.buildMeasurementDiagnostic\(summary, sessionMetrics/);
+  assert.match(appJs, /function downloadMeasurementDiagnostics\(\)/);
+  assert.match(appJs, /containsRawLandmarks: false/);
+  assert.match(appJs, /initMeasurementDiagnostics\(\)/);
+  // The diagnostic must never be attached to the AI request payload.
+  const aiStart = appJs.indexOf("const scanContext = supportedScan");
+  const aiEnd = appJs.indexOf("Please generate my routine.", aiStart);
+  assert.ok(aiStart > 0 && aiEnd > aiStart, "AI prompt context must be present");
+  const aiPrompt = appJs.slice(aiStart, aiEnd);
+  assert.equal(/buildMeasurementDiagnostic|debloatMeasurementDiagnostics|DebloatMeasurementDiagnostics/.test(aiPrompt), false);
+});
+
 test("classic browser builds are isolated so their helper names cannot collide", () => {
   const guidedJs = read("guided-scan.js");
   const voiceJs = read("voice-coach.js");

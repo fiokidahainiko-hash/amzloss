@@ -6,10 +6,12 @@ import {
   DEFAULT_THRESHOLDS,
   MEASUREMENT_VERSION,
   SCAN_STAGES,
+  buildMeasurementDiagnostic,
   calculateFacialMetrics,
   calculateSessionMetrics,
   classifyFacialShapeGeometry,
   compareFrontalCaptures,
+  compareScanSessions,
   computeFaceGeometry,
   createScanState,
   expressionScores,
@@ -483,6 +485,46 @@ test("missing or invalid landmarks produce an unavailable result", () => {
   assert.equal(calculateFacialMetrics(broken, 1), null);
 });
 
+test("missing or invalid landmark 334 makes only the brow deviation unavailable", () => {
+  const intact = calculateFacialMetrics(face(), 1);
+  assert.ok(intact);
+  const variants = [
+    undefined,
+    null,
+    { x: Number.NaN, y: 0.5, z: 0 },
+    { x: 0.5, y: Number.POSITIVE_INFINITY, z: 0 }
+  ];
+  for (const broken of variants) {
+    const landmarks = face();
+    landmarks[334] = broken;
+    const result = calculateFacialMetrics(landmarks, 1);
+    assert.ok(result, "the other measurements still calculate");
+    assert.equal(result.asymmetry.zones.brows, null, "brow deviation is unavailable, not zero");
+    assert.equal(result.asymmetry.zonePercent.brows, null, "brow percentage is unavailable, not zero");
+    assert.notEqual(result.asymmetry.zonePercent.brows, 0, "missing data must never be fabricated as zero");
+    for (const zone of ["eyes", "nose", "mouth", "jaw", "cheeks"]) {
+      assert.equal(result.asymmetry.zones[zone], intact.asymmetry.zones[zone], `${zone} does not depend on landmark 334`);
+      assert.ok(Number.isFinite(result.asymmetry.zonePercent[zone]), `${zone} stays available`);
+    }
+    assert.deepEqual(result.ratios, intact.ratios, "raw proportions do not depend on landmark 334");
+    assert.equal(result.faceShapeTendency, intact.faceShapeTendency);
+    assert.ok(Number.isFinite(result.asymmetry.medianPercent));
+  }
+
+  const missingFace = face();
+  missingFace[334] = undefined;
+  const metrics = calculateSessionMetrics({
+    captureStages: { frontInitial: capture(missingFace), frontFinal: capture(missingFace) }
+  }, 1);
+  assert.ok(metrics);
+  assert.equal(metrics.asymmetry.zones.brows, null);
+  assert.equal(metrics.asymmetry.zonePercent.brows, null);
+  for (const zone of ["eyes", "nose", "mouth", "jaw", "cheeks"]) {
+    assert.ok(Number.isFinite(metrics.asymmetry.zonePercent[zone]), `${zone} remains available in the session aggregate`);
+  }
+  assert.ok(Number.isFinite(metrics.ratios.jawToCheekWidth));
+});
+
 test("camera aspect ratio is applied to horizontal distances", () => {
   const square = calculateFacialMetrics(face({ width: 0.4 }), 1);
   const wide = calculateFacialMetrics(face({ width: 0.4 }), 2);
@@ -587,6 +629,89 @@ test("side observations are pose-only and flagged unusable for frontal geometry"
   assert.ok(Math.abs(summary.sideObservations.left.pose.yaw) >= 19);
 });
 
+test("frame diagnostics count rejections, duplicates and accepts separately", () => {
+  const { state, feed } = rig();
+  assert.deepEqual(state.frameStats, { accepted: 0, rejected: 0, duplicate: 0, unstable: 0, byReason: {} });
+  feed(face(), { brightness: 10 });
+  assert.equal(state.frameStats.rejected, 1);
+  assert.equal(state.frameStats.byReason["too-dark"], 1);
+  const frame = {
+    landmarks: face(),
+    faceCount: 1,
+    brightness: 120,
+    clippedFraction: 0,
+    now: 10000,
+    blendshapes: blendshapes(),
+    matrix: null
+  };
+  processScanFrame(state, { ...frame, timestamp: 10 });
+  processScanFrame(state, { ...frame, timestamp: 10 });
+  assert.ok(state.frameStats.accepted >= 1);
+  assert.ok(state.frameStats.duplicate >= 1);
+  const summary = finalizeScanSession(state);
+  assert.equal(summary.frameStats.rejected, 1);
+  assert.equal(summary.frameStats.duplicate, 1);
+});
+
+test("diagnostic report stays sanitized and keeps measurement dimensions separate", () => {
+  const initial = capture(face());
+  const final = capture(face());
+  const stages = { frontInitial: initial, frontFinal: final };
+  const metrics = calculateSessionMetrics({ captureStages: stages }, 1);
+  const report = buildMeasurementDiagnostic({
+    scanSessionId: "diag-1",
+    algorithmVersion: ALGORITHM_VERSION,
+    measurementVersion: MEASUREMENT_VERSION,
+    captureStages: stages,
+    frameStats: { accepted: 24, rejected: 3, duplicate: 1, unstable: 0, byReason: { "too-dark": 3 } }
+  }, metrics, {
+    cameraWidth: 1280,
+    cameraHeight: 720,
+    aspect: 1.777,
+    viewportWidth: 390,
+    viewportHeight: 844,
+    validationStatus: "valid"
+  });
+  assert.equal(report.containsImages, false);
+  assert.equal(report.containsRawLandmarks, false);
+  assert.equal(JSON.stringify(report).includes('"landmarks"'), false, "no raw landmark coordinates");
+  assert.equal(report.frames.rejected, 3);
+  assert.equal(report.frames.byReason["too-dark"], 3);
+  assert.equal(report.camera.width, 1280);
+  assert.equal(report.withinSessionAgreement.level, "repeatable");
+  assert.ok(report.proportions.initial.ratios.jawToCheekWidth > 0);
+  assert.ok(report.stages.frontInitial.landmarkCompleteness.complete);
+  assert.ok(report.limitations.length >= 4);
+});
+
+test("between-session comparison reports statistics and rejects unusable scans", () => {
+  const scans = [
+    { scanId: "s1", validationStatus: "valid", ratios: { jawToCheekWidth: 0.8 }, faceShapeTendency: "longer" },
+    { scanId: "s2", validationStatus: "valid", ratios: { jawToCheekWidth: 0.9 }, faceShapeTendency: "longer" },
+    { scanId: "s3", validationStatus: "valid", ratios: { jawToCheekWidth: 1.0 }, faceShapeTendency: "intermediate" },
+    { scanId: "s4", validationStatus: "incomplete", validation: { missingStages: ["frontFinal"] } }
+  ];
+  const result = compareScanSessions(scans);
+  assert.equal(result.scanCount, 4);
+  assert.equal(result.comparedCount, 3);
+  assert.equal(result.rejected.length, 1);
+  assert.match(result.rejected[0].reason, /frontFinal/);
+  const stats = result.measurements.jawToCheekWidth;
+  assert.equal(stats.count, 3);
+  assert.equal(stats.mean, 0.9);
+  assert.equal(stats.median, 0.9);
+  assert.equal(stats.range, 0.2);
+  assert.ok(stats.standardDeviation > 0);
+  assert.ok(stats.relativeVariation > 0);
+  assert.equal(result.classification.unanimous, false);
+  assert.equal(result.classification.counts.longer, 2);
+  assert.match(result.distinction, /not the within-session/i);
+
+  const unanimous = compareScanSessions(scans.slice(0, 2));
+  assert.equal(unanimous.classification.unanimous, true);
+  assert.equal(unanimous.comparedCount, 2);
+});
+
 test("browser build stays in sync with the module", () => {
   const source = readFileSync(new URL("./guided-scan.js", import.meta.url), "utf8");
   assert.equal(/^export /m.test(source), false, "browser build must not contain ES module exports");
@@ -597,7 +722,8 @@ test("browser build stays in sync with the module", () => {
   for (const name of [
     "SCAN_STAGES", "createScanState", "processScanFrame", "finalizeScanSession",
     "calculateFacialMetrics", "calculateSessionMetrics", "repeatabilityFromCaptures",
-    "classifyFacialShapeGeometry", "compareFrontalCaptures", "skipCurrentStage", "retryCurrentStage"
+    "classifyFacialShapeGeometry", "compareFrontalCaptures", "skipCurrentStage", "retryCurrentStage",
+    "buildMeasurementDiagnostic", "compareScanSessions"
   ]) {
     assert.ok(name in api, `browser build is missing ${name}`);
   }
