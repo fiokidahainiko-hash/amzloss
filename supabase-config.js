@@ -10,7 +10,7 @@
  * This file is served to every visitor by design.
  */
 window.DEBLOAT_SUPABASE = {
-  url: "https://amgrpseinzfccrwttn.supabase.co",
+  url: "https://agmgrpseinzfccrwrttn.supabase.co",
   publishableKey: "sb_publishable_j5W9_m6EC04BbxNJJjAJhA_7WryD7oW",
   redirects: {
     verified: "account.html?verified=1",

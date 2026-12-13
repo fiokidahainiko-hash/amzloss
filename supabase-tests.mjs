@@ -623,5 +623,5 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v8/);
+  assert.match(sw, /debloat-v9/);
 });
