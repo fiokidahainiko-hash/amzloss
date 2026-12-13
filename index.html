@@ -3,8 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Free facial debloat analysis. Camera frames stay on your device; survey answers and derived scan measurements are used only to generate your routine.">
-  <title>Debloat | Free Facial Analysis</title>
+  <meta name="description" content="Get a free AI facial analysis. Discover your face shape, symmetry score, and personalized jawline exercises to naturally debloat your face.">
+  <meta name="keywords" content="facial debloat, face symmetry test, jawline exercises, AI facial analysis, reduce facial puffiness, face yoga routine, free face shape detector">
+  <title>Debloat | Free AI Facial Analysis & Jawline Exercises</title>
+  <link rel="canonical" href="https://amzloss.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Debloat">
+  <meta property="og:title" content="Debloat | Free AI Facial Analysis & Jawline Exercises">
+  <meta property="og:description" content="Get a free AI facial analysis. Discover your face shape, symmetry score, and personalized jawline exercises to naturally debloat your face.">
+  <meta property="og:url" content="https://amzloss.com/">
+  <meta property="og:image" content="https://amzloss.com/assets/icon-512x512.png">
+  <meta property="og:image:alt" content="Debloat AI facial analysis">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Debloat | Free AI Facial Analysis & Jawline Exercises">
+  <meta name="twitter:description" content="Free face shape detector, 6-zone symmetry test, and personalized jawline exercises. Camera frames stay on your device.">
+  <meta name="twitter:image" content="https://amzloss.com/assets/icon-512x512.png">
   <link rel="stylesheet" href="style-v2.css?v=home-refine-1">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="./assets/icon-192x192.png">
@@ -20,6 +33,21 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
   <script src="supabase-client.js" defer></script>
   <script src="app.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Debloat",
+    "url": "https://amzloss.com/",
+    "applicationCategory": "HealthApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires a modern browser with camera access",
+    "description": "Free AI facial analysis with a face symmetry test, 6-zone report, face shape detection, and personalized jawline exercises.",
+    "image": "https://amzloss.com/assets/icon-512x512.png",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "publisher": { "@type": "Organization", "name": "Debloat", "email": "admin@amzloss.com" }
+  }
+  </script>
 </head>
 <body class="home-page">
   <main>
@@ -29,7 +57,10 @@
           <img class="home-brand-mark" src="./assets/icon-192x192.png" alt="" width="32" height="32">
           <span class="home-brand-name">debloat<span class="brand-dot">.</span></span>
         </a>
-        <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
+        <div style="display:flex;align-items:center;gap:16px;">
+          <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
+          <a href="docs.html" style="color:#c6d2e6;text-decoration:none;font-size:.85rem;">How it Works</a>
+        </div>
       </nav>
 
       <div class="hero-content">
@@ -104,7 +135,13 @@
       <span class="home-footer-name">debloat<span class="brand-dot">.</span></span>
     </a>
     <p>Wellness insights, thoughtfully private.</p>
-    <a href="account.html" style="color:#c6d2e6;text-decoration:none;font-size:.85rem;">Your account</a>
+    <nav aria-label="Footer navigation" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:.85rem;">
+      <a href="index.html" style="color:#c6d2e6;text-decoration:none;">Home</a>
+      <a href="docs.html" style="color:#c6d2e6;text-decoration:none;">How it Works</a>
+      <a href="privacy.html" style="color:#c6d2e6;text-decoration:none;">Privacy</a>
+      <a href="terms.html" style="color:#c6d2e6;text-decoration:none;">Terms</a>
+      <a href="account.html" style="color:#c6d2e6;text-decoration:none;">Account</a>
+    </nav>
   </footer>
 </body>
 </html>

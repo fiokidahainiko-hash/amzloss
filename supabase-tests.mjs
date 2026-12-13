@@ -633,8 +633,132 @@ test("Google sign-in is wired on the homepage and the account page", () => {
 
 test("service worker caches the account system assets", () => {
   const sw = readFileSync("sw.js", "utf8");
-  for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js"]) {
+  for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js", "/privacy.html", "/terms.html", "/docs.html"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v10/);
+  assert.match(sw, /debloat-v11/);
+});
+
+const SEO_PAGES = ["index.html", "survey.html", "scan.html", "results.html", "account.html", "privacy.html", "terms.html", "docs.html"];
+
+function decodeEntities(value) {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&mdash;/g, "\u2014")
+    .replace(/&middot;/g, "\u00b7")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&rsquo;/g, "\u2019")
+    .replace(/&ldquo;/g, "\u201c")
+    .replace(/&rdquo;/g, "\u201d")
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"');
+}
+
+function headOf(html) {
+  const end = html.indexOf("</head>");
+  return end === -1 ? html : html.slice(0, end);
+}
+
+test("every page has a unique SEO title under 60 characters", () => {
+  const seen = new Map();
+  for (const file of SEO_PAGES) {
+    const head = headOf(readFileSync(file, "utf8"));
+    const match = head.match(/<title>([\s\S]*?)<\/title>/);
+    assert.ok(match, `${file} needs a title`);
+    const title = decodeEntities(match[1].trim());
+    assert.ok(title.length > 0 && title.length < 60, `${file} title is ${title.length} chars: ${title}`);
+    assert.equal(seen.has(title), false, `${file} title duplicates ${seen.get(title)}`);
+    seen.set(title, file);
+  }
+});
+
+test("every page has a unique meta description under 160 characters", () => {
+  const seen = new Map();
+  for (const file of SEO_PAGES) {
+    const head = headOf(readFileSync(file, "utf8"));
+    const match = head.match(/<meta name="description" content="([^"]*)">/);
+    assert.ok(match, `${file} needs a meta description`);
+    const description = decodeEntities(match[1].trim());
+    assert.ok(description.length > 0 && description.length < 160, `${file} description is ${description.length} chars`);
+    assert.equal(seen.has(description), false, `${file} description duplicates ${seen.get(description)}`);
+    seen.set(description, file);
+  }
+});
+
+test("every page carries keywords, canonical, Open Graph, and Twitter tags", () => {
+  for (const file of SEO_PAGES) {
+    const head = headOf(readFileSync(file, "utf8"));
+    assert.match(head, /<meta name="keywords" content="[^"]*facial debloat[^"]*">/, `${file} keywords`);
+    assert.match(head, /<link rel="canonical" href="https:\/\/amzloss\.com\//, `${file} canonical`);
+    for (const property of ["og:title", "og:description", "og:image", "og:url"]) {
+      assert.ok(head.includes(`property="${property}"`), `${file} needs ${property}`);
+    }
+    for (const name of ["twitter:card", "twitter:title", "twitter:description", "twitter:image"]) {
+      assert.ok(head.includes(`name="${name}"`), `${file} needs ${name}`);
+    }
+  }
+});
+
+test("every page links Home, Docs, Privacy, and Terms in the footer", () => {
+  for (const file of SEO_PAGES) {
+    const html = readFileSync(file, "utf8");
+    const footerStart = html.lastIndexOf("<footer");
+    assert.ok(footerStart > -1, `${file} needs a footer`);
+    const footer = html.slice(footerStart);
+    for (const href of ["index.html", "docs.html", "privacy.html", "terms.html"]) {
+      assert.ok(footer.includes(`href="${href}"`), `${file} footer needs ${href}`);
+    }
+  }
+});
+
+test("every page navigation links to the docs page", () => {
+  for (const file of SEO_PAGES) {
+    const html = readFileSync(file, "utf8");
+    const firstNav = html.indexOf("<nav");
+    const navEnd = html.indexOf("</nav>", firstNav);
+    assert.ok(firstNav > -1 && navEnd > firstNav, `${file} needs a nav`);
+    assert.ok(html.slice(firstNav, navEnd).includes('href="docs.html"'), `${file} nav needs docs.html`);
+  }
+});
+
+test("privacy and terms pages contain the required policy language", () => {
+  const privacy = readFileSync("privacy.html", "utf8");
+  assert.match(privacy, /<h1>Privacy Policy<\/h1>/);
+  assert.match(privacy, /MediaPipe/);
+  assert.match(privacy, /on your device|locally/i);
+  assert.match(privacy, /Supabase/);
+  assert.match(privacy, /FIOKIDAHA USEN INIKO/);
+  assert.match(privacy, /admin@amzloss\.com/);
+
+  const terms = readFileSync("terms.html", "utf8");
+  assert.match(terms, /<h1>Terms of Service<\/h1>/);
+  assert.match(terms, /<h2>Medical Disclaimer<\/h2>/);
+  assert.match(terms, /not medical advice|not a substitute/i);
+  assert.match(terms, /FIOKIDAHA USEN INIKO/);
+  assert.match(terms, /admin@amzloss\.com/);
+});
+
+test("docs page uses the required headings, CTA, and FAQ schema", () => {
+  const docs = readFileSync("docs.html", "utf8");
+  assert.match(docs, /<h1>How Debloat Works: AI Facial Analysis Guide<\/h1>/);
+  for (const heading of [
+    "What is Facial Debloat?",
+    "How to take the Face Symmetry Test",
+    "Understanding your 6-Zone Analysis",
+    "How our AI generates Jawline Exercises"
+  ]) {
+    assert.ok(docs.includes(`<h2 id=`) && docs.includes(`>${heading}</h2>`), `docs needs h2 ${heading}`);
+  }
+  assert.match(docs, /<h3>/);
+  assert.match(docs, /Ready to test your face symmetry\? <a[^>]*href="scan\.html">Start your free scan here\.<\/a>/);
+  assert.match(docs, /"@type": "FAQPage"/);
+  assert.match(docs, /"@type": "Question"/);
+});
+
+test("index page declares the WebApplication schema", () => {
+  const index = readFileSync("index.html", "utf8");
+  assert.match(index, /"@type": "WebApplication"/);
+  assert.match(index, /"name": "Debloat"/);
+  assert.match(index, /"applicationCategory": "HealthApplication"/);
+  assert.match(index, /"operatingSystem": "Any"/);
 });
