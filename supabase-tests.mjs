@@ -762,3 +762,16 @@ test("index page declares the WebApplication schema", () => {
   assert.match(index, /"applicationCategory": "HealthApplication"/);
   assert.match(index, /"operatingSystem": "Any"/);
 });
+
+test("sitemap lists exactly the eight public pages and robots points to it", () => {
+  const sitemap = readFileSync("sitemap.xml", "utf8");
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  const expected = SEO_PAGES.map((file) => file === "index.html" ? "https://amzloss.com/" : `https://amzloss.com/${file}`);
+  assert.deepEqual([...locs].sort(), [...expected].sort());
+  assert.equal(new Set(locs).size, 8);
+  assert.equal(/amazon|affiliate|blogs\//i.test(sitemap), false);
+
+  const robots = readFileSync("robots.txt", "utf8");
+  assert.match(robots, /^User-agent: \*$/m);
+  assert.match(robots, /^Sitemap: https:\/\/amzloss\.com\/sitemap\.xml$/m);
+});
