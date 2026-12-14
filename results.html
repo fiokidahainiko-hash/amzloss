@@ -405,6 +405,7 @@
   <script src="supabase-client.js"></script>
   <script src="scan-store.js"></script>
   <script src="exercise-engine.js"></script>
+  <script src="ai-contract.js"></script>
   <script src="app.js"></script>
   <script src="pwa-install.js"></script>
   <div id="review-modal" class="review-modal" hidden><form id="review-form" class="review-card"><h2>How did your routine feel?</h2><p class="ai-summary">Your feedback helps us improve the experience.</p><label for="review-rating">Rating</label><select id="review-rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Needs work</option><option value="1">1 — Poor</option></select><textarea id="review-text" placeholder="Share your experience (optional)"></textarea><div class="program-actions"><button class="program-button" type="submit">Submit review</button><button id="review-close" class="program-button secondary" type="button">Not now</button></div></form></div>
@@ -426,34 +427,20 @@
 
     async function askCurator(profile, scan, goal) {
       const engine = window.DebloatExerciseEngine;
-      const library = (engine?.EXERCISE_LIBRARY || []).map(({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }) => ({ id, name, category, targetAreas, purpose, evidence, difficulty, durationSeconds, safety, contraindications }));
-      const history = readStorage("debloatExerciseHistory");
-      const validationSupported = scan && scan.validationStatus === "valid" && scan.measurementVersion === "3.1.0";
-      const validatedScan = validationSupported
-        ? {
-          measurementVersion: scan.measurementVersion,
-          repeatability: scan.repeatability || null,
-          classification: scan.classification || null,
-          ratios: scan.ratios || null,
-          limitations: scan.limitations || []
-        }
-        : { note: "No supported validated scan measurement is available. Do not infer or invent facial measurements." };
-      const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "openai/gpt-oss-20b",
-          messages: [
-            { role: "system", content: "You are an evidence-informed facial wellness coach. Return JSON only. Select exercises ONLY by the provided library id. Never invent exercises, facial measurements, scores, or medical claims. Respect safety restrictions, the user's daily time, and weekly frequency. Keep every exercise's library instructions and safety text unchanged. Do not promise fat loss, bone change, permanent reshaping, or treatment of medical conditions." },
-            { role: "user", content: JSON.stringify({ goal, profile, history, scanContext: validatedScan, exerciseLibrary: library, requestedSchema: { programTitle: "string", summary: "string", days: [{ dayNumber: "number", focus: "string", durationSeconds: "number", exercises: [{ exerciseId: "approved id" }] }] } }) }
-          ],
-          response_format: { type: "json_object" }
-        })
+      const contract = window.DebloatAIContract;
+      if (!contract?.generateRoutine) throw new Error("The routine service is unavailable on this page.");
+      const eligibleLibrary = engine?.getEligibleLibrary ? engine.getEligibleLibrary() : (engine?.EXERCISE_LIBRARY || []);
+      const allowedIds = engine?.getGenerationEligibleIds ? engine.getGenerationEligibleIds() : eligibleLibrary.map((exercise) => exercise.id);
+      const result = await contract.generateRoutine({
+        profile,
+        history: readStorage("debloatExerciseHistory"),
+        scan,
+        library: eligibleLibrary,
+        allowedIds,
+        expectedMeasurementVersion: "3.1.0"
       });
-      if (!response.ok) throw new Error(`Curator request failed: ${response.status}`);
-      const payload = await response.json();
-      const raw = payload?.choices?.[0]?.message?.content || payload?.content || payload;
-      return typeof raw === "string" ? JSON.parse(raw.replace(/^```json\s*/i, "").replace(/\s*```$/i, "").trim()) : raw;
+      if (!result?.ok) throw new Error(`Curator request failed: ${result?.error || "unknown"}`);
+      return result.candidate;
     }
 
     function setupRemindersButton() {

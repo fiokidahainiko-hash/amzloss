@@ -105,7 +105,9 @@
         <li><strong>Supabase</strong> provides authentication and database storage for account holders.</li>
         <li><strong>Google Sign-In</strong> is optional. If you choose it, Google authenticates you and shares your name and email address with Supabase. Google&rsquo;s own privacy policy applies to that step.</li>
         <li><strong>MediaPipe model files</strong> are downloaded from a public content delivery network so the scan can run. Only the model is requested; your camera data is not sent with it.</li>
+        <li><strong>AI routine generation.</strong> When you ask for a routine, your survey answers, the derived measurements listed above, and your exercise history are sent through our Cloudflare Worker to an AI language model provider. Images, video and raw facial landmarks are never sent. The returned plan is checked against our approved exercise library before it is shown, and any exercise that is not in that library is discarded. AI output can be wrong; it is general wellness information, not medical advice.</li>
       </ul>
+      <p>Routine generation is a request you make, not something that happens in the background. If you do not ask for a routine, no survey or measurement data is sent to the AI provider.</p>
 
       <h2>Children</h2>
       <p>Debloat is intended for a general wellness audience and is not directed at children under 13. We do not knowingly collect personal information from children. If you believe a child has created an account, contact us and we will delete it.</p>

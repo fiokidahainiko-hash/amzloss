@@ -430,73 +430,20 @@ async function generateRoutine() {
     const engine = getExerciseEngine();
     const exerciseLibrary = engine?.EXERCISE_LIBRARY || [];
     const history = JSON.parse(localStorage.getItem("debloatExerciseHistory") || "{}");
-    const safetyProfile = engine?.normalizeProfile ? engine.normalizeProfile(userProfile) : userProfile;
-    const systemPrompt = `You are an evidence-informed facial wellness coach. Use ONLY the approved exercise IDs supplied below. Never invent exercises, medical claims, facial measurements, or cosmetic guarantees. Exclude exercises conflicting with restrictions. Return complete, clear instructions and a plan within the user's time. Approved library: ${JSON.stringify(exerciseLibrary)}. Profile: ${JSON.stringify(safetyProfile)}. History and feedback: ${JSON.stringify(history)}. The user's PRIMARY GOAL is: "${primaryGoal}".
-Build a routine for the user's weekly frequency and daily time. Use only approved exercise IDs and preserve each library exercise's instructions, safety, evidence and timing. The scan is supplementary context only; do not use it to prescribe cosmetic correction. Do not generate facial-zone numerical scores, statuses, or attractiveness judgments. Explain why the selected approved exercises fit the profile.
-Use the user's complete survey answers. Use only the scan measurements supplied in the user message and explain them; never invent a measurement that was not supplied. Do not diagnose, promise fat loss, or make medical claims. Avoid painful jaw loading, forceful massage, aggressive stretching, and unsupported inversion claims. Include a safety note in the summary when relevant.
-
-You must respond ONLY in valid JSON matching this exact schema:
-{
-  "programTitle": "7-Day ... Plan",
-  "summary": "A concise, goal-specific explanation of the plan.",
-  "totalDuration": "7 days",
-  "durationDays": 7,
-  "days": [{
-    "dayNumber": 1,
-    "focus": "Release and prepare",
-    "duration": "12 minutes",
-    "exercises": [{
-      "name": "Exercise Name",
-      "targetArea": "Jawline/Cheeks/Eyes/Forehead/Neck",
-      "instructions": "Clear, safe steps...",
-      "reps": "2 sets of 8",
-      "visualType": "jaw|cheek|eye|forehead|neck"
-    }]
-  }]
-}
-Do not include a facial-zone score, status, or insight block; the app renders measured values itself. You must return exactly one entry in the days array for every day of the program. If you recommend a 7-day program, you MUST output 7 full days of exercises. Do not truncate the array. Return one day object for every day in the chosen programme, with sequential dayNumber values starting at 1. Include a totalDuration and durationDays field matching the programme length and the number of day objects. The number of days may be shorter or longer than 21. Avoid duplicate exercise names across days unless the repetition is intentional and explain the progression in the focus or instructions.`;
-
-    const supportedScan = scanResults.validationStatus === "valid"
-      && scanResults.measurementVersion === EXPECTED_MEASUREMENT_VERSION;
-    const scanContext = supportedScan
-      ? {
-        measurementVersion: scanResults.measurementVersion,
-        repeatability: scanResults.repeatability ? { level: scanResults.repeatability.level, label: scanResults.repeatability.label } : null,
-        classification: scanResults.classification || null,
-        ratios: scanResults.ratios || null,
-        asymmetryPercentOfCheekWidth: scanResults.asymmetry?.zonePercent || null,
-        limitations: scanResults.limitations || []
-      }
-      : { note: "No supported validated scan measurement is available. Do not infer or invent facial measurements." };
-    const userPrompt = `Here is my data: Survey: ${JSON.stringify(userProfile)}. Scan: ${JSON.stringify(scanContext)}. Please generate my routine.`;
-
-    // FETCHING FROM CLOUDFLARE WORKER
-    const response = await fetch("https://debloat.fiokidahainiko.workers.dev/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt }
-        ],
-        response_format: { type: "json_object" }
-      })
+    const contract = window.DebloatAIContract;
+    if (!contract?.generateRoutine) throw new Error("The routine service is unavailable on this page.");
+    const eligibleLibrary = engine?.getEligibleLibrary ? engine.getEligibleLibrary() : exerciseLibrary;
+    const allowedIds = engine?.getGenerationEligibleIds ? engine.getGenerationEligibleIds() : eligibleLibrary.map((exercise) => exercise.id);
+    const result = await contract.generateRoutine({
+      profile: userProfile,
+      history,
+      scan: scanResults,
+      library: eligibleLibrary,
+      allowedIds,
+      expectedMeasurementVersion: EXPECTED_MEASUREMENT_VERSION
     });
-
-    if (!response.ok) {
-      throw new Error(`API Error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    let jsonString = data.choices[0].message.content;
-    
-    // Clean up possible markdown formatting from the AI
-    jsonString = jsonString.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
-    
-    const candidate = JSON.parse(jsonString);
+    if (!result?.ok) throw new Error(`Routine request failed: ${result?.error || "unknown"}`);
+    const candidate = result.candidate;
     const routine = engine?.sanitizeRoutine ? engine.sanitizeRoutine(candidate, userProfile, history) : null;
     if (!routine) throw new Error("AI returned no approved exercises.");
     routine.durationDays = routine.days.length;
