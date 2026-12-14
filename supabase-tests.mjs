@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   analyzeLocalImport,
   buildScanRow,
@@ -636,7 +636,7 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js", "/privacy.html", "/terms.html", "/docs.html"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v11/);
+  assert.match(sw, /debloat-v12/);
 });
 
 const SEO_PAGES = ["index.html", "survey.html", "scan.html", "results.html", "account.html", "privacy.html", "terms.html", "docs.html"];
@@ -761,6 +761,33 @@ test("index page declares the WebApplication schema", () => {
   assert.match(index, /"name": "Debloat"/);
   assert.match(index, /"applicationCategory": "HealthApplication"/);
   assert.match(index, /"operatingSystem": "Any"/);
+});
+
+test("PWA manifest and homepage use the Debloat branding", () => {
+  const manifestSource = readFileSync("manifest.json", "utf8");
+  const manifest = JSON.parse(manifestSource);
+  assert.equal(manifest.name, "Debloat — Face Wellness");
+  assert.equal(manifest.short_name, "Debloat");
+  assert.equal(manifest.start_url, "/index.html");
+  assert.equal(manifest.scope, "/");
+  assert.equal(manifest.theme_color, "#0b0f19");
+  assert.equal(manifest.background_color, "#0b0f19");
+
+  const iconPaths = manifest.icons.map((icon) => icon.src.split("?")[0]);
+  assert.ok(iconPaths.includes("/assets/icon-192x192.png"));
+  assert.ok(iconPaths.includes("/assets/icon-512x512.png"));
+  for (const icon of manifest.icons) {
+    assert.ok(existsSync(icon.src.split("?")[0].replace(/^\//, "")), `missing icon ${icon.src}`);
+  }
+  assert.ok(manifest.icons.some((icon) => icon.purpose === "any"));
+  assert.ok(manifest.icons.some((icon) => icon.purpose === "maskable"));
+
+  const index = readFileSync("index.html", "utf8");
+  assert.match(index, /<title>Debloat — Face Wellness<\/title>/);
+  assert.match(index, /rel="manifest" href="manifest\.json"/);
+  assert.match(index, /assets\/icon-192x192\.png\?v=2/);
+  assert.match(index, /assets\/icon-512x512\.png\?v=2/);
+  assert.equal(/(AmzLoss\s*—|Affiliate & Webmaster)/i.test(index + manifestSource), false);
 });
 
 test("sitemap lists exactly the eight public pages and robots points to it", () => {

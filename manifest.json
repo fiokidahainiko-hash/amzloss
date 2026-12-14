@@ -1,5 +1,5 @@
 {
-  "name": "Debloat Face Fitness",
+  "name": "Debloat — Face Wellness",
   "short_name": "Debloat",
   "description": "Private, browser-based facial wellness guidance and daily routines.",
   "start_url": "/index.html",
@@ -9,16 +9,28 @@
   "background_color": "#0b0f19",
   "icons": [
     {
-      "src": "/assets/icon-192x192.png",
+      "src": "/assets/icon-192x192.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/assets/icon-512x512.png",
+      "src": "/assets/icon-192x192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/assets/icon-512x512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-512x512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

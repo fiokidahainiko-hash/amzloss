@@ -1,5 +1,5 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v11';
+const CACHE_NAME = 'debloat-v12';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -21,8 +21,8 @@ const ASSETS_TO_CACHE = [
   '/guided-scan.js',
   '/voice-coach.js',
   '/manifest.json',
-  '/assets/icon-192x192.png',
-  '/assets/icon-512x512.png',
+  '/assets/icon-192x192.png?v=2',
+  '/assets/icon-512x512.png?v=2',
   '/assets/logo.svg'
 ];
 
@@ -73,8 +73,8 @@ self.addEventListener('push', function(event) {
     const data = event.data.json();
     const options = {
       body: data.body,
-      icon: '/assets/icon-192x192.png', // Make sure this icon exists!
-      badge: '/assets/icon-192x192.png',
+      icon: '/assets/icon-192x192.png?v=2', // Make sure this icon exists!
+      badge: '/assets/icon-192x192.png?v=2',
       data: { url: data.url || 'https://amzloss.com/results.html' }
     };
     event.waitUntil(self.registration.showNotification(data.title, options));
