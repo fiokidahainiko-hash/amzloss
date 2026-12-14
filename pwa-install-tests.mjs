@@ -325,10 +325,43 @@ test("pages load one shared module and no competing install handlers remain", ()
   assert.match(account, /pwa-install\.js/);
   assert.match(results, /pwa-install\.js/);
   assert.match(sw, /pwa-install\.js/);
-  assert.match(sw, /debloat-v13/);
+  assert.match(sw, /debloat-v14/);
 
   assert.equal(/setupInstallAppButton/.test(app), false, "the old app.js installer must be removed");
   assert.equal((app.match(/addEventListener\("beforeinstallprompt"/g) || []).length, 0);
   assert.equal((results.match(/addEventListener\("beforeinstallprompt"/g) || []).length, 0);
   assert.equal((read("pwa-install.js").match(/addEventListener\("beforeinstallprompt"/g) || []).length, 1);
+});
+
+test("page install buttons are wired and use the native prompt", async () => {
+  const { controller, doc, win } = createController();
+  controller.start();
+  const event = makePromptEvent("accepted");
+  win.dispatch("beforeinstallprompt", event);
+
+  const button = doc._buttons[0];
+  assert.ok(button.listeners.click && button.listeners.click.length === 1, "the install button must have a click handler");
+  button.dispatch("click", { preventDefault() {} });
+  await Promise.resolve();
+  assert.equal(event.promptCalled, true, "clicking the page button must call the native prompt");
+  assert.equal(controller.getState().installed, false, "clicking must not claim installation before appinstalled");
+});
+
+test("page install buttons open manual guidance when no native prompt exists", () => {
+  const { controller, doc } = createController({ userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/121.0" });
+  controller.start();
+  doc._buttons[1].dispatch("click", { preventDefault() {} });
+  assert.equal(controller.getState().modalOpen, true);
+});
+
+test("an install event fired before the module boots is replayed", () => {
+  const doc = createFakeDom(1);
+  const win = createFakeWindow();
+  const event = makePromptEvent();
+  win.__debloatDeferredInstallPrompt = event;
+  const controller = pwa.createInstaller({ win, doc, storage: createStorage() });
+  controller.start();
+  assert.equal(controller.getState().nativeAvailable, true);
+  assert.equal(event.prevented, true);
+  assert.equal(win.__debloatDeferredInstallPrompt, null);
 });

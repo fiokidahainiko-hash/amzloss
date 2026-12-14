@@ -84,6 +84,9 @@
     $("forgot-form")?.addEventListener("submit", handleForgot);
     $("reset-form")?.addEventListener("submit", handleReset);
     $("signout-btn")?.addEventListener("click", handleSignOut);
+    document.querySelectorAll("[data-signout]").forEach((button) => {
+      if (button.id !== "signout-btn") button.addEventListener("click", handleSignOut);
+    });
     $("cloud-consent")?.addEventListener("change", (event) => {
       localStorage.setItem(CONSENT_KEY, event.target.checked ? "granted" : "denied");
     });
@@ -352,9 +355,14 @@
 
   function renderStats() {
     const stats = store().historyStats(rows);
+    const latest = rows[0] || null;
+    const snapshot = latest?.result_snapshot || {};
+    const latestLabel = snapshot.faceShape || latest?.classification_confidence?.label || null;
     $("stat-total").textContent = String(stats.total);
-    $("stat-latest").textContent = stats.latestDate ? formatDate(stats.latestDate) : "—";
-    $("stat-versions").textContent = stats.measurementVersions.length ? stats.measurementVersions.join(", ") : "—";
+    if ($("stat-latest")) $("stat-latest").textContent = latest ? (latestLabel || "Saved scan") : "—";
+    if ($("stat-date")) $("stat-date").textContent = stats.latestDate ? formatDate(stats.latestDate) : "—";
+    const version = latest?.measurement_version || stats.measurementVersions.slice(-1)[0] || null;
+    $("stat-versions").textContent = version ? `v${version}` : "—";
   }
 
   function renderPending(user) {

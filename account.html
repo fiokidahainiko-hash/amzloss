@@ -6,6 +6,7 @@
   <meta name="description" content="Sign in to Debloat to keep your face symmetry test history and personalized jawline exercises private and synced across your devices.">
   <meta name="keywords" content="face symmetry test, AI facial analysis, facial debloat, jawline exercises, face scan history">
   <title>Your Account &amp; Scan History | Debloat</title>
+  <meta name="robots" content="noindex, nofollow">
   <link rel="canonical" href="https://amzloss.com/account.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Debloat">
@@ -71,7 +72,7 @@
     .setup ol { margin:10px 0 0; padding-left:20px; color:var(--muted); line-height:1.7; }
     .setup code { padding:2px 6px; border-radius:5px; background:#0c1322; color:#9ff6ff; }
     .dash-head { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; margin-bottom:22px; }
-    .stats { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin-bottom:18px; }
+    .stats { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:0; }
     .stat { padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
     .stat span { display:block; color:var(--muted); font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; }
     .stat strong { display:block; margin-top:6px; font-size:1.15rem; }
@@ -106,6 +107,28 @@
     .detail-item strong { display:block; margin-top:5px; overflow-wrap:anywhere; }
     pre { max-height:300px; overflow:auto; padding:14px; border:1px solid var(--line); border-radius:10px; background:#0c1322; color:#c6d2e6; font-size:.72rem; }
     .footnote { margin-top:26px; color:var(--muted); font-size:.78rem; line-height:1.6; }
+    #dashboard .panel { margin-bottom:18px; }
+    .dash-head { margin-bottom:0; }
+    .dash-head-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .scan-again { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:12px 18px; color:#061018; border-radius:11px; background:linear-gradient(90deg,var(--cyan),var(--purple)); font-weight:700; font-size:.86rem; text-decoration:none; box-shadow:0 10px 26px rgba(0,229,255,.16); }
+    .scan-again:hover, .scan-again:focus-visible { filter:saturate(1.08); }
+    .scan-again:focus-visible { outline:2px solid rgba(0,229,255,.6); outline-offset:3px; }
+    .dash-block { margin-top:26px; }
+    .dash-top .dash-block { padding-top:22px; border-top:1px solid var(--line); }
+    .dash-block-head { margin-bottom:16px; }
+    .dash-block-head h2 { margin-bottom:6px; }
+    .dash-block-head p { margin:0; font-size:.85rem; }
+    .settings-subtitle { margin:24px 0 10px; font-size:.92rem; color:#dce7f7; }
+    .settings-copy { margin:0 0 8px; font-size:.85rem; }
+    .settings-copy a { color:var(--cyan); }
+    .empty-state { padding:24px; border:1px dashed #33405a; border-radius:14px; background:rgba(0,229,255,.03); }
+    .empty-state h3 { margin:0 0 8px; font-size:1rem; }
+    .empty-state p { max-width:68ch; margin:0; color:var(--muted); font-size:.86rem; }
+    .empty-state-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+    .empty-state-actions .secondary { display:inline-flex; align-items:center; min-height:40px; padding:9px 14px; color:#dbe6f5; border:1px solid var(--line); border-radius:9px; text-decoration:none; font-size:.8rem; font-weight:600; }
+    .empty-state-actions .secondary:hover { border-color:rgba(0,229,255,.45); }
+    .settings-block .actions { margin-bottom:0; }
+    @media (max-width: 860px) { .dash-head-actions { width:100%; } .scan-again { flex:1 1 auto; } }
     @media (max-width: 720px) {
       .stats { grid-template-columns:1fr; }
       .history-row { grid-template-columns:auto minmax(0,1fr); }
@@ -213,28 +236,74 @@
     </section>
 
     <section id="dashboard" hidden aria-labelledby="profile-name">
-      <div class="panel">
+      <div class="panel dash-top">
         <header class="dash-head">
-          <div>
+          <div class="dash-identity">
             <p class="eyebrow">Signed in</p>
             <h1 id="profile-name">Your account</h1>
-            <p id="profile-email" class="muted">—</p>
+            <p id="profile-email" class="muted">&mdash;</p>
           </div>
-          <button id="signout-btn" class="secondary" type="button">Sign out</button>
+          <div class="dash-head-actions">
+            <a class="scan-again" id="scan-again" href="survey.html">Take another scan</a>
+            <button id="signout-btn" class="secondary" type="button" data-signout>Sign out</button>
+          </div>
         </header>
 
         <div id="dash-message" class="message" hidden></div>
 
-        <div class="stats" aria-label="Account summary">
-          <div class="stat"><span>Saved scans</span><strong id="stat-total">0</strong></div>
-          <div class="stat"><span>Latest scan</span><strong id="stat-latest">—</strong></div>
-          <div class="stat"><span>Measurement versions</span><strong id="stat-versions">—</strong></div>
+        <section class="dash-block" aria-labelledby="overview-title">
+          <div class="dash-block-head">
+            <h2 id="overview-title">Overview</h2>
+            <p class="muted">A summary of what is currently saved to your account.</p>
+          </div>
+          <div class="stats" aria-label="Account summary">
+            <div class="stat"><span>Saved scans</span><strong id="stat-total">0</strong></div>
+            <div class="stat"><span>Latest scan</span><strong id="stat-latest">&mdash;</strong></div>
+            <div class="stat"><span>Latest scan date</span><strong id="stat-date">&mdash;</strong></div>
+            <div class="stat"><span>Measurement version</span><strong id="stat-versions">&mdash;</strong></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel dash-block routines-block" aria-labelledby="routines-title">
+        <div class="dash-block-head">
+          <h2 id="routines-title">Your routines</h2>
+          <p class="muted">Personalized routines generated from your survey and a validated scan.</p>
+        </div>
+        <div class="empty-state" id="routines-empty">
+          <h3>No saved routines yet</h3>
+          <p>Routine saving is not switched on for accounts yet, so nothing has been stored here. Your most recent generated plan is shown on the results page after you finish a scan. When saving becomes available, routines you keep will appear in this section.</p>
+          <div class="empty-state-actions">
+            <a class="secondary" href="docs.html#jawline-exercises">How routines are built</a>
+            <a class="secondary" href="survey.html">Start a new analysis</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel dash-block" aria-labelledby="history-title">
+        <div class="dash-block-head">
+          <h2 id="history-title">Scan history</h2>
+          <p class="muted">Open a saved snapshot, compare two scans, or export and delete individual records.</p>
+        </div>
+        <p id="history-empty" class="muted">No scans saved yet. Complete a scan while signed in and it will appear here.</p>
+        <div id="history-list"></div>
+        <div class="compare-bar">
+          <button id="compare-btn" class="secondary" type="button" disabled>Compare selected</button>
+          <span class="muted">Select two or more scans. Comparison uses the stored measurements, not today's formulas.</span>
+        </div>
+        <div id="compare-panel" hidden></div>
+      </section>
+
+      <section class="panel dash-block settings-block" aria-labelledby="settings-title">
+        <div class="dash-block-head">
+          <h2 id="settings-title">Account settings</h2>
+          <p class="muted">Control cloud saving, your data, and access to this account.</p>
         </div>
 
         <div class="consent-row">
           <label class="check" style="margin:0;">
             <input id="cloud-consent" type="checkbox">
-            <span>Save new scans to my private account. Only derived measurements, capture quality, and diagnostics are stored — never images, video, or raw landmarks.</span>
+            <span>Save new scans to my private account. Only derived measurements, capture quality, and diagnostics are stored &mdash; never images, video, or raw landmarks.</span>
           </label>
         </div>
 
@@ -243,32 +312,30 @@
           <button id="sync-now" class="link-button" type="button" style="margin-left:8px;">Retry sync now</button>
         </div>
 
+        <h3 class="settings-subtitle">Your data</h3>
         <div class="actions">
           <button id="export-all" class="secondary" type="button">Export all my scan data</button>
           <button id="import-local" class="secondary" type="button">Import existing scans from this device</button>
-          <button id="delete-account" class="danger" type="button">Delete account</button>
         </div>
 
-        <section aria-labelledby="history-title">
-          <h2 id="history-title">Scan history</h2>
-          <p id="history-empty" class="muted">No scans saved yet. Complete a scan while signed in and it will appear here.</p>
-          <div id="history-list"></div>
-          <div class="compare-bar">
-            <button id="compare-btn" class="secondary" type="button" disabled>Compare selected</button>
-            <span class="muted">Select two or more scans. Comparison uses the stored measurements, not today's formulas.</span>
-          </div>
-          <div id="compare-panel" hidden></div>
-        </section>
+        <h3 class="settings-subtitle">Privacy</h3>
+        <p class="muted settings-copy">Scan records are private to your account and Row Level Security enforces that only you can read, add, or delete your rows. Read the <a href="privacy.html">privacy policy</a> for what is stored, what is sent for routine generation, and what never leaves your device.</p>
 
-        <section class="install-card" data-debloat-install-block aria-labelledby="install-title">
-          <div>
-            <h2 id="install-title">Get the Debloat App</h2>
-            <p>Access your scans and personalized routines more conveniently.</p>
-          </div>
-          <button type="button" data-debloat-install>Install Debloat App</button>
-        </section>
-      </div>
-      <p class="footnote">Your scan records are private to your account. Row Level Security enforces that only you can read, add, or delete your rows. Exports are generated in this browser from your own records.</p>
+        <h3 class="settings-subtitle">Account management</h3>
+        <div class="actions">
+          <button id="delete-account" class="danger" type="button">Delete account</button>
+          <button id="signout-btn-2" class="secondary" type="button" data-signout>Sign out</button>
+        </div>
+      </section>
+
+      <section class="install-card" data-debloat-install-block aria-labelledby="install-title">
+        <div>
+          <h2 id="install-title">Get the Debloat App</h2>
+          <p>Access your scans and personalized routines more conveniently.</p>
+        </div>
+        <button type="button" data-debloat-install>Install Debloat App</button>
+      </section>
+      <p class="footnote">Your scan records are private to your account. Exports are generated in this browser from your own records.</p>
     </section>
 
     <div id="detail-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title">

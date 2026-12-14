@@ -368,12 +368,24 @@
       }
     }
 
+    function bindInstallButton(button) {
+      // Page-level "Install App" buttons were previously only restyled, never
+      // wired, so tapping them did nothing. Bind once per element.
+      if (!button || button.__debloatInstallBound) return;
+      button.__debloatInstallBound = true;
+      button.addEventListener("click", function (event) {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        installApp();
+      });
+    }
+
     function refreshButtons() {
       if (!doc || typeof doc.querySelectorAll !== "function") return;
       var buttons = doc.querySelectorAll("[data-debloat-install]");
       for (var i = 0; i < buttons.length; i += 1) {
         var button = buttons[i];
         if (!button) continue;
+        bindInstallButton(button);
         button.setAttribute("aria-haspopup", "dialog");
         if (state.installed) {
           button.hidden = true;
@@ -442,7 +454,13 @@
       state.nativeAvailable = false;
       hidePrompt();
       try {
-        promptEvent.prompt();
+        var promptResult = promptEvent.prompt();
+        // Newer Chromium returns a promise. If the prompt is refused (for
+        // example because the user gesture has expired), fall back to the
+        // written instructions instead of leaving a dead button.
+        if (promptResult && typeof promptResult.catch === "function") {
+          promptResult.catch(function () { openInstructions(); });
+        }
       } catch (error) {
         openInstructions();
         return Promise.resolve({ status: "instructions" });
@@ -566,6 +584,18 @@
       }
 
       checkInstalledRelatedApps();
+      // Some Chromium builds fire beforeinstallprompt before this deferred
+      // script runs. The page captures that first event in the head, and it is
+      // replayed here so the install button still works.
+      var early = win.__debloatDeferredInstallPrompt;
+      if (early && !state.deferredEvent) {
+        try {
+          win.__debloatDeferredInstallPrompt = null;
+        } catch (error) {
+          /* Ignore. */
+        }
+        onBeforeInstallPrompt(early);
+      }
       scheduleAutoPrompt();
     }
 

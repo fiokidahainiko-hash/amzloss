@@ -3,51 +3,115 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Get a free AI facial analysis. Discover your face shape, symmetry score, and personalized jawline exercises to naturally debloat your face.">
-  <meta name="keywords" content="facial debloat, face symmetry test, jawline exercises, AI facial analysis, reduce facial puffiness, face yoga routine, free face shape detector">
-  <title>Debloat — Face Wellness</title>
+  <title>Debloat | AI Facial Analysis, Guided Face Scan &amp; Wellness</title>
+  <meta name="description" content="Debloat combines a guided face scan, your lifestyle answers and AI-assisted guidance into a private facial wellness routine. Free to start, and camera frames never leave your device.">
+  <meta name="keywords" content="AI facial analysis, guided face scan, facial wellness, personalized facial exercises, facial puffiness, face symmetry test">
   <link rel="canonical" href="https://amzloss.com/">
+  <meta name="robots" content="index, follow">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Debloat">
-  <meta property="og:title" content="Debloat — Face Wellness">
-  <meta property="og:description" content="Get a free AI facial analysis. Discover your face shape, symmetry score, and personalized jawline exercises to naturally debloat your face.">
+  <meta property="og:title" content="Debloat | AI Facial Analysis, Guided Face Scan &amp; Wellness">
+  <meta property="og:description" content="A guided face scan, lifestyle answers and AI-assisted guidance come together in one private facial wellness routine. Free to start.">
   <meta property="og:url" content="https://amzloss.com/">
   <meta property="og:image" content="https://amzloss.com/assets/icon-512x512.png">
-  <meta property="og:image:alt" content="Debloat AI facial analysis">
+  <meta property="og:image:alt" content="Debloat facial wellness app icon">
+  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Debloat — Face Wellness">
-  <meta name="twitter:description" content="Free face shape detector, 6-zone symmetry test, and personalized jawline exercises. Camera frames stay on your device.">
+  <meta name="twitter:title" content="Debloat | AI Facial Analysis &amp; Facial Wellness">
+  <meta name="twitter:description" content="Guided face scan, six-zone symmetry insight and personalized facial wellness routines. Camera frames stay on your device.">
   <meta name="twitter:image" content="https://amzloss.com/assets/icon-512x512.png">
-  <link rel="stylesheet" href="style-v2.css?v=home-refine-1">
+  <link rel="stylesheet" href="style-v2.css?v=home-refine-2">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <link rel="icon" type="image/png" sizes="512x512" href="./assets/icon-512x512.png?v=2">
   <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <meta name="theme-color" content="#0b0f19">
   <script>
+    // Capture the install event before any deferred script runs. Some Chromium
+    // builds fire it early, which previously left the Install button dead.
+    window.__debloatDeferredInstallPrompt = null;
+    window.addEventListener("beforeinstallprompt", function (event) {
+      if (window.__debloatDeferredInstallPrompt) return;
+      event.preventDefault();
+      window.__debloatDeferredInstallPrompt = event;
+    });
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("sw.js"));
     }
   </script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="supabase-config.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="supabase-config.js" defer></script>
   <script src="supabase-client.js" defer></script>
   <script src="app.js" defer></script>
   <script src="pwa-install.js" defer></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "WebApplication",
-    "name": "Debloat",
-    "url": "https://amzloss.com/",
-    "applicationCategory": "HealthApplication",
-    "operatingSystem": "Any",
-    "browserRequirements": "Requires a modern browser with camera access",
-    "description": "Free AI facial analysis with a face symmetry test, 6-zone report, face shape detection, and personalized jawline exercises.",
-    "image": "https://amzloss.com/assets/icon-512x512.png",
-    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-    "publisher": { "@type": "Organization", "name": "Debloat", "email": "admin@amzloss.com" }
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "@id": "https://amzloss.com/#app",
+        "name": "Debloat",
+        "url": "https://amzloss.com/",
+        "applicationCategory": "HealthApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires a modern browser with camera access",
+        "description": "Debloat is a facial wellness platform that combines a guided facial scan, lifestyle survey answers and AI-assisted guidance into personalized routines, with saved history for account holders.",
+        "image": "https://amzloss.com/assets/icon-512x512.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+          "Guided facial scan with on-device camera processing",
+          "Six-zone symmetry and ratio measurements with stated limitations",
+          "Personalized facial wellness routines",
+          "Saved scan history and progress comparison for signed-in users",
+          "Consent-based cloud storage"
+        ],
+        "publisher": { "@id": "https://amzloss.com/#organization" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://amzloss.com/#organization",
+        "name": "Debloat",
+        "url": "https://amzloss.com/",
+        "logo": "https://amzloss.com/assets/icon-512x512.png",
+        "email": "admin@amzloss.com"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Do I need an account to use Debloat?",
+            "acceptedAnswer": { "@type": "Answer", "text": "You can read the homepage and learn how Debloat works without an account. An account is needed to run the guided scan, keep scan history and return to previous results." }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Debloat upload my camera video?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Camera frames are processed in your browser and are not uploaded. Only derived measurements, capture quality and the answers you provide are stored, and only with your consent." }
+          },
+          {
+            "@type": "Question",
+            "name": "What does the face scan actually measure?",
+            "acceptedAnswer": { "@type": "Answer", "text": "The scan estimates proportions such as face length relative to cheek width, jaw relative to cheek width, and six-zone asymmetry from a 2D camera image. These are wellness indicators with real limitations, not a diagnosis." }
+          },
+          {
+            "@type": "Question",
+            "name": "How are my routine recommendations personalized?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Your survey answers and supported scan measurements are sent to an AI model, which may only select exercises from an approved library. The returned plan is checked in your browser before it is shown." }
+          },
+          {
+            "@type": "Question",
+            "name": "Can Debloat change my bone structure or guarantee results?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Debloat offers general facial wellness guidance. It does not diagnose conditions, change bone structure, or promise permanent reshaping or guaranteed results." }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I delete my saved data?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Signed-in users can export or delete individual scans and delete their account from the account page. Deleting your account removes your saved scan records." }
+          }
+        ]
+      }
+    ]
   }
   </script>
 </head>
@@ -61,18 +125,38 @@
         </a>
         <div class="home-nav-actions">
           <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
-          <a class="home-nav-link" href="docs.html">How it Works</a>
-          <button class="home-install-button" type="button" data-debloat-install>Install Debloat App</button>
+          <a class="home-nav-link" href="#how-it-works">How it works</a>
+          <a class="home-nav-link" href="#features">Features</a>
+          <a class="home-nav-link" href="docs.html">Documentation</a>
+          <a class="home-nav-link" id="home-signin-link" href="account.html">Sign in</a>
+          <button class="home-install-button" type="button" data-debloat-install>Install app</button>
+          <button class="home-menu-button" id="home-menu-button" type="button" aria-expanded="false" aria-controls="home-mobile-menu" aria-label="Open menu">
+            <span class="home-menu-bar" aria-hidden="true"></span>
+            <span class="home-menu-bar" aria-hidden="true"></span>
+            <span class="home-menu-bar" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="home-mobile-menu" id="home-mobile-menu" hidden>
+          <nav aria-label="Mobile navigation">
+            <a id="home-mobile-account" href="account.html">Account</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="docs.html">Documentation</a>
+            <a href="privacy.html">Privacy</a>
+            <a href="terms.html">Terms</a>
+            <a id="home-mobile-auth" href="account.html">Sign in</a>
+          </nav>
+          <button class="home-install-button home-mobile-install" type="button" data-debloat-install>Install Debloat App</button>
         </div>
       </nav>
 
       <div class="hero-content">
         <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Face wellness, simplified</p>
-        <h1 id="hero-title">Analyze your face.<br><span>Debloat naturally.</span></h1>
-        <p class="hero-copy">Discover the everyday habits that may contribute to facial puffiness and get simple, personalized guidance to help you feel refreshed.</p>
+        <h1 id="hero-title">Understand your face.<br><span>Build a calmer routine.</span></h1>
+        <p class="hero-copy">Debloat pairs a guided facial scan with a short lifestyle survey, then turns both into clear, personalized facial wellness guidance you can actually follow at home.</p>
 
         <div class="hero-actions">
-          <button class="primary-button" id="start-analysis" type="button">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
+          <a class="primary-button" id="start-analysis" href="survey.html">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></a>
+          <a class="secondary-button" href="#how-it-works">See how it works</a>
           <button class="google-button" id="google-signin" type="button">
             <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
               <path fill="#4285F4" d="M17.64 9.205c0-.638-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.874 2.683-6.614z"/>
@@ -82,15 +166,16 @@
             </svg>
             Continue with Google
           </button>
+          <a class="secondary-button" id="home-dashboard-link" href="account.html" hidden>Open your account dashboard</a>
           <p class="home-auth-status" id="home-auth-status" role="status" hidden></p>
           <p class="privacy-note">
             <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
               <rect x="4.5" y="10" width="15" height="10" rx="2.5"></rect>
               <path d="M8 10V7.5a4 4 0 0 1 8 0V10"></path>
             </svg>
-            <span>100% free &middot; Camera frames stay on your device</span>
+            <span>Free to start &middot; Camera frames stay on your device</span>
           </p>
-          <p class="privacy-disclosure">Survey answers and derived scan measurements are sent only to generate your routine.</p>
+          <p class="privacy-disclosure">Survey answers and derived scan measurements are sent only when you ask for a routine.</p>
         </div>
       </div>
 
@@ -100,34 +185,183 @@
       <div class="hero-glow glow-right" aria-hidden="true"></div>
     </section>
 
-    <section class="features" aria-labelledby="features-title">
+    <section class="home-section" id="how-it-works" aria-labelledby="how-title">
       <div class="section-heading">
-        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>A calmer way forward</p>
-        <h2 id="features-title">Three steps to a fresher you.</h2>
-        <p>Small insights can make a noticeable difference. Our gentle process turns your answers into practical next steps.</p>
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>A clear path</p>
+        <h2 id="how-title">How Debloat works</h2>
+        <p>Four short steps take you from a few lifestyle questions to a routine you can follow and revisit.</p>
       </div>
 
-      <div class="feature-grid">
+      <ol class="step-list">
+        <li class="step-card">
+          <span class="step-number">01</span>
+          <h3>Complete the survey</h3>
+          <p>Tell us your main goal, target areas, preferred intensity, daily time and any comfort restrictions. This is what keeps guidance realistic.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-number">02</span>
+          <h3>Run the guided face scan</h3>
+          <p>A short camera session checks capture quality and records derived proportions. Frames are processed in your browser and are not uploaded.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-number">03</span>
+          <h3>Receive personalized guidance</h3>
+          <p>Your answers and supported measurements are turned into a plan drawn only from our approved exercise library, with limitations stated plainly.</p>
+        </li>
+        <li class="step-card">
+          <span class="step-number">04</span>
+          <h3>Save, follow and compare</h3>
+          <p>Signed-in users can keep scan history, follow daily routines and compare a later scan against the original baseline.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="home-section features" id="features" aria-labelledby="features-title">
+      <div class="section-heading">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>What you get</p>
+        <h2 id="features-title">Built for steady, realistic progress</h2>
+        <p>No miracle claims. Debloat gives you structured information, a routine you can keep, and a record you can look back on.</p>
+      </div>
+
+      <div class="feature-grid feature-grid--five">
         <article class="feature-card card-blue">
-          <div class="card-topline"><span class="step-number">01</span><span class="card-icon icon-survey" aria-hidden="true">☷</span></div>
-          <h3>Take a survey</h3>
-          <p>Share a few details about your hydration, meals, sleep, and daily routine.</p>
+          <div class="card-topline"><span class="step-number">Scan</span><span class="card-icon icon-scan" aria-hidden="true">◌</span></div>
+          <h3>Guided scanning</h3>
+          <p>Positioning prompts, quality checks and repeatability feedback help you capture a usable frame rather than guesswork.</p>
           <span class="card-accent" aria-hidden="true"></span>
         </article>
 
         <article class="feature-card card-purple">
-          <div class="card-topline"><span class="step-number">02</span><span class="card-icon icon-scan" aria-hidden="true">◌</span></div>
-          <h3>Scan your face</h3>
-          <p>Use your camera for a quick visual check. Frames stay on your device.</p>
+          <div class="card-topline"><span class="step-number">Routine</span><span class="card-icon icon-exercise" aria-hidden="true">↗</span></div>
+          <h3>Personalized facial exercises</h3>
+          <p>Routines are selected from an approved library using your goals, time and comfort limits, with no freestyle invention.</p>
           <span class="card-accent" aria-hidden="true"></span>
         </article>
 
         <article class="feature-card card-mint">
-          <div class="card-topline"><span class="step-number">03</span><span class="card-icon icon-exercise" aria-hidden="true">↗</span></div>
-          <h3>Get exercises</h3>
-          <p>Receive approachable facial exercises and lifestyle reminders tailored to you.</p>
+          <div class="card-topline"><span class="step-number">History</span><span class="card-icon icon-survey" aria-hidden="true">☷</span></div>
+          <h3>Saved scan history</h3>
+          <p>Signed-in users keep each validated scan with its date, measurement version and capture quality.</p>
           <span class="card-accent" aria-hidden="true"></span>
         </article>
+
+        <article class="feature-card card-blue">
+          <div class="card-topline"><span class="step-number">Compare</span><span class="card-icon icon-scan" aria-hidden="true">◫</span></div>
+          <h3>Progress comparison</h3>
+          <p>Compare stored measurements between two scans and see what changed, with uncertainty kept visible.</p>
+          <span class="card-accent" aria-hidden="true"></span>
+        </article>
+
+        <article class="feature-card card-purple">
+          <div class="card-topline"><span class="step-number">Privacy</span><span class="card-icon icon-survey" aria-hidden="true">◍</span></div>
+          <h3>Privacy-conscious design</h3>
+          <p>No camera uploads, no raw landmarks stored, and cloud saving only after you explicitly consent.</p>
+          <span class="card-accent" aria-hidden="true"></span>
+        </article>
+      </div>
+    </section>
+
+    <section class="home-section personalization" id="personalization" aria-labelledby="personalization-title">
+      <div class="personalization-copy">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Personalization</p>
+        <h2 id="personalization-title">How your recommendations are built</h2>
+        <p>Debloat does not guess from a photo alone. Recommendations combine what you tell us with what the scan can and cannot measure, so guidance stays realistic about facial puffiness, tension and daily habits.</p>
+        <ul class="check-list">
+          <li><strong>Your survey answers</strong> set the goal, target area, intensity, daily time, weekly frequency and any restrictions.</li>
+          <li><strong>Supported scan values</strong> such as facial ratios, six-zone asymmetry, classification and repeatability inform emphasis.</li>
+          <li><strong>An approved exercise library</strong> limits what the AI may choose. Anything outside that library is discarded before you see it.</li>
+          <li><strong>Your history</strong> excludes exercises that caused discomfort and respects plans you marked as too difficult.</li>
+        </ul>
+      </div>
+
+      <aside class="limits-card" aria-labelledby="limits-title">
+        <h3 id="limits-title">What the scan cannot do</h3>
+        <ul class="limit-list">
+          <li>It cannot diagnose a medical or dental condition.</li>
+          <li>It cannot measure bone, muscle or fat directly from a 2D image.</li>
+          <li>Lighting, lens angle and expression can change results between sessions.</li>
+          <li>Small differences may sit inside measurement uncertainty.</li>
+          <li>It does not promise permanent reshaping or guaranteed change.</li>
+        </ul>
+      </aside>
+    </section>
+
+    <section class="home-section privacy-section" id="privacy" aria-labelledby="privacy-title">
+      <div class="section-heading">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Privacy</p>
+        <h2 id="privacy-title">What stays on your device, and what does not</h2>
+      </div>
+
+      <div class="privacy-grid">
+        <article class="privacy-card">
+          <h3>Stays on your device</h3>
+          <ul>
+            <li>Camera frames and video during the scan.</li>
+            <li>Raw facial landmark positions used for on-device calculation.</li>
+            <li>Your most recent local result unless you choose to save it.</li>
+          </ul>
+        </article>
+        <article class="privacy-card">
+          <h3>Stored in your account</h3>
+          <ul>
+            <li>Derived measurements, capture quality and diagnostics.</li>
+            <li>Survey answers and timestamps for each saved scan.</li>
+            <li>Only when cloud saving is enabled and consent is given.</li>
+          </ul>
+        </article>
+        <article class="privacy-card">
+          <h3>Sent for routine generation</h3>
+          <ul>
+            <li>Survey answers and supported derived measurements.</li>
+            <li>Sent through our Worker to an AI model provider, only when you request a routine.</li>
+            <li>Never images, video or raw landmarks.</li>
+          </ul>
+        </article>
+      </div>
+      <p class="section-note">You can export or delete your saved data from the <a href="account.html">account page</a>, and read the full detail in our <a href="privacy.html">privacy policy</a>.</p>
+    </section>
+
+    <section class="home-section faq-section" id="faq" aria-labelledby="faq-title">
+      <div class="section-heading">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Questions</p>
+        <h2 id="faq-title">Frequently asked questions</h2>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary><h3>Do I need an account to use Debloat?</h3></summary>
+          <p>You can read this page and learn how Debloat works without an account. An account is needed to run the guided scan, keep scan history and return to previous results.</p>
+        </details>
+        <details class="faq-item">
+          <summary><h3>Does Debloat upload my camera video?</h3></summary>
+          <p>No. Camera frames are processed in your browser and are not uploaded. Only derived measurements, capture quality and the answers you provide are stored, and only with your consent.</p>
+        </details>
+        <details class="faq-item">
+          <summary><h3>What does the face scan actually measure?</h3></summary>
+          <p>The scan estimates proportions such as face length relative to cheek width, jaw relative to cheek width, and six-zone asymmetry from a 2D camera image. These are wellness indicators with real limitations, not a diagnosis.</p>
+        </details>
+        <details class="faq-item">
+          <summary><h3>How are my routine recommendations personalized?</h3></summary>
+          <p>Your survey answers and supported scan measurements are sent to an AI model, which may only select exercises from an approved library. The returned plan is checked in your browser before it is shown.</p>
+        </details>
+        <details class="faq-item">
+          <summary><h3>Can Debloat change my bone structure or guarantee results?</h3></summary>
+          <p>No. Debloat offers general facial wellness guidance. It does not diagnose conditions, change bone structure, or promise permanent reshaping or guaranteed results.</p>
+        </details>
+        <details class="faq-item">
+          <summary><h3>Can I delete my saved data?</h3></summary>
+          <p>Yes. Signed-in users can export or delete individual scans and delete their account from the account page. Deleting your account removes your saved scan records.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="home-section final-cta" aria-labelledby="final-cta-title">
+      <div class="final-cta-card">
+        <p class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>Start here</p>
+        <h2 id="final-cta-title">Start with your free facial analysis</h2>
+        <p>Answer a few questions, run a guided scan, and get a routine grounded in your own goals and limits.</p>
+        <a class="primary-button" href="survey.html">Start Free Analysis <span class="button-arrow" aria-hidden="true">&#8594;</span></a>
+        <p class="privacy-note"><span>Free to start &middot; No card required &middot; Camera frames stay on your device</span></p>
       </div>
     </section>
   </main>
@@ -138,12 +372,14 @@
       <span class="home-footer-name">debloat<span class="brand-dot">.</span></span>
     </a>
     <p>Wellness insights, thoughtfully private.</p>
-    <nav aria-label="Footer navigation" style="display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:.85rem;">
-      <a href="index.html" style="color:#c6d2e6;text-decoration:none;">Home</a>
-      <a href="docs.html" style="color:#c6d2e6;text-decoration:none;">How it Works</a>
-      <a href="privacy.html" style="color:#c6d2e6;text-decoration:none;">Privacy</a>
-      <a href="terms.html" style="color:#c6d2e6;text-decoration:none;">Terms</a>
-      <a href="account.html" style="color:#c6d2e6;text-decoration:none;">Account</a>
+    <nav aria-label="Footer navigation" class="footer-nav">
+      <a href="index.html">Home</a>
+      <a href="#how-it-works">How it works</a>
+      <a href="#features">Features</a>
+      <a href="docs.html">Documentation</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
+      <a href="account.html">Account</a>
     </nav>
   </footer>
 </body>

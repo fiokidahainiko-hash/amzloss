@@ -1,6 +1,13 @@
 User-agent: *
 Allow: /
 
+# Private, account-specific pages. These are also marked noindex in the page head.
+Disallow: /account.html
+Disallow: /survey.html
+Disallow: /scan.html
+Disallow: /results.html
+Disallow: /exercise.html
+
 # Block old Amazon folders from being crawled to save crawl budget
 Disallow: /blogs/
 Disallow: /amzloss/

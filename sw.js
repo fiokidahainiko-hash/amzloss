@@ -1,5 +1,5 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v13';
+const CACHE_NAME = 'debloat-v14';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

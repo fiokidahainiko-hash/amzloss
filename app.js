@@ -505,6 +505,10 @@ async function enforceScanAuthentication() {
 }
 
 async function initScan() {
+  // Only the scan page owns the scan flow. Without this guard the auth check
+  // below ran on every page that loads app.js, so a signed-out visitor opening
+  // the homepage was redirected to account.html before they could read it.
+  if (!document.getElementById("complete-scan")) return;
   if (!(await enforceScanAuthentication())) return;
   initGuidedScanControls();
   const completeButton = document.getElementById("complete-scan");
@@ -561,13 +565,120 @@ async function initScan() {
   });
 }
 
+let homeAuthBound = false;
+
 function initAuth() {
+  // Homepage-only wiring. app.js is shared with the scan, survey and results
+  // pages, which do not own the homepage controls.
+  if (!document.body || !document.body.classList.contains("home-page")) return;
   // The homepage starts the real flow. Authentication is required after the
   // survey, where the answers can be preserved while the account is created.
-  document.getElementById("start-analysis")?.addEventListener("click", () => {
-    window.location.href = "survey.html";
-  });
+  const startButton = document.getElementById("start-analysis");
+  if (startButton) {
+    startButton.addEventListener("click", () => {
+      window.location.href = "survey.html";
+    });
+  }
   document.getElementById("google-signin")?.addEventListener("click", handleGoogleLogin);
+  initHomeNavigation();
+  reflectHomeSession();
+}
+
+/**
+ * The homepage is public. Session restoration only changes the labels offered
+ * to a returning user; it never blocks or redirects the page.
+ */
+async function reflectHomeSession() {
+  const signInLink = document.getElementById("home-signin-link");
+  const googleButton = document.getElementById("google-signin");
+  if (!signInLink && !googleButton) return;
+
+  const bridge = window.DebloatSupabase;
+  if (!bridge?.isReady?.()) return;
+  let session = null;
+  try {
+    session = await bridge.getSession();
+  } catch (error) {
+    session = null;
+  }
+  applyHomeSessionState(session?.user || null);
+
+  if (!homeAuthBound && typeof bridge.onAuthStateChange === "function") {
+    homeAuthBound = true;
+    bridge.onAuthStateChange((event, nextSession) => {
+      applyHomeSessionState(nextSession?.user || null);
+    });
+  }
+}
+
+function applyHomeSessionState(user) {
+  const signInLink = document.getElementById("home-signin-link");
+  const mobileAccountLink = document.getElementById("home-mobile-account");
+  const mobileAuthLink = document.getElementById("home-mobile-auth");
+  const googleButton = document.getElementById("google-signin");
+  const dashboardLink = document.getElementById("home-dashboard-link");
+  if (user) {
+    if (signInLink) {
+      signInLink.textContent = "Account dashboard";
+      signInLink.href = "account.html";
+    }
+    if (mobileAccountLink) mobileAccountLink.hidden = false;
+    if (mobileAuthLink) mobileAuthLink.textContent = "Account dashboard";
+    if (googleButton) googleButton.hidden = true;
+    if (dashboardLink) dashboardLink.hidden = false;
+  } else {
+    if (signInLink) {
+      signInLink.textContent = "Sign in";
+      signInLink.href = "account.html";
+    }
+    if (mobileAuthLink) mobileAuthLink.textContent = "Sign in";
+    if (googleButton) googleButton.hidden = false;
+    if (dashboardLink) dashboardLink.hidden = true;
+  }
+}
+
+/**
+ * Mobile disclosure menu. Keyboard accessible, closes on navigation, outside
+ * click, Escape and viewport resize. It never traps focus because it is a
+ * disclosure, not a modal.
+ */
+function initHomeNavigation() {
+  const button = document.getElementById("home-menu-button");
+  const menu = document.getElementById("home-mobile-menu");
+  if (!button || !menu) return;
+
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  };
+
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    setOpen(menu.hidden);
+  });
+
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setOpen(false);
+  });
+
+  document.addEventListener("click", (event) => {
+    if (menu.hidden) return;
+    if (menu.contains(event.target) || button.contains(event.target)) return;
+    setOpen(false);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || menu.hidden) return;
+    setOpen(false);
+    button.focus();
+  });
+
+  window.addEventListener("resize", () => {
+    if (!menu.hidden && window.innerWidth > 860) setOpen(false);
+  });
+
+  setOpen(false);
 }
 
 async function handleGoogleLogin() {
