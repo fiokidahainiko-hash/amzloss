@@ -246,7 +246,7 @@
     <section class="dashboard-card">
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
-        <button id="install-app-button" class="program-button" type="button" hidden>Download Debloat App</button><p id="install-status" class="ai-summary" hidden></p><p id="ios-install-hint" class="ai-summary" hidden>To install on iOS: tap the Share icon below and select 'Add to Home Screen'.</p>
+        <button id="install-app-button" class="program-button" type="button" data-debloat-install data-debloat-install-preserve-hidden hidden>Install Debloat App</button><p id="install-status" class="ai-summary" hidden></p>
         <section class="report" aria-labelledby="report-title">
           <header class="report-header">
             <div class="report-heading">
@@ -375,7 +375,7 @@
             <p id="program-status">Your daily plan will be ready shortly.</p>
             <div class="program-actions">
               <button id="reminder-button" class="program-button" type="button">Enable daily reminder</button>
-              <button id="install-app-btn" class="program-button secondary" style="display: none;" type="button">Download App</button>
+              <button id="install-app-btn" class="program-button secondary" type="button" data-debloat-install>Install Debloat App</button>
               <button id="review-button" class="program-button secondary" type="button">Leave a review</button>
             </div>
             <p id="reminder-status" class="ai-summary" hidden></p>
@@ -406,6 +406,7 @@
   <script src="scan-store.js"></script>
   <script src="exercise-engine.js"></script>
   <script src="app.js"></script>
+  <script src="pwa-install.js"></script>
   <div id="review-modal" class="review-modal" hidden><form id="review-form" class="review-card"><h2>How did your routine feel?</h2><p class="ai-summary">Your feedback helps us improve the experience.</p><label for="review-rating">Rating</label><select id="review-rating" required><option value="5">5 — Excellent</option><option value="4">4 — Good</option><option value="3">3 — Okay</option><option value="2">2 — Needs work</option><option value="1">1 — Poor</option></select><textarea id="review-text" placeholder="Share your experience (optional)"></textarea><div class="program-actions"><button class="program-button" type="submit">Submit review</button><button id="review-close" class="program-button secondary" type="button">Not now</button></div></form></div>
   <script>
     // Evidence-informed local curation: the survey and private scan determine the plan.
@@ -506,42 +507,7 @@
       });
     }
 
-    let deferredInstallPrompt = null;
-    window.addEventListener("beforeinstallprompt", (event) => {
-      event.preventDefault();
-      deferredInstallPrompt = event;
-      const button = document.getElementById("install-app-button");
-      const status = document.getElementById("install-status");
-      if (button) { button.hidden = false; button.disabled = false; button.textContent = "Download Debloat App"; }
-      if (status) { status.textContent = "Install Debloat as an app to enable daily notifications on your phone."; status.hidden = false; }
-    });
-
-    window.addEventListener("appinstalled", () => {
-      deferredInstallPrompt = null;
-      const button = document.getElementById("install-app-button");
-      if (button) { button.hidden = true; button.disabled = true; }
-    });
-
     document.addEventListener("DOMContentLoaded", async () => {
-      const installButton = document.getElementById("install-app-button");
-      const installStatus = document.getElementById("install-status");
-      installButton?.addEventListener("click", async () => {
-        if (deferredInstallPrompt) {
-          deferredInstallPrompt.prompt();
-          await deferredInstallPrompt.userChoice;
-          deferredInstallPrompt = null;
-          installButton.hidden = true;
-          return;
-        }
-        if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true) {
-          installButton.hidden = true;
-          return;
-        }
-        if (installStatus) {
-          installStatus.textContent = "On your phone, open your browser menu and choose 'Add to Home Screen' or 'Install App'.";
-          installStatus.hidden = false;
-        }
-      });
       const data = readStorage("scanResults");
       const profile = readStorage("userProfile");
       const goal = profile.mainGoal || profile.primaryGoal || "Overall wellness";

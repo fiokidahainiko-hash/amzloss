@@ -3,41 +3,7 @@
  * This file only requests a local camera preview. No image or video data is uploaded.
  */
 
-let deferredPrompt;
-
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  deferredPrompt = event;
-  const installButton = document.getElementById("install-app-btn");
-  if (installButton) installButton.style.display = "inline-block";
-});
-
-window.addEventListener("appinstalled", () => {
-  deferredPrompt = undefined;
-  const installButton = document.getElementById("install-app-btn");
-  if (installButton) installButton.style.display = "none";
-  console.log("App installed successfully");
-});
-
-function setupInstallAppButton() {
-  const installButton = document.getElementById("install-app-btn");
-  if (!installButton) return;
-
-  installButton.addEventListener("click", async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = undefined;
-    installButton.style.display = "none";
-  });
-
-  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-  if (isIos && !isStandalone) {
-    const hint = document.getElementById("ios-install-hint");
-    if (hint) hint.hidden = false;
-  }
-}
+/* PWA installation is handled by the shared pwa-install.js module. */
 
 function showCameraWarning(message) {
   const warning = document.getElementById("camera-warning");
@@ -1387,6 +1353,7 @@ function guidedScanDescribeError(error) {
 function releaseGuidedCapture({ preservePreview = false } = {}) {
   const runtime = guidedScanRuntime;
   if (!runtime) return;
+  window.DebloatPWA?.setBusy?.(false);
   runtime.running = false;
   if (runtime.rafId) window.cancelAnimationFrame(runtime.rafId);
   try { runtime.landmarker?.close?.(); } catch (error) { console.warn("[GuidedScan] Could not close the model.", error); }
@@ -1965,6 +1932,7 @@ function finishPreparation(runtime, token, start) {
 function beginGuidedScanning(runtime) {
   const guided = guidedScanModule();
   if (!guided || !runtime?.state) return;
+  window.DebloatPWA?.setBusy?.(true);
   runtime.phase = "scanning";
   runtime.lastAnnouncedStageId = null;
   runtime.lastPose = null;
@@ -2417,7 +2385,6 @@ window.addEventListener("DOMContentLoaded", () => {
   initSurvey();
   initResults();
   initScan();
-  setupInstallAppButton();
   initVoiceDiagnostics();
   initMeasurementDiagnostics();
 
