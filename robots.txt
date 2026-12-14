@@ -1,5 +1,12 @@
 User-agent: *
 Allow: /
+
+# Block old Amazon folders from being crawled to save crawl budget
+Disallow: /blogs/
 Disallow: /amzloss/
+Disallow: /assets/css/
+Disallow: /assets/js/
+Disallow: /directory.html
+Disallow: /calculator.html
 
 Sitemap: https://amzloss.com/sitemap.xml
