@@ -23,8 +23,7 @@ const ASSETS_TO_CACHE = [
   '/voice-coach.js',
   '/manifest.json',
   '/assets/icon-192x192.png?v=2',
-  '/assets/icon-512x512.png?v=2',
-  '/assets/logo.svg'
+  '/assets/icon-512x512.png?v=2'
 ];
 
 self.addEventListener('install', (event) => {
