@@ -325,12 +325,34 @@ test("pages load one shared module and no competing install handlers remain", ()
   assert.match(account, /pwa-install\.js/);
   assert.match(results, /pwa-install\.js/);
   assert.match(sw, /pwa-install\.js/);
-  assert.match(sw, /debloat-v14/);
+  assert.match(sw, /debloat-v15/);
 
   assert.equal(/setupInstallAppButton/.test(app), false, "the old app.js installer must be removed");
   assert.equal((app.match(/addEventListener\("beforeinstallprompt"/g) || []).length, 0);
   assert.equal((results.match(/addEventListener\("beforeinstallprompt"/g) || []).length, 0);
   assert.equal((read("pwa-install.js").match(/addEventListener\("beforeinstallprompt"/g) || []).length, 1);
+});
+
+test("the versioned stylesheet requested by pages is precached for offline rendering", () => {
+  const sw = read("sw.js");
+  const links = ["index.html", "survey.html", "scan.html"].map((page) => {
+    const html = read(page);
+    const match = html.match(/href="(style-v2\.css\?v=[^"]+)"/);
+    assert.ok(match, `${page} must link the versioned stylesheet`);
+    return match[1];
+  });
+  for (const href of links.slice(1)) {
+    assert.equal(href, links[0], "all pages must request the same versioned stylesheet URL so it is precached");
+  }
+
+  const assets = sw.match(/const ASSETS_TO_CACHE = \[([\s\S]*?)\];/);
+  assert.ok(assets, "ASSETS_TO_CACHE must exist");
+  assert.ok(assets[1].includes(`'/${links[0]}'`), "the service worker must precache the exact versioned stylesheet URL the pages request");
+  assert.equal(/'\/style-v2\.css'/.test(assets[1]), false, "do not precache only the unversioned stylesheet path");
+
+  assert.match(sw, /request\.mode === "navigate"|request\.mode === 'navigate'/);
+  assert.match(sw, /caches\.match\(request, \{ ignoreSearch: true \}\)/, "offline fallback must ignore query versions so cached CSS can style versioned requests");
+  assert.match(sw, /Response\.error\(\)/, "uncached offline asset requests must resolve to a network error response");
 });
 
 test("page install buttons are wired and use the native prompt", async () => {

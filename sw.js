@@ -1,5 +1,5 @@
 // 1. PWA Caching (Makes the app installable and fast)
-const CACHE_NAME = 'debloat-v14';
+const CACHE_NAME = 'debloat-v15';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
@@ -11,7 +11,7 @@ const ASSETS_TO_CACHE = [
   '/terms.html',
   '/docs.html',
   '/style.css',
-  '/style-v2.css',
+  '/style-v2.css?v=20261215-1',
   '/app.js',
   '/pwa-install.js',
   '/account.js',
@@ -42,28 +42,54 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+  const request = event.request;
   // Only intercept GET requests for our own domain
-  if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) {
+  if (request.method !== 'GET') {
+    return;
+  }
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) {
     return;
   }
   // Network-first for page navigations so an installed PWA always picks up new
   // HTML, titles, and the manifest instead of serving a stale cached page.
-  if (event.request.mode === 'navigate') {
+  if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request)
+      fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          // Never store an auth redirect under the URL that was requested.
+          if (response.ok && !response.redirected) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
           return response;
         })
-        .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/index.html')))
+        .catch(() =>
+          caches.match(request)
+            .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
+            .then((cached) => cached || caches.match('/index.html'))
+        )
     );
     return;
   }
+  // Network-first for stylesheets, scripts and other assets. Online visitors
+  // always receive the current file. When the network is unavailable the
+  // cached copy is used; ignoreSearch lets a versioned request (?v=...) use a
+  // cached stylesheet even if only another versioned URL was precached.
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request)
+          .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
+          .then((cached) => cached || Response.error())
+      )
   );
 });
 
