@@ -173,6 +173,20 @@ test("the mobile header is compact and cannot scroll horizontally", () => {
   assert.match(css, /max-height: calc\(100svh - 96px\)/);
 });
 
+test("the open dropdown paints above the hero content on the home page", () => {
+  // .site-nav and .hero-content both use z-index 2, so the later hero content
+  // painted over the dropdown until the header got its own higher stacking
+  // context. Keep the header above the hero and the panel opaque.
+  const navRule = css.match(/body\.home-page \.site-nav\s*\{([^}]*)\}/);
+  assert.ok(navRule, "home page nav rule must exist");
+  const navZ = Number((navRule[1].match(/z-index:\s*(\d+)/) || [])[1]);
+  assert.ok(navZ > 2, `home page nav z-index must beat the hero content, got ${navZ}`);
+
+  const menuRule = css.match(/body\.home-page \.home-mobile-menu\s*\{([^}]*)\}/);
+  assert.ok(menuRule, "mobile menu rule must exist");
+  assert.match(menuRule[1], /background:\s*linear-gradient/);
+});
+
 /* ------------------------------------------------------------------ */
 /* Part 4: account dashboard organisation                              */
 /* ------------------------------------------------------------------ */

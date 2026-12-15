@@ -2437,6 +2437,8 @@ body.home-page .hero {
 }
 
 body.home-page .site-nav {
+  position: relative;
+  z-index: 130;
   flex: 0 0 auto;
   padding-top: 26px;
 }
