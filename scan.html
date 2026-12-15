@@ -19,7 +19,7 @@
   <meta name="twitter:title" content="Private AI Face Scan | Debloat Facial Analysis">
   <meta name="twitter:description" content="A guided six-stage face scan with on-device MediaPipe analysis. Camera frames never leave your browser.">
   <meta name="twitter:image" content="https://amzloss.com/assets/icon-512x512.png">
-  <link rel="stylesheet" href="style-v2.css?v=20261215-1">
+  <link rel="stylesheet" href="style-v2.css?v=20261215-2">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
@@ -52,6 +52,10 @@
 
       <div class="scan-layout">
         <div class="scan-stage">
+          <div id="scan-quick-actions" class="scan-quick-actions" hidden>
+            <button id="quick-scan-btn" class="quick-scan-button" type="button">Quick Scan &rarr;</button>
+            <span class="quick-scan-note">Skip spoken guidance and countdowns. All visual positioning cues and quality checks stay on.</span>
+          </div>
           <button class="primary-button start-camera-button" id="start-camera-btn" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
           <p id="camera-loading" class="scan-status" role="status" aria-live="polite" hidden>Requesting camera access...</p>
 
@@ -61,6 +65,7 @@
               <div class="scan-header-actions">
                 <span id="voice-status" class="voice-status is-on" aria-live="polite">Voice guidance ON</span>
                 <button id="scan-replay" class="scan-replay" type="button">Replay current instruction</button>
+                <button id="voice-stop" class="scan-replay" type="button">Stop voice</button>
               </div>
             </div>
             <ol id="scan-stage-progress" class="scan-stage-progress" aria-label="Capture progress">
@@ -189,10 +194,21 @@
         <p id="prep-voice-error-text">Spoken guidance could not start on this device. Every step stays on screen, and you can retry voice below.</p>
         <button id="prep-voice-retry" class="secondary-button" type="button">Retry voice guidance</button>
       </div>
+      <div class="prep-voice-actions">
+        <button id="prep-voice-stop" class="secondary-button prep-voice-stop" type="button">Stop voice</button>
+      </div>
+
+      <div id="prep-quick-controls" class="prep-quick-controls" hidden>
+        <button id="prep-quick-scan" class="primary-button prep-quick-scan" type="button">Skip Guidance — Quick Scan →</button>
+        <label class="prep-voice-optout" for="prep-disable-voice">
+          <input id="prep-disable-voice" type="checkbox">
+          <span>Disable voice guidance for future scans</span>
+        </label>
+      </div>
 
       <button id="prep-start" class="primary-button prep-start" type="button">Start Face Scan <span class="button-arrow" aria-hidden="true">&#8594;</span></button>
       <button id="prep-cancel" class="secondary-button prep-cancel" type="button">Cancel and return to survey</button>
-      <p class="prep-note">Your camera stays on this device. Voice guidance stays on throughout the scan.</p>
+      <p class="prep-note">Your camera stays on this device. You can stop voice at any time &mdash; every instruction stays on screen.</p>
     </div>
   </div>
 

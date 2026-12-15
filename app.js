@@ -504,6 +504,63 @@ async function enforceScanAuthentication() {
   return false;
 }
 
+function hasLocalPriorScanMarker() {
+  // A prior local scan record, a queued cloud save, or an explicit completion
+  // marker all identify a returning scanner on this device. The survey handoff
+  // flag ("debloatScanPending") is deliberately excluded because every
+  // first-time user gets it before their first scan.
+  try {
+    const rawResults = localStorage.getItem("scanResults");
+    if (rawResults) {
+      const results = JSON.parse(rawResults);
+      if (results && typeof results === "object" && (
+        results.scanId || results.timestamp || results.validationStatus
+        || results.measurementVersion || Number(results.acceptedFrameCount) > 0
+      )) return true;
+    }
+  } catch (error) { /* ignore malformed local data */ }
+  try {
+    const rawPending = localStorage.getItem("debloatPendingScanSaves");
+    if (rawPending) {
+      const pending = JSON.parse(rawPending);
+      if (Array.isArray(pending) && pending.length) return true;
+      if (pending && typeof pending === "object" && Object.keys(pending).length) return true;
+    }
+  } catch (error) { /* ignore malformed queue data */ }
+  try {
+    if (localStorage.getItem(SCAN_COMPLETED_MARKER_KEY) === "1") return true;
+  } catch (error) { /* ignore storage errors */ }
+  try {
+    if (sessionStorage.getItem(SCAN_COMPLETED_MARKER_KEY) === "1") return true;
+  } catch (error) { /* ignore storage errors */ }
+  return false;
+}
+
+function applyQuickScanAvailability() {
+  const show = Boolean(returningScanUser);
+  for (const id of ["scan-quick-actions", "prep-quick-controls"]) {
+    const container = document.getElementById(id);
+    if (container) container.hidden = !show;
+  }
+  syncVoicePreferenceControls();
+}
+
+async function detectReturningScanUser() {
+  let authenticated = false;
+  const bridge = window.DebloatSupabase;
+  if (bridge?.isReady?.()) {
+    try {
+      const session = await bridge.getSession();
+      authenticated = Boolean(session?.user);
+    } catch (error) {
+      console.warn("[Scan] Could not read the account session.", error);
+    }
+  }
+  returningScanUser = authenticated || hasLocalPriorScanMarker();
+  applyQuickScanAvailability();
+  return returningScanUser;
+}
+
 async function initScan() {
   // Only the scan page owns the scan flow. Without this guard the auth check
   // below ran on every page that loads app.js, so a signed-out visitor opening
@@ -511,6 +568,27 @@ async function initScan() {
   if (!document.getElementById("complete-scan")) return;
   if (!(await enforceScanAuthentication())) return;
   initGuidedScanControls();
+  try {
+    await detectReturningScanUser();
+  } catch (error) {
+    console.warn("[Scan] Could not check returning-user status.", error);
+    returningScanUser = hasLocalPriorScanMarker();
+    applyQuickScanAvailability();
+  }
+  syncVoicePreferenceControls();
+  const bridge = window.DebloatSupabase;
+  if (bridge?.isReady?.() && typeof bridge.onAuthStateChange === "function") {
+    try {
+      bridge.onAuthStateChange((event, session) => {
+        if (session?.user) {
+          returningScanUser = true;
+          applyQuickScanAvailability();
+        }
+      });
+    } catch (error) {
+      console.warn("[Scan] Could not watch account state.", error);
+    }
+  }
   const completeButton = document.getElementById("complete-scan");
   const loading = document.getElementById("scan-complete-loading");
   const status = document.getElementById("scan-status");
@@ -733,6 +811,18 @@ let voiceInitializing = null;
 let prepRuntime = null;
 let scanStartInProgress = false;
 
+/*
+ * Returning-user Quick Scan state. `quickScanMode` skips the spoken briefing and
+ * preparation countdown for the current run, while `voiceMutedForRun` silences
+ * the voice coach (including completion lines) without changing any capture or
+ * measurement logic. First-time users keep the full guided flow by default.
+ */
+const VOICE_PREFERENCE_KEY = "debloatDisableVoiceGuidance";
+const SCAN_COMPLETED_MARKER_KEY = "debloatScanCompleted";
+let returningScanUser = false;
+let quickScanMode = false;
+let voiceMutedForRun = false;
+
 const guidedScanModule = () => window.DebloatGuidedScan || null;
 const voiceCoachModule = () => window.DebloatVoiceCoach || null;
 
@@ -881,6 +971,63 @@ function setVoiceRetryEnabled(enabled) {
   }
 }
 
+function hideVoiceErrorBoxes() {
+  const box = document.getElementById("voice-error");
+  if (box) box.hidden = true;
+  const prepBox = document.getElementById("prep-voice-error");
+  if (prepBox) prepBox.hidden = true;
+}
+
+function voicePreferenceDisabled() {
+  try {
+    return localStorage.getItem(VOICE_PREFERENCE_KEY) === "1";
+  } catch (error) {
+    return false;
+  }
+}
+
+function voiceGuidanceMuted() {
+  return Boolean(voiceMutedForRun || quickScanMode || voicePreferenceDisabled());
+}
+
+function syncVoicePreferenceControls() {
+  const checkbox = document.getElementById("prep-disable-voice");
+  if (checkbox) checkbox.checked = voicePreferenceDisabled();
+}
+
+function setVoicePreferenceDisabled(disabled) {
+  try {
+    if (disabled) localStorage.setItem(VOICE_PREFERENCE_KEY, "1");
+    else localStorage.removeItem(VOICE_PREFERENCE_KEY);
+  } catch (error) {
+    console.warn("[Voice] Could not save the voice preference.", error);
+  }
+  syncVoicePreferenceControls();
+}
+
+function cancelBrowserSpeech() {
+  try {
+    window.speechSynthesis?.cancel();
+  } catch (error) {
+    console.warn("[Voice] Could not cancel browser speech.", error);
+  }
+}
+
+function stopVoiceGuidance() {
+  voiceMutedForRun = true;
+  voiceReady = false;
+  try {
+    getVoiceCoach()?.stop();
+  } catch (error) {
+    console.warn("[Voice] Could not stop the voice coach.", error);
+  }
+  cancelBrowserSpeech();
+  hideVoiceErrorBoxes();
+  setVoiceStatus("Voice stopped", "off");
+  setPrepVoiceStatus("Voice stopped", "off");
+  setVoiceRetryEnabled(true);
+}
+
 /*
  * Voice availability is reported honestly. "Voice guidance ON" is only shown
  * after a real utterance has started and completed, never merely because
@@ -901,10 +1048,7 @@ function showVoiceError(message) {
 }
 
 function hideVoiceError() {
-  const box = document.getElementById("voice-error");
-  if (box) box.hidden = true;
-  const prepBox = document.getElementById("prep-voice-error");
-  if (prepBox) prepBox.hidden = true;
+  hideVoiceErrorBoxes();
   setVoiceStatus("Voice guidance ON", "on");
   setPrepVoiceStatus("Voice guidance ON", "on");
   setVoiceRetryEnabled(true);
@@ -931,6 +1075,15 @@ function voiceFailureMessage(result) {
 }
 
 async function ensureVoiceReady() {
+  if (voiceGuidanceMuted()) {
+    voiceReady = false;
+    hideVoiceErrorBoxes();
+    const label = voiceMutedForRun || quickScanMode ? "Voice stopped" : "Voice guidance off";
+    setVoiceStatus(label, "off");
+    setPrepVoiceStatus(label, "off");
+    setVoiceRetryEnabled(true);
+    return false;
+  }
   const coach = getVoiceCoach();
   if (!coach) {
     showVoiceError("The voice coach script did not load. Reload the page, or tap Retry voice guidance. Every instruction is still shown on screen.");
@@ -943,6 +1096,13 @@ async function ensureVoiceReady() {
   setVoiceRetryEnabled(false);
   voiceInitializing = (async () => {
     const result = await coach.initialize(VOICE_CONFIRMATION);
+    if (voiceGuidanceMuted()) {
+      voiceReady = false;
+      hideVoiceErrorBoxes();
+      setVoiceStatus("Voice stopped", "off");
+      setPrepVoiceStatus("Voice stopped", "off");
+      return false;
+    }
     voiceReady = Boolean(result.ok);
     if (voiceReady) {
       hideVoiceError();
@@ -1428,6 +1588,9 @@ function releaseGuidedCapture({ preservePreview = false } = {}) {
 function guidedScanFail(error, fallbackMessage) {
   console.error("[GuidedScan] Stop:", error);
   releaseGuidedCapture();
+  cancelPrepToken({ skipFinish: true });
+  try { getVoiceCoach()?.stop(); } catch (voiceError) { /* ignore cleanup error */ }
+  cancelBrowserSpeech();
   const descriptor = guidedScanDescribeError(error);
   const message = fallbackMessage || descriptor.message;
   const loading = document.getElementById("camera-loading");
@@ -1738,6 +1901,13 @@ function finishGuidedScan(state) {
     guidedScanShowError("The scan finished, but this browser could not save the result. Free some storage and try again.");
   }
 
+  try {
+    localStorage.setItem(SCAN_COMPLETED_MARKER_KEY, "1");
+    sessionStorage.setItem(SCAN_COMPLETED_MARKER_KEY, "1");
+  } catch (error) { /* completion marker is best-effort */ }
+  returningScanUser = true;
+  applyQuickScanAvailability();
+
   // Development diagnostics stay on this device. They are never sent to the AI
   // provider, and they contain no images, video, or raw landmark coordinates.
   if (measurementDiagnosticsEnabled() && cloudDiagnostic) {
@@ -1772,18 +1942,22 @@ function finishGuidedScan(state) {
         : "Capture finished, but the two frontal captures differed. A second scan is recommended.",
       repeated ? "ok" : "warn"
     );
-    getVoiceCoach()?.announceScanCompletion(
-      voiceCoachModule()?.COMPLETION_MESSAGE
-        || "Excellent! Your facial captures are complete. We are now analyzing your measurements."
-    );
+    if (voiceReady && !voiceGuidanceMuted()) {
+      getVoiceCoach()?.announceScanCompletion(
+        voiceCoachModule()?.COMPLETION_MESSAGE
+          || "Excellent! Your facial captures are complete. We are now analyzing your measurements."
+      );
+    }
   } else {
     guidedScanStatus("Capture incomplete. Facial measurements were not produced.");
     setGuidedInstruction("The scan could not produce reliable measurements. Please retry.");
     guidedScanFeedback("No validated neutral frontal capture was completed.", "warn");
-    getVoiceCoach()?.speakPriorityInstruction(
-      "The scan could not produce reliable measurements. Please try again when your face is fully visible.",
-      { key: "scan-incomplete", stageId: "complete", force: true, cooldownMs: 0 }
-    );
+    if (voiceReady && !voiceGuidanceMuted()) {
+      getVoiceCoach()?.speakPriorityInstruction(
+        "The scan could not produce reliable measurements. Please try again when your face is fully visible.",
+        { key: "scan-incomplete", stageId: "complete", force: true, cooldownMs: 0 }
+      );
+    }
   }
 
   releaseGuidedCapture({ preservePreview: true });
@@ -1830,14 +2004,32 @@ function setPrepMode(mode) {
   }
 }
 
+function cancelPrepToken({ skipFinish = false } = {}) {
+  if (!prepRuntime) return null;
+  const token = prepRuntime;
+  token.cancelled = true;
+  if (skipFinish) token.quickSkipped = true;
+  if (typeof token.resolveCountdown === "function") token.resolveCountdown();
+  if (token.interval) window.clearInterval(token.interval);
+  prepRuntime = null;
+  return token;
+}
+
 function openPrepIntro() {
   if (!document.getElementById("prep-overlay")) return;
   setPrepMode("intro");
   setPrepFinal(false);
   setPrepCountdown(PREPARE_SECONDS);
-  setPrepStatus("Review these five steps, then tap Start Face Scan.");
-  setPrepVoiceStatus(voiceReady ? "Voice guidance ON" : "Voice guidance ready", voiceReady ? "on" : "pending");
+  setPrepStatus(returningScanUser
+    ? "Welcome back. Tap Quick Scan to skip the briefing, or review the five steps and start the full guided scan."
+    : "Review these five steps, then tap Start Face Scan.");
+  if (voiceGuidanceMuted()) {
+    setPrepVoiceStatus(voiceMutedForRun || quickScanMode ? "Voice stopped" : "Voice guidance off", "off");
+  } else {
+    setPrepVoiceStatus(voiceReady ? "Voice guidance ON" : "Voice guidance ready", voiceReady ? "on" : "pending");
+  }
   showPrepOverlay(true);
+  syncVoicePreferenceControls();
   const start = document.getElementById("prep-start");
   if (start) {
     try { start.focus({ preventScroll: true }); } catch (error) { /* ignore */ }
@@ -1846,17 +2038,14 @@ function openPrepIntro() {
 
 function interruptPreparation(runtime) {
   if (!prepRuntime) return;
-  const token = prepRuntime;
-  token.cancelled = true;
-  if (typeof token.resolveCountdown === "function") token.resolveCountdown();
-  if (token.interval) window.clearInterval(token.interval);
-  prepRuntime = null;
+  cancelPrepToken();
   showPrepOverlay(false);
   if (runtime) {
     runtime.preparationActive = false;
     runtime.phase = "verified";
   }
-  getVoiceCoach()?.stop();
+  try { getVoiceCoach()?.stop(); } catch (error) { console.warn("[Voice] Could not stop the voice coach.", error); }
+  cancelBrowserSpeech();
   voiceReady = false;
   const startButton = document.getElementById("start-camera-btn");
   if (startButton) {
@@ -1867,6 +2056,70 @@ function interruptPreparation(runtime) {
   guidedScanStatus("Preparation paused. Adjust your lighting or position, then resume.");
 }
 
+function enterQuickScanNow(runtime) {
+  if (!runtime?.running || !runtime.state) return false;
+  cancelPrepToken({ skipFinish: true });
+  showPrepOverlay(false);
+  runtime.preparationActive = false;
+  runtime.quickScan = true;
+  runtime.phase = "verified";
+  beginGuidedScanning(runtime);
+  return true;
+}
+
+async function handleQuickScanClick() {
+  // Cancel any active speech synchronously inside the click gesture, before
+  // awaiting auth or starting the camera, so guidance stops immediately.
+  quickScanMode = true;
+  voiceMutedForRun = true;
+  stopVoiceGuidance();
+  if (!(await enforceScanAuthentication())) return;
+  const runtime = guidedScanRuntime;
+  if (scanStartInProgress) {
+    setPrepStatus("Quick Scan enabled. Starting the camera and face model\u2026");
+    setPrepVoiceStatus("Voice stopped", "off");
+    guidedScanStatus("Quick Scan enabled. Starting the camera and face model\u2026");
+    return;
+  }
+  if (runtime?.running) {
+    if (runtime.phase === "scanning") {
+      guidedScanStatus("Quick Scan active. Voice guidance is stopped; follow the on-screen steps.");
+      return;
+    }
+    if ((runtime.phase === "verifying" || runtime.phase === "verified" || runtime.phase === "preparing") && runtime.state) {
+      if (enterQuickScanNow(runtime)) return;
+    }
+    setPrepStatus("Quick Scan enabled. Starting the camera and face model\u2026");
+    setPrepVoiceStatus("Voice stopped", "off");
+    guidedScanStatus("Quick Scan enabled. Starting the camera and face model\u2026");
+    return;
+  }
+  await startCameraScan();
+}
+
+function handleStopVoiceClick() {
+  stopVoiceGuidance();
+  if (prepRuntime) {
+    setPrepStatus("Voice guidance stopped. Follow the on-screen steps, or tap Quick Scan to skip the briefing.");
+  } else if (guidedScanRuntime?.phase === "scanning") {
+    guidedScanStatus("Voice guidance stopped. Follow the on-screen instructions.");
+  } else {
+    guidedScanStatus("Voice guidance stopped. Every instruction stays on screen.");
+  }
+}
+
+function handleVoicePreferenceChange(event) {
+  const disabled = Boolean(event?.target?.checked);
+  setVoicePreferenceDisabled(disabled);
+  if (!disabled) return;
+  stopVoiceGuidance();
+  if (prepRuntime) {
+    setPrepStatus("Voice guidance is off for future scans. Follow the on-screen steps, or tap Quick Scan to skip the briefing.");
+  } else {
+    guidedScanStatus("Voice guidance is off for future scans. Every instruction stays on screen.");
+  }
+}
+
 async function beginPreparation(runtime) {
   if (!runtime || runtime.phase !== "verified" || runtime.preparationActive) return;
   runtime.preparationActive = true;
@@ -1874,7 +2127,7 @@ async function beginPreparation(runtime) {
 
   const coach = getVoiceCoach();
   const module = voiceCoachModule();
-  const token = { cancelled: false, interval: null, resolveCountdown: null };
+  const token = { cancelled: false, interval: null, resolveCountdown: null, quickSkipped: false };
   prepRuntime = token;
 
   showPrepOverlay(true);
@@ -1882,10 +2135,13 @@ async function beginPreparation(runtime) {
   setPrepFinal(false);
   setPrepCountdown(PREPARE_SECONDS);
   setPrepStatus("Listen to the guidance before we begin.");
-  setPrepVoiceStatus(voiceReady ? "Voice guidance ON" : "Voice unavailable", voiceReady ? "on" : "off");
-  guidedScanStatus("Preparation in progress. Listen to the voice coach.");
+  const muted = voiceGuidanceMuted();
+  setPrepVoiceStatus(muted ? "Voice stopped" : voiceReady ? "Voice guidance ON" : "Voice unavailable", muted ? "off" : voiceReady ? "on" : "off");
+  guidedScanStatus(muted
+    ? "Preparation in progress. Follow the on-screen steps."
+    : "Preparation in progress. Listen to the voice coach.");
 
-  const cancelled = () => token.cancelled || !runtime.running;
+  const cancelled = () => token.cancelled || token.quickSkipped || !runtime.running;
   const segments = module?.BRIEFING_SEGMENTS || [];
 
   let remaining = PREPARE_SECONDS;
@@ -1929,11 +2185,17 @@ async function beginPreparation(runtime) {
   // The countdown and the briefing must both finish. If the briefing runs
   // longer, the phase is extended rather than cutting the voice off.
   await Promise.all([countdownDone, briefingDone]);
-  if (cancelled()) { finishPreparation(runtime, token, false); return; }
+  if (cancelled()) {
+    if (!token.quickSkipped) finishPreparation(runtime, token, false);
+    return;
+  }
 
   setPrepStatus("Almost ready. Your scan begins in three, two, one\u2026");
   await runFinalCountdown(runtime, token, coach);
-  if (cancelled()) { finishPreparation(runtime, token, false); return; }
+  if (cancelled()) {
+    if (!token.quickSkipped) finishPreparation(runtime, token, false);
+    return;
+  }
   finishPreparation(runtime, token, true);
 }
 
@@ -1977,6 +2239,7 @@ function finishPreparation(runtime, token, start) {
   }
   runtime.phase = "verified";
   getVoiceCoach()?.stop();
+  cancelBrowserSpeech();
   voiceReady = false;
   const startButton = document.getElementById("start-camera-btn");
   if (startButton) {
@@ -2005,15 +2268,21 @@ function beginGuidedScanning(runtime) {
   if (first) {
     setGuidedInstruction(first.instruction);
     const coach = getVoiceCoach();
-    if (coach && voiceReady) {
+    if (coach && voiceReady && !voiceGuidanceMuted()) {
       // Announce the first stage immediately instead of waiting for the first
       // analysed frame, then let frame feedback take over.
       runtime.lastAnnouncedStageId = first.id;
       coach.announceStageChange(first.id, first.instruction);
     }
   }
-  guidedScanStatus("Scan in progress. Follow the voice and the on-screen guide.");
-  setVoiceStatus(voiceReady ? "Voice guidance ON" : "Voice unavailable", voiceReady ? "on" : "off");
+  guidedScanStatus(runtime.quickScan || quickScanMode
+    ? "Quick Scan in progress. Follow the on-screen guide."
+    : "Scan in progress. Follow the voice and the on-screen guide.");
+  if (voiceGuidanceMuted()) {
+    setVoiceStatus("Voice stopped", "off");
+  } else {
+    setVoiceStatus(voiceReady ? "Voice guidance ON" : "Voice unavailable", voiceReady ? "on" : "off");
+  }
 }
 
 function replayCurrentInstruction() {
@@ -2183,16 +2452,31 @@ async function startCameraScan() {
   // Keep the preparation screen visible while the browser unlocks speech and
   // the camera/model boot, and mirror real progress into it.
   setPrepMode("loading");
-  setPrepStatus("Starting voice guidance\u2026");
-  setPrepVoiceStatus(voiceReady ? "Voice guidance ON" : "Starting voice\u2026", voiceReady ? "on" : "pending");
   showPrepOverlay(true);
+  if (quickScanMode) {
+    setPrepStatus("Quick Scan starting. Skipping spoken guidance and countdowns\u2026");
+    setPrepVoiceStatus("Voice stopped", "off");
+    guidedScanStatus("Quick Scan starting. Skipping guidance\u2026");
+  } else {
+    setPrepStatus("Starting voice guidance\u2026");
+    setPrepVoiceStatus(voiceReady ? "Voice guidance ON" : "Starting voice\u2026", voiceReady ? "on" : "pending");
+    // Audio is initialised inside this click gesture, before the camera and the
+    // preparation countdown, so mobile browsers allow speech to start.
+    guidedScanStatus("Starting voice guidance\u2026");
+    await ensureVoiceReady();
+    if (quickScanMode) {
+      setPrepStatus("Quick Scan starting. Skipping spoken guidance and countdowns\u2026");
+      setPrepVoiceStatus("Voice stopped", "off");
+      guidedScanStatus("Quick Scan starting. Skipping guidance\u2026");
+    } else if (voiceGuidanceMuted()) {
+      setPrepStatus("Starting the camera\u2026");
+      setPrepVoiceStatus("Voice guidance off", "off");
+    }
+  }
 
-  // Audio is initialised inside this click gesture, before the camera and the
-  // preparation countdown, so mobile browsers allow speech to start.
-  guidedScanStatus("Starting voice guidance\u2026");
-  await ensureVoiceReady();
-
-  guidedScanStatus("Requesting camera permission\u2026");
+  guidedScanStatus(quickScanMode
+    ? "Quick Scan starting. Requesting camera permission\u2026"
+    : "Requesting camera permission\u2026");
   if (loading) {
     loading.hidden = false;
     loading.textContent = "Requesting camera permission\u2026";
@@ -2249,11 +2533,22 @@ async function startCameraScan() {
 
     const state = guided.createScanState();
     runtime.state = state;
-    runtime.phase = "verifying";
-    runtime.verifyStartedAt = performance.now();
     guidedScanRenderUI(state, null);
     container.hidden = false;
-    guidedScanStatus("Camera and face model ready. Position your face inside the oval\u2026");
+    if (quickScanMode) {
+      // Quick Scan jumps straight to the real capture stages. The engine's
+      // visual positioning cues, quality gates and landmark validation remain
+      // fully active; only the briefing and countdown are skipped.
+      runtime.quickScan = true;
+      runtime.phase = "verified";
+      runtime.verifyStartedAt = performance.now();
+      showPrepOverlay(false);
+      beginGuidedScanning(runtime);
+    } else {
+      runtime.phase = "verifying";
+      runtime.verifyStartedAt = performance.now();
+      guidedScanStatus("Camera and face model ready. Position your face inside the oval\u2026");
+    }
 
     const qualityContext = qualityCanvas?.getContext("2d", { willReadFrequently: true });
     const overlayContext = canvas.getContext("2d");
@@ -2360,6 +2655,12 @@ function initGuidedScanControls() {
     handleStartClick();
   });
 
+  document.getElementById("prep-quick-scan")?.addEventListener("click", handleQuickScanClick);
+  document.getElementById("quick-scan-btn")?.addEventListener("click", handleQuickScanClick);
+  document.getElementById("prep-voice-stop")?.addEventListener("click", handleStopVoiceClick);
+  document.getElementById("voice-stop")?.addEventListener("click", handleStopVoiceClick);
+  document.getElementById("prep-disable-voice")?.addEventListener("change", handleVoicePreferenceChange);
+
   document.getElementById("stage-retry")?.addEventListener("click", () => {
     const guided = guidedScanModule();
     const runtime = guidedScanRuntime;
@@ -2391,6 +2692,7 @@ function initGuidedScanControls() {
     interruptPreparation(guidedScanRuntime);
     releaseGuidedCapture();
     getVoiceCoach()?.stop();
+    cancelBrowserSpeech();
     voiceReady = false;
     const container = document.getElementById("camera-container");
     const startButton = document.getElementById("start-camera-btn");
@@ -2418,6 +2720,7 @@ function initGuidedScanControls() {
     interruptPreparation(guidedScanRuntime);
     releaseGuidedCapture();
     getVoiceCoach()?.stop();
+    cancelBrowserSpeech();
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -2427,13 +2730,16 @@ function initGuidedScanControls() {
         interruptPreparation(runtime);
       } else if (runtime?.running) {
         getVoiceCoach()?.stop();
+        cancelBrowserSpeech();
         if (runtime.phase === "scanning") runtime.lastAnnouncedStageId = null;
       }
     } else if (runtime?.running) {
-      // Resume speech after the tab regains focus. During scanning we also
-      // re-announce the current stage so no instruction is lost.
-      getVoiceCoach()?.resume();
-      if (runtime.phase === "scanning") runtime.lastAnnouncedStageId = null;
+      // Resume speech after the tab regains focus unless the user stopped it
+      // for this run (for example with Quick Scan).
+      if (!voiceGuidanceMuted()) {
+        getVoiceCoach()?.resume();
+        if (runtime.phase === "scanning") runtime.lastAnnouncedStageId = null;
+      }
     }
   });
 }

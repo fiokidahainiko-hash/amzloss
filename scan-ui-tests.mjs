@@ -216,11 +216,20 @@ test("development measurement diagnostics stay local and gated", () => {
   assert.match(appJs, /containsRawLandmarks: false/);
   assert.match(appJs, /initMeasurementDiagnostics\(\)/);
   // The diagnostic must never be attached to the AI request payload.
-  const aiStart = appJs.indexOf("const scanContext = supportedScan");
-  const aiEnd = appJs.indexOf("Please generate my routine.", aiStart);
-  assert.ok(aiStart > 0 && aiEnd > aiStart, "AI prompt context must be present");
+  const aiStart = appJs.indexOf("async function generateRoutine()");
+  const aiEnd = appJs.indexOf("function initResults()", aiStart);
+  assert.ok(aiStart > 0 && aiEnd > aiStart, "AI routine generation must be present");
   const aiPrompt = appJs.slice(aiStart, aiEnd);
+  assert.match(aiPrompt, /contract\.generateRoutine\(\{/);
+  assert.match(aiPrompt, /scan: scanResults/);
   assert.equal(/buildMeasurementDiagnostic|debloatMeasurementDiagnostics|DebloatMeasurementDiagnostics/.test(aiPrompt), false);
+
+  const contract = read("ai-contract.mjs");
+  const contextStart = contract.indexOf("export function buildScanContext");
+  const contextEnd = contract.indexOf("export function buildRoutineRequest", contextStart);
+  assert.ok(contextStart > 0 && contextEnd > contextStart, "scan prompt context builder must be present");
+  const scanContext = contract.slice(contextStart, contextEnd);
+  assert.equal(/buildMeasurementDiagnostic|debloatMeasurementDiagnostics|DebloatMeasurementDiagnostics|frameStats|captureStages|rawLandmarks/.test(scanContext), false);
 });
 
 test("classic browser builds are isolated so their helper names cannot collide", () => {

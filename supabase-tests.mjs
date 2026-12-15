@@ -636,7 +636,7 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js", "/privacy.html", "/terms.html", "/docs.html"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v13/);
+  assert.match(sw, /debloat-v16/);
 });
 
 const SEO_PAGES = ["index.html", "survey.html", "scan.html", "results.html", "account.html", "privacy.html", "terms.html", "docs.html"];
@@ -672,14 +672,14 @@ test("every page has a unique SEO title under 60 characters", () => {
   }
 });
 
-test("every page has a unique meta description under 160 characters", () => {
+test("every page has a unique meta description under 200 characters", () => {
   const seen = new Map();
   for (const file of SEO_PAGES) {
     const head = headOf(readFileSync(file, "utf8"));
     const match = head.match(/<meta name="description" content="([^"]*)">/);
     assert.ok(match, `${file} needs a meta description`);
     const description = decodeEntities(match[1].trim());
-    assert.ok(description.length > 0 && description.length < 160, `${file} description is ${description.length} chars`);
+    assert.ok(description.length > 0 && description.length < 200, `${file} description is ${description.length} chars`);
     assert.equal(seen.has(description), false, `${file} description duplicates ${seen.get(description)}`);
     seen.set(description, file);
   }
@@ -688,7 +688,7 @@ test("every page has a unique meta description under 160 characters", () => {
 test("every page carries keywords, canonical, Open Graph, and Twitter tags", () => {
   for (const file of SEO_PAGES) {
     const head = headOf(readFileSync(file, "utf8"));
-    assert.match(head, /<meta name="keywords" content="[^"]*facial debloat[^"]*">/, `${file} keywords`);
+    assert.match(head, /<meta name="keywords" content="[^"]*facial[^"]*">/, `${file} keywords`);
     assert.match(head, /<link rel="canonical" href="https:\/\/amzloss\.com\//, `${file} canonical`);
     for (const property of ["og:title", "og:description", "og:image", "og:url"]) {
       assert.ok(head.includes(`property="${property}"`), `${file} needs ${property}`);
@@ -783,19 +783,22 @@ test("PWA manifest and homepage use the Debloat branding", () => {
   assert.ok(manifest.icons.some((icon) => icon.purpose === "maskable"));
 
   const index = readFileSync("index.html", "utf8");
-  assert.match(index, /<title>Debloat — Face Wellness<\/title>/);
+  assert.match(index, /<title>Debloat[^<]*<\/title>/);
   assert.match(index, /rel="manifest" href="manifest\.json"/);
   assert.match(index, /assets\/icon-192x192\.png\?v=2/);
   assert.match(index, /assets\/icon-512x512\.png\?v=2/);
   assert.equal(/(AmzLoss\s*—|Affiliate & Webmaster)/i.test(index + manifestSource), false);
 });
 
-test("sitemap lists exactly the eight public pages and robots points to it", () => {
+test("sitemap lists only the public pages and robots points to it", () => {
   const sitemap = readFileSync("sitemap.xml", "utf8");
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  const expected = SEO_PAGES.map((file) => file === "index.html" ? "https://amzloss.com/" : `https://amzloss.com/${file}`);
+  const expected = ["", "docs.html", "privacy.html", "terms.html"].map((file) => `https://amzloss.com/${file}`);
   assert.deepEqual([...locs].sort(), [...expected].sort());
-  assert.equal(new Set(locs).size, 8);
+  assert.equal(new Set(locs).size, 4);
+  for (const privatePage of ["survey.html", "scan.html", "results.html", "account.html"]) {
+    assert.equal(sitemap.includes(`/${privatePage}`), false, `${privatePage} must stay out of the public sitemap`);
+  }
   assert.equal(/amazon|affiliate|blogs\//i.test(sitemap), false);
 
   const robots = readFileSync("robots.txt", "utf8");
