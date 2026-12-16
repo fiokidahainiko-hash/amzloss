@@ -118,22 +118,58 @@ function writePending(storage, list) {
   }
 }
 
-export function queuePending(storage, { scan, surveySnapshot = null, diagnostic = null, userId = null }) {
+export function queuePending(storage, { scan, surveySnapshot = null, diagnostic = null, userId = null, lastError = null }) {
   if (!scan?.scanId) return readPending(storage);
   // The owner is stored with the entry so a queue created by one account can
   // never be uploaded into a different account on the same device.
   if (!userId) return readPending(storage);
+  const existing = readPending(storage).find((entry) => entry.clientScanId === scan.scanId) || null;
   const list = readPending(storage).filter((entry) => entry.clientScanId !== scan.scanId);
   list.push({
     clientScanId: scan.scanId,
     userId,
-    queuedAt: new Date().toISOString(),
+    queuedAt: existing?.queuedAt || new Date().toISOString(),
+    attempts: Number(existing?.attempts) || 0,
+    lastError: lastError || existing?.lastError || null,
+    lastAttemptAt: new Date().toISOString(),
     scan: sanitizeForCloud(scan),
     surveySnapshot: surveySnapshot ? sanitizeForCloud(surveySnapshot) : null,
     diagnostic: diagnostic ? sanitizeForCloud(diagnostic) : null
   });
   writePending(storage, list);
   return list;
+}
+
+/*
+ * Once Supabase confirms a save (new row or a resolved duplicate), the matching
+ * queued copy for the same account is no longer pending and must be removed.
+ */
+function clearPendingForScan(storage, userId, clientScanId) {
+  if (!storage || !userId || !clientScanId) return;
+  const list = readPending(storage);
+  const remaining = list.filter((entry) => !(entry.clientScanId === clientScanId && entry.userId === userId));
+  if (remaining.length !== list.length) writePending(storage, remaining);
+}
+
+/*
+ * Resolve a duplicate insert to the row that already exists for this user.
+ * The lookup is RLS-scoped to the current user and confirms the scan id so a
+ * retry can never be reported as saved without a real row.
+ */
+async function resolveExistingScan(client, userId, clientScanId) {
+  const { data, error } = await client
+    .from("scan_sessions")
+    .select("id, client_scan_id, user_id")
+    .eq("client_scan_id", clientScanId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data?.id || data.client_scan_id !== clientScanId) {
+    throw error || new Error("The existing cloud record could not be confirmed.");
+  }
+  if (data.user_id && data.user_id !== userId) {
+    throw new Error("The existing cloud record belongs to another account.");
+  }
+  return data;
 }
 
 export async function saveScan({ client, scan, surveySnapshot = null, diagnostic = null, storage = null }) {
@@ -155,12 +191,8 @@ export async function saveScan({ client, scan, surveySnapshot = null, diagnostic
       if (isDuplicate(error)) {
         // A retry must resolve to the row that already exists, not to a blind
         // "saved" state. The lookup is RLS-scoped to the current user.
-        const { data: existing, error: lookupError } = await client
-          .from("scan_sessions")
-          .select("id, client_scan_id")
-          .eq("client_scan_id", row.client_scan_id)
-          .maybeSingle();
-        if (lookupError || !existing) throw lookupError || error;
+        const existing = await resolveExistingScan(client, user.id, row.client_scan_id);
+        clearPendingForScan(storage, user.id, row.client_scan_id);
         return {
           status: "saved",
           duplicate: true,
@@ -171,6 +203,7 @@ export async function saveScan({ client, scan, surveySnapshot = null, diagnostic
       throw error;
     }
     if (!data?.id) throw new Error("The cloud save was not acknowledged.");
+    clearPendingForScan(storage, user.id, row.client_scan_id);
     return {
       status: "saved",
       duplicate: false,
@@ -178,11 +211,12 @@ export async function saveScan({ client, scan, surveySnapshot = null, diagnostic
       clientScanId: data?.client_scan_id || row.client_scan_id
     };
   } catch (error) {
-    if (storage) queuePending(storage, { scan, surveySnapshot, diagnostic, userId: user.id });
+    const message = String(error?.message || error);
+    if (storage) queuePending(storage, { scan, surveySnapshot, diagnostic, userId: user.id, lastError: message });
     return {
       status: "pending",
       clientScanId: row.client_scan_id,
-      error: String(error?.message || error)
+      error: message
     };
   }
 }
@@ -198,6 +232,7 @@ export async function syncPending({ client, storage }) {
   const user = await currentUser(client);
   if (!user) return { synced: 0, remaining: list.length, unauthenticated: true };
   let synced = 0;
+  let failed = 0;
   const remaining = [];
   let foreign = 0;
   for (const entry of list) {
@@ -209,21 +244,32 @@ export async function syncPending({ client, storage }) {
       continue;
     }
     try {
-      const { data, error } = await client.from("scan_sessions").insert(buildScanRow(
+      const row = buildScanRow(
         entry.scan,
         user.id,
         entry.surveySnapshot,
         entry.diagnostic
-      )).select("id").single();
-      if (error && !isDuplicate(error)) throw error;
-      if (!error && !data?.id) throw new Error("The cloud save was not acknowledged.");
+      );
+      const { data, error } = await client.from("scan_sessions").insert(row).select("id, client_scan_id").single();
+      if (error) {
+        if (!isDuplicate(error)) throw error;
+        await resolveExistingScan(client, user.id, row.client_scan_id);
+      } else if (!data?.id || data.client_scan_id !== row.client_scan_id) {
+        throw new Error("The cloud save was not acknowledged.");
+      }
       synced += 1;
     } catch (error) {
-      remaining.push(entry);
+      failed += 1;
+      remaining.push({
+        ...entry,
+        attempts: (Number(entry.attempts) || 0) + 1,
+        lastAttemptAt: new Date().toISOString(),
+        lastError: String(error?.message || error)
+      });
     }
   }
   writePending(storage, remaining);
-  return { synced, remaining: remaining.length, foreign };
+  return { synced, failed, remaining: remaining.length, foreign };
 }
 
 export async function listScans(client) {

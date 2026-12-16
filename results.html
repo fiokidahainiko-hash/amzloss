@@ -259,8 +259,8 @@
             <div class="report-meta">
               <span class="meta-chip" id="report-scan-date">Scan date unavailable</span>
               <span class="meta-chip meta-quality" id="report-scan-quality" data-tone="unavailable">No validated scan</span>
-              <span class="meta-chip meta-cloud" id="cloud-save-status" data-tone="unavailable">Cloud sync not configured</span>
-              <button class="meta-chip meta-cloud" id="retry-cloud-save" type="button" hidden>Retry save</button>
+              <span class="meta-chip meta-cloud" id="cloud-save-status" data-tone="unavailable" role="status" aria-live="polite">Saved locally — cloud storage not enabled</span>
+              <button class="meta-chip meta-cloud" id="retry-cloud-save" type="button" hidden>Retry cloud save</button>
             </div>
           </header>
 
@@ -405,6 +405,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="supabase-client.js"></script>
   <script src="scan-store.js"></script>
+  <script src="cloud-consent.js"></script>
   <script src="exercise-engine.js"></script>
   <script src="ai-contract.js"></script>
   <script src="app.js"></script>

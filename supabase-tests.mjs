@@ -583,9 +583,15 @@ test("results page exposes honest save states and a retry action", () => {
   const html = readFileSync("results.html", "utf8");
   assert.match(html, /id="cloud-save-status"/);
   assert.match(html, /id="retry-cloud-save"/);
-  for (const state of ["Saved to your account", "Saving to your account", "Pending sync", "Sign in to save this scan", "This scan belongs to another account"]) {
+  for (const state of [
+    "Cloud saved",
+    "Saving to cloud",
+    "Saved locally — cloud storage not enabled",
+    "Cloud save failed — retry available"
+  ]) {
     assert.ok(appSource.includes(state), `missing state: ${state}`);
   }
+  assert.equal(/Cloud Storage OFF/.test(html + appSource), false, "the results page must not show a fake OFF control");
   assert.match(appSource, /status: result\.status/);
 });
 
@@ -601,6 +607,27 @@ test("a local scan is never uploaded into a different account", () => {
   assert.match(appSource, /scanResults\.ownerUserId !== session\.user\.id/);
   assert.match(appSource, /status: "foreign-owner"/);
   assert.match(appSource, /Legacy scans have no cloudSave marker/);
+});
+
+test("cloud-storage consent is server-backed with RLS and never auto-granted by a local flag", () => {
+  const consentSource = readFileSync("cloud-consent.js", "utf8");
+  const migration = readFileSync("supabase/migrations/202612150002_cloud_consent.sql", "utf8");
+  const consentTest = readFileSync("supabase/tests/consent_rls.sql", "utf8");
+  assert.match(consentSource, /cloud_storage_consents/);
+  assert.match(consentSource, /upsert\(/);
+  assert.match(consentSource, /consent_version/);
+  assert.match(consentSource, /recorded_at/);
+  assert.equal(/localStorage\.getItem\("debloatCloudConsent"\)\s*===\s*"granted"/.test(appSource + accountSource), false);
+  assert.match(migration, /create table if not exists public\.cloud_storage_consents/i);
+  assert.match(migration, /alter table public\.cloud_storage_consents enable row level security/i);
+  assert.match(migration, /revoke all on public\.cloud_storage_consents from anon/i);
+  assert.match(migration, /grant select, insert, update on public\.cloud_storage_consents to authenticated/i);
+  assert.match(migration, /using \(user_id = \(select auth\.uid\(\)\)\)/i);
+  assert.match(migration, /with check \(user_id = \(select auth\.uid\(\)\)\)/i);
+  assert.equal(/service_role/i.test(migration), false);
+  assert.match(consentTest, /User A could read User B consent/);
+  assert.match(consentTest, /User A inserted consent owned by User B/);
+  assert.match(consentTest, /User A changed User B consent/);
 });
 
 test("scan and survey are gated by a real session when configured", () => {
@@ -636,7 +663,7 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js", "/privacy.html", "/terms.html", "/docs.html"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v16/);
+  assert.match(sw, /debloat-v17/);
 });
 
 const SEO_PAGES = ["index.html", "survey.html", "scan.html", "results.html", "account.html", "privacy.html", "terms.html", "docs.html"];

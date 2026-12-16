@@ -12,8 +12,11 @@ are intentionally blank until you create the project.
 | `supabase-client.js` | The single shared client (`window.DebloatSupabase`). |
 | `scan-store.mjs` / `scan-store.js` | Save, retry, sync, history, export, import, delete logic. |
 | `account.html` / `account.js` | Real auth, dashboard, history, compare, export, import, deletion. |
+| `cloud-consent.js` | Server-backed cloud-storage consent state and consent dialog. |
 | `supabase/migrations/202612130001_init.sql` | Tables, indexes, triggers, RLS policies, deletion function. |
+| `supabase/migrations/202612150002_cloud_consent.sql` | Per-account consent table and RLS policies. **Prepared, not applied** — requires separate approval. |
 | `supabase/tests/rls_isolation.sql` | Database-level A/B isolation test. |
+| `supabase/tests/consent_rls.sql` | Database-level consent isolation test (run after the consent migration). |
 
 Only the publishable key is used in the browser. The service_role key and the
 database password must never be added to this repository or to any page. See
@@ -121,6 +124,14 @@ The migration creates:
 - RLS policies for select, insert, update, and delete.
 - `delete_own_account()` for self-service account deletion.
 
+**Cloud-storage consent migration (not applied yet).** Cloud saving now requires
+a server-side consent row in `public.cloud_storage_consents`. The migration
+`supabase/migrations/202612150002_cloud_consent.sql` (plus its isolation test
+`supabase/tests/consent_rls.sql`) is committed but has **not** been applied to
+production. Applying it requires separate approval. Until it is applied, the
+consent dialog and Account Settings report that cloud-storage preferences are
+unavailable and no new scans upload.
+
 ## 5. Verify the security policies
 
 This is required, not optional. Browser tests do not prove database isolation.
@@ -147,26 +158,29 @@ replace the UUIDs at the top of the test. Keep the `rollback`.
 
 1. Serve the site locally (or use the deployed site after uploading the files).
 2. Open `account.html`.
-3. **Create account**: full name, email, password, confirm password, and the
-   consent checkbox.
+3. **Create account**: full name, email, password, and confirm password.
+   Cloud-storage consent is asked separately after sign-in, once the
+   `cloud_storage_consents` migration has been applied.
 4. If confirmation is on, open the verification email, follow the link, then
    sign in.
 5. Take the survey. At the end it preserves the answers and asks you to sign in
    or create an account. After authentication it continues to `scan.html`
    without repeating the questionnaire.
-6. Complete a scan. The results header shows **Saving to your account…** and
-   changes to **Saved to your account** only after Supabase acknowledges the row.
-7. Open **Account** and confirm the scan appears with its measurement version,
-   status, quality, and repeatability.
+6. Complete a scan. The results header shows **Saving to cloud** and changes to
+   **Cloud saved** only after Supabase acknowledges the row. Without confirmed
+   consent it shows **Saved locally — cloud storage not enabled**.
+7. Open **Account** and confirm the scan appears under **Cloud-saved scan
+   history** with its measurement version, status, quality, and repeatability.
+   Local-only, pending and failed uploads are listed separately.
 8. Sign in on a different browser or device and confirm the same history loads.
 
 ### Offline / failure test
 
 1. Open DevTools → Network → **Offline**.
 2. Complete a scan (or retry a save).
-3. The chip shows **Pending sync — retry**.
-4. Go back online and press **Retry save**, or reopen the account page, which
-   also syncs the queue.
+3. The chip shows **Cloud save failed — retry available**.
+4. Go back online and press **Retry cloud save**, or reopen the account page,
+   which also syncs the queue when server-confirmed consent is granted.
 5. Confirm exactly one row exists (the unique constraint and stable scan id make
    retries idempotent).
 

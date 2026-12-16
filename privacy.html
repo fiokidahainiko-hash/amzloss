@@ -88,17 +88,18 @@
       </ul>
 
       <h2>What we store in Supabase</h2>
-      <p>If you create an account, Debloat uses Supabase for authentication and for saving your scan history. Supabase stores only the numerical and text data needed to show your results later, for example:</p>
+      <p>If you create an account, Debloat uses Supabase for authentication. Completed scans are saved to your private account only after you enable cloud storage and agree to the cloud-storage disclosure. Until then, scans stay in this browser. When cloud storage is enabled, Supabase stores only the numerical and text data needed to show your results later, for example:</p>
       <ul>
         <li>Your account email address and the profile details you provide.</li>
         <li>Your survey answers, such as skin concerns and lifestyle preferences.</li>
         <li>Derived measurements and scores, such as symmetry values, face shape, and zone ratings.</li>
         <li>Timestamps and routine preferences associated with each saved scan.</li>
       </ul>
-      <p>These records contain no images and no raw facial landmark video. Row Level Security in Supabase ensures that only your authenticated account can read, add, or delete your rows. You can export or delete all of your data from the <a class="inline" href="account.html">account page</a> at any time.</p>
+      <p>These records contain no images and no raw facial landmark video. Debloat also stores your cloud-storage choice (granted, declined or revoked), the disclosure version you responded to, and when that choice was recorded. Row Level Security in Supabase ensures that only your authenticated account can read, add, update or delete your rows. You can change cloud storage at any time in <a class="inline" href="account.html">Account Settings</a>; turning it off stops future uploads without deleting existing cloud records. You can export or delete all of your data from the account page.</p>
+      <p>Cloud-storage consent is separate from AI processing. Enabling cloud storage does not send anything to an AI provider; routine generation remains a separate request you make.</p>
 
       <h2>Local storage on your device</h2>
-      <p>Debloat uses your browser&rsquo;s local storage to keep your most recent result, your routine progress, and your preferences on your device. This lets the app work offline and keeps the experience fast. You can clear it through your browser settings or by using the export and delete controls on your account page.</p>
+      <p>Debloat uses your browser&rsquo;s local storage to keep your most recent result, your routine progress, your preferences, and a cache of your server-confirmed cloud-storage choice on your device. This lets the app work offline and keeps the experience fast. The local consent cache never authorises an upload by itself; the app reloads your consent from Supabase before saving. You can clear local storage through your browser settings or by using the export and delete controls on your account page.</p>
 
       <h2>Third-party services</h2>
       <ul>

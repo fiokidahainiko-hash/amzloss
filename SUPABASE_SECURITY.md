@@ -104,21 +104,48 @@ Removed before any upload by `sanitizeForCloud()`:
 Not collected: face-recognition identity templates, biometric identifiers,
 audio, or continuous tracking.
 
-Cloud saving requires `localStorage["debloatCloudConsent"] === "granted"`.
-Consent is granted by the signup checkbox and can be withdrawn on the account
-dashboard. When consent is absent, a scan stays local and the results chip says
-**Cloud storage off**. Diagnostic data is never sent to the AI provider merely
-because it is saved to Supabase.
+Cloud saving requires a server-confirmed row in
+`public.cloud_storage_consents` for the authenticated user with
+`status = 'granted'` and the current `consent_version`. The legacy
+`localStorage["debloatCloudConsent"]` flag is ignored; the local
+`debloatCloudConsentStateV2` cache only mirrors a server-confirmed decision and
+is never sufficient to authorise an upload. Every upload reloads consent from
+Supabase first.
+
+The consent schema and RLS policies are prepared in
+`supabase/migrations/202612150002_cloud_consent.sql` and the isolation test is
+`supabase/tests/consent_rls.sql`. That migration is **not applied** until
+separately approved. Until it is applied, the app reports that cloud-storage
+preferences are unavailable, does not record consent, and does not upload new
+scans.
+
+A signed-in account without a recorded decision (or without the current
+disclosure version) is shown the cloud-storage consent dialog once after
+session restoration. Declining records `declined` server-side and leaves cloud
+storage off; it can be enabled later in Account Settings. Revoking records
+`revoked` and stops future uploads while keeping pending local scans and
+existing cloud records. Consent covers cloud storage only and is separate from
+AI processing. Diagnostic data is never sent to the AI provider merely because
+it is saved to Supabase.
 
 ## 5. Failure handling
 
-- A row is reported as **Saved to your account** only after the insert returns
-  the acknowledged row (or a duplicate lookup confirms the existing row).
+- A row is reported as **Cloud saved** only after the insert returns the
+  acknowledged row (or an RLS-scoped duplicate lookup confirms the existing row
+  for the same user and `client_scan_id`). The matching pending queue entry is
+  cleared only after that confirmation.
 - A network failure leaves the scan in a pending queue with a stable
-  `clientScanId` and the owning `userId`; retries use the same id.
-- `syncPending` uploads only entries whose `userId` matches the current session.
-  A queue left by a previous account cannot leak into a new account on the same
-  device.
+  `clientScanId`, the owning `userId`, and retry metadata (`attempts`,
+  `lastError`, `lastAttemptAt`); retries use the same id and never insert a
+  duplicate.
+- `syncPending` runs only when the server record confirms current consent for
+  the signed-in user, and uploads only entries whose `userId` matches that
+  session. A queue left by a previous account cannot leak into a new account on
+  the same device.
+- The results page shows **Cloud saved**, **Saving to cloud**,
+  **Saved locally — cloud storage not enabled**, or
+  **Cloud save failed — retry available**; consent itself is managed in Account
+  Settings.
 - Failed history reads are shown as errors, not as an empty history.
 
 ## 6. Deletion

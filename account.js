@@ -8,16 +8,20 @@
 (function () {
   "use strict";
 
-  const CONSENT_KEY = "debloatCloudConsent";
   const $ = (id) => document.getElementById(id);
   const bridge = () => window.DebloatSupabase;
   const store = () => window.DebloatScanStore;
+  const consentApi = () => window.DebloatCloudConsent;
 
   let client = null;
   let session = null;
   let rows = [];
   let mode = "signin";
   let redirecting = false;
+  let sessionReady = false;
+  let consentState = null;
+  let consentSaving = false;
+  let consentLoadToken = 0;
 
   document.addEventListener("DOMContentLoaded", init);
 
@@ -51,7 +55,7 @@
     const requested = params.get("mode");
     if (requested === "signup" || requested === "forgot" || requested === "reset") setMode(requested);
 
-    $("cloud-consent").checked = localStorage.getItem(CONSENT_KEY) === "granted";
+    setConsentControlsLoading();
 
     b.onAuthStateChange((event, nextSession) => {
       if (event === "PASSWORD_RECOVERY") {
@@ -60,10 +64,13 @@
         setMode("reset");
         return;
       }
+      // Never evaluate consent before the initial session restoration finishes.
+      if (!sessionReady) return;
       renderSession(nextSession);
     });
 
     const initial = await b.getSession();
+    sessionReady = true;
     if (mode === "reset") {
       $("auth-area").hidden = false;
       $("dashboard").hidden = true;
@@ -87,8 +94,9 @@
     document.querySelectorAll("[data-signout]").forEach((button) => {
       if (button.id !== "signout-btn") button.addEventListener("click", handleSignOut);
     });
-    $("cloud-consent")?.addEventListener("change", (event) => {
-      localStorage.setItem(CONSENT_KEY, event.target.checked ? "granted" : "denied");
+    $("cloud-consent")?.addEventListener("change", handleConsentToggle);
+    $("consent-retry")?.addEventListener("click", () => {
+      if (session?.user) loadDashboard(session.user);
     });
     $("export-all")?.addEventListener("click", exportAll);
     $("import-local")?.addEventListener("click", importLocal);
@@ -101,6 +109,9 @@
     });
     $("history-list")?.addEventListener("click", handleHistoryClick);
     $("history-list")?.addEventListener("change", updateCompareButton);
+    window.addEventListener("debloat:scan-saved", () => {
+      if (session?.user && !$("dashboard").hidden) loadDashboard(session.user);
+    });
   }
 
   /* ---------------- Authentication ---------------- */
@@ -117,7 +128,6 @@
     $("reset-form").hidden = !reset;
     $("name-field").hidden = !signup;
     $("confirm-field").hidden = !signup;
-    $("consent-field").hidden = !signup;
     $("forgot-link").hidden = forgot || reset;
     $("back-link").hidden = !forgot;
     $("tab-signin").classList.toggle("is-active", next === "signin");
@@ -160,9 +170,6 @@
     if (signup) {
       if (name.length < 2) return setMessage("auth-message", "Enter your full name.", "error");
       if (password !== confirm) return setMessage("auth-message", "The passwords do not match.", "error");
-      if (!$("auth-consent").checked) {
-        return setMessage("auth-message", "Please agree to store your derived measurements before creating an account.", "error");
-      }
     }
 
     setBusy($("auth-submit"), true);
@@ -181,7 +188,6 @@
           }
         });
         if (error) throw error;
-        localStorage.setItem(CONSENT_KEY, "granted");
         if (data.session) {
           setMessage("auth-message", "Account created. You are signed in.", "success");
           renderSession(data.session);
@@ -246,13 +252,18 @@
   }
 
   async function handleSignOut() {
+    consentApi()?.closeModal?.();
     await client.auth.signOut();
     session = null;
     rows = [];
+    consentState = null;
+    consentLoadToken += 1;
     $("history-list").innerHTML = "";
+    if ($("local-scans-list")) $("local-scans-list").innerHTML = "";
     $("compare-panel").hidden = true;
     $("dashboard").hidden = true;
     $("auth-area").hidden = false;
+    setConsentControlsLoading();
     setMode("signin");
     setMessage("auth-message", "Signed out.", "info");
   }
@@ -288,17 +299,53 @@
       return;
     }
     if (session?.user) {
+      const user = session.user;
       $("auth-area").hidden = true;
       $("dashboard").hidden = false;
-      loadDashboard(session.user);
-      const next = safeNext();
-      if (next && !redirecting) {
-        redirecting = true;
-        window.location.replace(next);
-      }
+      loadDashboard(user).then(() => maybePromptConsent(user)).then((decision) => {
+        if (!session?.user || session.user.id !== user.id) return null;
+        if (decision?.prompted && decision.persisted) {
+          return loadDashboard(user).then(() => decision);
+        }
+        return decision;
+      }).then(() => {
+        if (!session?.user) return;
+        const next = safeNext();
+        if (next && !redirecting) {
+          redirecting = true;
+          window.location.replace(next);
+        }
+      }).catch((error) => {
+        console.warn("[Account] Session startup failed.", error);
+      });
     } else {
+      consentState = null;
       $("dashboard").hidden = true;
       $("auth-area").hidden = false;
+      setConsentControlsLoading();
+    }
+  }
+
+  async function maybePromptConsent(user) {
+    const api = consentApi();
+    if (!api?.maybePrompt || !client || !user?.id) return null;
+    try {
+      const decision = await api.maybePrompt({
+        client,
+        user,
+        onDecision: (result) => {
+          if (!result?.persisted) return;
+          if (result.status === "granted") {
+            setMessage("dash-message", "Cloud storage enabled. Completed scans will now be saved to your private account.", "success");
+          } else if (result.status === "declined") {
+            setMessage("dash-message", "Cloud storage is off. Scans stay on this device and will not automatically appear in another device. You can enable cloud storage later in Account Settings.", "info");
+          }
+        }
+      });
+      return decision;
+    } catch (error) {
+      console.warn("[Account] Consent prompt failed.", error);
+      return null;
     }
   }
 
@@ -332,13 +379,20 @@
       /* The profile row is optional; the auth metadata name is still shown. */
     }
 
-    try {
-      const synced = await store().syncPending({ client, storage: localStorage });
-      if (synced.synced > 0) {
-        setMessage("dash-message", `Synced ${synced.synced} pending scan${synced.synced === 1 ? "" : "s"} to your account.`, "success");
+    consentState = await refreshConsentState(user);
+    const granted = Boolean(consentApi()?.isGranted(consentState));
+
+    // Pending uploads are retried only when the server record confirms current
+    // cloud-storage consent for this account.
+    if (granted) {
+      try {
+        const synced = await store().syncPending({ client, storage: localStorage });
+        if (synced.synced > 0) {
+          setMessage("dash-message", `Saved ${synced.synced} pending scan${synced.synced === 1 ? "" : "s"} to your account.`, "success");
+        }
+      } catch (error) {
+        console.warn("[Account] Pending sync failed.", error);
       }
-    } catch (error) {
-      console.warn("[Account] Pending sync failed.", error);
     }
 
     const result = await store().listScans(client);
@@ -348,9 +402,11 @@
     } else {
       rows = result.scans;
     }
+    reconcileLocalScan(rows);
     renderStats();
     renderHistory();
     renderPending(user);
+    renderLocalScans(user);
   }
 
   function renderStats() {
@@ -365,12 +421,254 @@
     $("stat-versions").textContent = version ? `v${version}` : "—";
   }
 
+  /* ---------------- Cloud-storage consent ---------------- */
+
+  function setConsentControlsLoading() {
+    const checkbox = $("cloud-consent");
+    if (checkbox) {
+      checkbox.disabled = true;
+      checkbox.checked = false;
+    }
+    const status = $("consent-status");
+    if (status) {
+      status.dataset.tone = "";
+      status.textContent = "Checking your cloud storage preference…";
+    }
+    if ($("consent-error")) {
+      $("consent-error").hidden = true;
+      $("consent-error").textContent = "";
+    }
+    if ($("consent-retry")) $("consent-retry").hidden = true;
+  }
+
+  async function refreshConsentState(user) {
+    const api = consentApi();
+    const token = ++consentLoadToken;
+    if (!api?.loadConsent || !client || !user?.id) {
+      if (token === consentLoadToken) {
+        consentState = {
+          ok: false,
+          error: "Account services are not available right now.",
+          schemaMissing: false
+        };
+        renderConsentControls(consentState);
+      }
+      return consentState;
+    }
+    if (!consentSaving) {
+      const checkbox = $("cloud-consent");
+      if (checkbox) checkbox.disabled = true;
+      if ($("consent-status")) $("consent-status").textContent = "Checking your cloud storage preference…";
+    }
+    const state = await api.loadConsent(client, user.id);
+    if (token !== consentLoadToken) return consentState;
+    consentState = state;
+    renderConsentControls(state);
+    return state;
+  }
+
+  function renderConsentControls(state) {
+    const api = consentApi();
+    const checkbox = $("cloud-consent");
+    const status = $("consent-status");
+    const errorBox = $("consent-error");
+    const retry = $("consent-retry");
+    const granted = Boolean(api?.isGranted(state));
+    if (checkbox) {
+      checkbox.checked = granted;
+      checkbox.disabled = consentSaving || !state?.ok;
+    }
+    if (retry) retry.hidden = Boolean(state?.ok);
+    if (!state?.ok) {
+      if (status) {
+        status.dataset.tone = "error";
+        status.textContent = state?.error || "Could not load your cloud storage preference.";
+      }
+      if (errorBox) {
+        errorBox.hidden = false;
+        errorBox.textContent = state?.schemaMissing
+          ? "The server does not have the cloud storage consent table yet. Nothing was recorded and no new scans will upload."
+          : "Your cloud storage preference could not be loaded. No scans will upload until this succeeds.";
+      }
+      return;
+    }
+    if (errorBox) {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+    }
+    if (!status) return;
+    if (granted) {
+      status.dataset.tone = "success";
+      status.textContent = `Cloud storage is on. Completed scans are saved automatically to your private account. Consent version ${api.CONSENT_VERSION}${state.recordedAt ? ` recorded ${formatDate(state.recordedAt)}` : ""}.`;
+    } else if (state.status === "granted") {
+      status.dataset.tone = "error";
+      status.textContent = "Your cloud storage consent needs to be confirmed again for the current disclosure.";
+    } else if (state.status === "revoked") {
+      status.dataset.tone = "";
+      status.textContent = `Cloud storage is off. Future scans will not upload. Pending scans on this device are kept, and existing cloud records stay in your account until you delete them.${state.recordedAt ? ` Turned off ${formatDate(state.recordedAt)}.` : ""}`;
+    } else if (state.status === "declined") {
+      status.dataset.tone = "";
+      status.textContent = "Cloud storage is off. Scans stay on this device and will not automatically appear on another device. You can enable cloud storage here at any time.";
+    } else {
+      status.dataset.tone = "";
+      status.textContent = "Cloud storage is off. Enable it to save completed scans to your private account and retrieve them across devices.";
+    }
+  }
+
+  async function handleConsentToggle(event) {
+    const checkbox = event.target;
+    const user = session?.user;
+    const api = consentApi();
+    if (!checkbox || !user || !api?.recordConsent || consentSaving) return;
+    const desired = checkbox.checked ? "granted" : "revoked";
+    const previous = Boolean(consentState?.ok && api.isGranted(consentState));
+    consentSaving = true;
+    checkbox.disabled = true;
+    const status = $("consent-status");
+    if ($("consent-error")) {
+      $("consent-error").hidden = true;
+      $("consent-error").textContent = "";
+    }
+    if (status) {
+      status.dataset.tone = "";
+      status.textContent = desired === "granted"
+        ? "Saving cloud storage consent to your account…"
+        : "Turning off cloud storage for future scans…";
+    }
+    let result;
+    try {
+      result = await api.recordConsent(client, user.id, desired);
+    } catch (error) {
+      result = { ok: false, error: "Could not save your cloud storage choice. Check your connection and try again." };
+    }
+    consentSaving = false;
+    if (!result.ok) {
+      checkbox.checked = previous;
+      checkbox.disabled = false;
+      renderConsentControls(consentState || { ok: false, error: result.error });
+      const errorBox = $("consent-error");
+      if (errorBox) {
+        errorBox.hidden = false;
+        errorBox.textContent = result.error || "Could not save your cloud storage choice. Nothing changed.";
+      }
+      if (status) status.textContent = result.error || "Could not save your cloud storage choice. Nothing changed.";
+      setMessage("dash-message", result.error || "Could not save your cloud storage choice. Nothing changed.", "error");
+      return;
+    }
+    consentState = result;
+    renderConsentControls(result);
+    if (desired === "granted") {
+      setMessage("dash-message", "Cloud storage enabled. Completed scans will now be saved to your private account, and pending scans on this device will retry.", "success");
+    } else {
+      setMessage("dash-message", "Cloud storage turned off. Future scans will not upload. Pending scans on this device are kept, and scans already saved in your account remain there until you delete them.", "info");
+    }
+    await loadDashboard(user);
+  }
+
   function renderPending(user) {
+    const api = consentApi();
+    const granted = Boolean(api?.isGranted(consentState));
     const pending = store().pendingForUser(localStorage, user.id);
     $("pending-notice").hidden = pending.length === 0;
+    const button = $("sync-now");
     if (pending.length) {
-      $("pending-text").textContent = `${pending.length} scan${pending.length === 1 ? "" : "s"} saved on this device are waiting to sync.`;
+      const failedCount = pending.filter((entry) => entry.lastError).length;
+      $("pending-text").textContent = failedCount
+        ? `${pending.length} local scan${pending.length === 1 ? "" : "s"} waiting to sync (${failedCount} upload${failedCount === 1 ? "" : "s"} failed).`
+        : `${pending.length} local scan${pending.length === 1 ? "" : "s"} waiting to sync.`;
+      if (button) {
+        button.hidden = !granted;
+        button.disabled = !granted;
+      }
+      if (!granted) {
+        $("pending-text").textContent += " Cloud storage is off, so they stay on this device until you enable it in Account Settings.";
+      }
+    } else if (button) {
+      button.hidden = false;
+      button.disabled = false;
     }
+  }
+
+  function stateOfCloudSave(row) {
+    return row?.cloudSave?.status || null;
+  }
+
+  function reconcileLocalScan(rows) {
+    let scan = null;
+    try { scan = JSON.parse(localStorage.getItem("scanResults") || "null"); } catch (error) { scan = null; }
+    if (!scan?.scanId || !Array.isArray(rows)) return;
+    const remote = rows.find((row) => row.client_scan_id === scan.scanId);
+    if (!remote) return;
+    if (scan.cloudSave?.status === "saved" && scan.cloudSave.remoteId === remote.id) return;
+    scan.cloudSave = {
+      status: "saved",
+      remoteId: remote.id || null,
+      duplicate: Boolean(scan.cloudSave?.duplicate),
+      error: null,
+      at: new Date().toISOString()
+    };
+    try { localStorage.setItem("scanResults", JSON.stringify(scan)); } catch (error) { /* best-effort */ }
+  }
+
+  function renderLocalScans(user) {
+    const list = $("local-scans-list");
+    const empty = $("local-scans-empty");
+    if (!list || !empty) return;
+    const entries = [];
+    const seen = new Set();
+    const pending = store().pendingForUser(localStorage, user.id);
+    for (const entry of pending) {
+      if (!entry?.clientScanId || seen.has(entry.clientScanId)) continue;
+      seen.add(entry.clientScanId);
+      const failed = Boolean(entry.lastError);
+      entries.push({
+        id: entry.clientScanId,
+        timestamp: entry.scan?.timestamp || entry.queuedAt || null,
+        version: entry.scan?.measurementVersion || null,
+        status: failed ? "failed" : "pending",
+        label: failed ? "Upload failed — retry available" : "Pending upload",
+        detail: failed ? `Last attempt: ${entry.lastError}` : "Waiting to sync to your account."
+      });
+    }
+    let localScan = null;
+    try { localScan = JSON.parse(localStorage.getItem("scanResults") || "null"); } catch (error) { localScan = null; }
+    if (localScan?.scanId && !seen.has(localScan.scanId)) {
+      const ownerOk = !localScan.ownerUserId || localScan.ownerUserId === user.id;
+      const status = stateOfCloudSave(localScan);
+      if (ownerOk && status !== "saved") {
+        let mapped = "local";
+        let label = "Local scan — cloud storage not enabled";
+        let detail = "Stored only in this browser.";
+        if (status === "saving") {
+          mapped = "saving";
+          label = "Saving to cloud";
+          detail = "Waiting for Supabase to confirm the save.";
+        } else if (status === "pending" || status === "failed" || status === "consent-error") {
+          mapped = "failed";
+          label = "Upload failed — retry available";
+          detail = localScan.cloudSave?.error || "The scan is kept on this device until it can retry.";
+        } else if (status === "foreign-owner") {
+          return;
+        }
+        entries.push({
+          id: localScan.scanId,
+          timestamp: localScan.timestamp || null,
+          version: localScan.measurementVersion || null,
+          status: mapped,
+          label,
+          detail
+        });
+      }
+    }
+    empty.hidden = entries.length > 0;
+    list.innerHTML = entries.map((entry) => `
+      <article class="local-scan-row" data-local-scan-id="${esc(entry.id)}">
+        <div class="local-scan-main">
+          <strong>${esc(formatDate(entry.timestamp))}</strong>
+          <p>Scan ${esc(String(entry.id).slice(0, 8))} · ${entry.version ? `v${esc(entry.version)}` : "version unavailable"} · ${esc(entry.detail)}</p>
+        </div>
+        <span class="local-scan-status" data-status="${esc(entry.status)}">${esc(entry.label)}</span>
+      </article>`).join("");
   }
 
   function renderHistory() {
@@ -556,6 +854,10 @@
     if (scan.ownerUserId && scan.ownerUserId !== session?.user?.id) {
       return setMessage("dash-message", "This local scan belongs to a different account. Sign in as that account to import it.", "error");
     }
+    consentState = await refreshConsentState(session.user);
+    if (!consentApi()?.isGranted(consentState)) {
+      return setMessage("dash-message", "Cloud storage is not enabled for this account, so nothing was uploaded. Enable cloud storage in Account Settings first. Your local scan stays on this device.", "info");
+    }
 
     const analysis = store().analyzeLocalImport(localStorage);
     if (!analysis.records.length) {
@@ -608,10 +910,19 @@
   }
 
   async function syncNow() {
+    const user = session?.user;
+    if (!user) return;
+    consentState = await refreshConsentState(user);
+    if (!consentApi()?.isGranted(consentState)) {
+      setMessage("dash-message", "Cloud storage is not enabled for this account. Pending scans stay on this device; enable cloud storage in Account Settings to sync them.", "info");
+      renderPending(user);
+      renderLocalScans(user);
+      return;
+    }
     const result = await store().syncPending({ client, storage: localStorage });
-    if (result.synced > 0) setMessage("dash-message", `Synced ${result.synced} scan${result.synced === 1 ? "" : "s"}.`, "success");
+    if (result.synced > 0) setMessage("dash-message", `Saved ${result.synced} scan${result.synced === 1 ? "" : "s"} to your account.`, "success");
     else if (result.remaining > 0) setMessage("dash-message", "Still offline or the service rejected the sync. Your scans remain queued on this device.", "error");
-    await loadDashboard(session.user);
+    await loadDashboard(user);
   }
 
   /* ---------------- Account deletion ---------------- */

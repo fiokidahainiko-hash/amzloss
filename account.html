@@ -77,6 +77,20 @@
     .stat span { display:block; color:var(--muted); font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; }
     .stat strong { display:block; margin-top:6px; font-size:1.15rem; }
     .consent-row { margin:0 0 16px; padding:14px; border:1px solid var(--line); border-radius:12px; background:rgba(0,229,255,.04); }
+    .consent-status { margin:10px 0 0; color:#c6d2e6; font-size:.8rem; line-height:1.5; }
+    .consent-status[data-tone="error"] { color:#ffc2cb; }
+    .consent-status[data-tone="success"] { color:#a8f5df; }
+    .consent-note { margin:10px 0 0; color:var(--muted); font-size:.76rem; line-height:1.55; }
+    .consent-note a { color:var(--cyan); }
+    .local-scan-row { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between; padding:13px 15px; margin-bottom:8px; border:1px solid var(--line); border-radius:11px; background:var(--panel); }
+    .local-scan-main { min-width:0; }
+    .local-scan-main strong { display:block; font-size:.86rem; }
+    .local-scan-main p { margin:4px 0 0; color:var(--muted); font-size:.76rem; overflow-wrap:anywhere; }
+    .local-scan-status { flex:none; padding:4px 9px; border:1px solid var(--line); border-radius:999px; font-size:.65rem; font-weight:700; letter-spacing:.04em; }
+    .local-scan-status[data-status="pending"] { color:#ffd28a; border-color:rgba(255,165,0,.45); background:rgba(255,165,0,.08); }
+    .local-scan-status[data-status="failed"] { color:#ffc2cb; border-color:rgba(255,107,129,.45); background:rgba(255,107,129,.08); }
+    .local-scan-status[data-status="local"] { color:#c6d2e6; border-color:var(--line); background:rgba(255,255,255,.03); }
+    .local-scan-status[data-status="saving"] { color:#9ff6ff; border-color:rgba(0,229,255,.4); background:rgba(0,229,255,.08); }
     .install-card { display:flex; gap:18px; align-items:center; justify-content:space-between; margin:26px 0 0; padding:18px; border:1px solid var(--line); border-radius:14px; background:linear-gradient(135deg, rgba(0,229,255,.06), rgba(184,41,255,.05)); }
     .install-card h2 { margin:0 0 4px; font-size:1.05rem; }
     .install-card p { margin:0; color:var(--muted); font-size:.84rem; line-height:1.5; }
@@ -203,10 +217,6 @@
         <label id="confirm-field" hidden>Confirm password
           <input id="auth-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8">
         </label>
-        <label id="consent-field" class="check" hidden>
-          <input id="auth-consent" type="checkbox">
-          <span>I agree to store my derived facial measurements and scan diagnostics in my private account. No images, video, or raw landmark coordinates are uploaded.</span>
-        </label>
         <button id="auth-submit" class="primary" type="submit">Sign in</button>
       </form>
 
@@ -282,16 +292,25 @@
 
       <section class="panel dash-block" aria-labelledby="history-title">
         <div class="dash-block-head">
-          <h2 id="history-title">Scan history</h2>
-          <p class="muted">Open a saved snapshot, compare two scans, or export and delete individual records.</p>
+          <h2 id="history-title">Cloud-saved scan history</h2>
+          <p class="muted">Confirmed records stored in your private account. Open a saved snapshot, compare two scans, or export and delete individual records.</p>
         </div>
-        <p id="history-empty" class="muted">No scans saved yet. Complete a scan while signed in and it will appear here.</p>
+        <p id="history-empty" class="muted">No cloud-saved scans yet. Complete a scan with cloud storage enabled and it will appear here after Supabase confirms the save.</p>
         <div id="history-list"></div>
         <div class="compare-bar">
           <button id="compare-btn" class="secondary" type="button" disabled>Compare selected</button>
           <span class="muted">Select two or more scans. Comparison uses the stored measurements, not today's formulas.</span>
         </div>
         <div id="compare-panel" hidden></div>
+      </section>
+
+      <section class="panel dash-block" aria-labelledby="local-scans-title">
+        <div class="dash-block-head">
+          <h2 id="local-scans-title">Local scans on this device</h2>
+          <p class="muted">Scans that exist only in this browser. They are not part of your account history until Supabase confirms the upload.</p>
+        </div>
+        <p id="local-scans-empty" class="muted">No local-only scans on this device.</p>
+        <div id="local-scans-list"></div>
       </section>
 
       <section class="panel dash-block settings-block" aria-labelledby="settings-title">
@@ -302,9 +321,13 @@
 
         <div class="consent-row">
           <label class="check" style="margin:0;">
-            <input id="cloud-consent" type="checkbox">
-            <span>Save new scans to my private account. Only derived measurements, capture quality, and diagnostics are stored &mdash; never images, video, or raw landmarks.</span>
+            <input id="cloud-consent" type="checkbox" aria-describedby="consent-status">
+            <span>Enable cloud storage: automatically save completed scans to my private account so I can retrieve them across devices. Only completed measurement results, derived scan information, associated survey information, scan dates, versions and history records are stored &mdash; never camera images, video, raw facial landmarks, or face identity templates.</span>
           </label>
+          <p id="consent-status" class="consent-status" role="status" aria-live="polite">Checking your cloud storage preference&hellip;</p>
+          <p id="consent-error" class="message" data-tone="error" hidden></p>
+          <button id="consent-retry" class="link-button" type="button" hidden>Retry loading cloud storage settings</button>
+          <p class="consent-note">Cloud storage consent is separate from AI processing and is saved to your account, not just this browser. Read the <a href="privacy.html">Privacy Policy</a> for details.</p>
         </div>
 
         <div id="pending-notice" class="message" data-tone="info" hidden>
@@ -365,6 +388,7 @@
   <script src="supabase-client.js"></script>
   <script src="guided-scan.js"></script>
   <script src="scan-store.js"></script>
+  <script src="cloud-consent.js"></script>
   <script src="account.js"></script>
   <script src="pwa-install.js"></script>
 </body>

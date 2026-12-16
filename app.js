@@ -141,6 +141,7 @@ function initSurvey() {
   });
 
   showStep(0);
+  promptCloudConsentIfSignedIn();
 }
 
 const getExerciseEngine = () => window.DebloatExerciseEngine || null;
@@ -478,7 +479,7 @@ function initResults() {
   if (document.getElementById("cloud-save-status")) {
     renderCloudSaveStatus();
     document.getElementById("retry-cloud-save")?.addEventListener("click", retryCloudSave);
-    maybeAutoSyncScan().catch((error) => console.warn("[Results] Cloud sync check failed.", error));
+    initCloudStatus().catch((error) => console.warn("[Results] Cloud sync check failed.", error));
   }
   const loading = document.getElementById("routine-loading");
   const content = document.getElementById("routine-content");
@@ -576,6 +577,7 @@ async function initScan() {
     applyQuickScanAvailability();
   }
   syncVoicePreferenceControls();
+  promptCloudConsentIfSignedIn();
   const bridge = window.DebloatSupabase;
   if (bridge?.isReady?.() && typeof bridge.onAuthStateChange === "function") {
     try {
@@ -583,6 +585,7 @@ async function initScan() {
         if (session?.user) {
           returningScanUser = true;
           applyQuickScanAvailability();
+          promptCloudConsentIfSignedIn();
         }
       });
     } catch (error) {
@@ -680,11 +683,13 @@ async function reflectHomeSession() {
     session = null;
   }
   applyHomeSessionState(session?.user || null);
+  if (session?.user) promptCloudConsentIfSignedIn();
 
   if (!homeAuthBound && typeof bridge.onAuthStateChange === "function") {
     homeAuthBound = true;
     bridge.onAuthStateChange((event, nextSession) => {
       applyHomeSessionState(nextSession?.user || null);
+      if (nextSession?.user) promptCloudConsentIfSignedIn();
     });
   }
 }
@@ -1242,8 +1247,8 @@ function cloudConfigured() {
   return Boolean(window.DebloatSupabase?.isReady?.());
 }
 
-function cloudConsentGranted() {
-  return localStorage.getItem("debloatCloudConsent") === "granted";
+function cloudConsentModule() {
+  return window.DebloatCloudConsent || null;
 }
 
 function readLocalJson(key) {
@@ -1260,6 +1265,29 @@ function writeScanResults(scan) {
   }
 }
 
+function notifyScanSaved(clientScanId, remoteId) {
+  try {
+    if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("debloat:scan-saved", {
+        detail: { clientScanId: clientScanId || null, remoteId: remoteId || null }
+      }));
+    }
+  } catch (error) { /* dashboard refresh event is best-effort */ }
+}
+
+function promptCloudConsentIfSignedIn() {
+  const bridge = window.DebloatSupabase;
+  const api = cloudConsentModule();
+  if (!bridge?.isReady?.() || !api?.maybePrompt) return Promise.resolve(null);
+  return bridge.getSession().then((session) => {
+    if (!session?.user) return null;
+    return api.maybePrompt({ client: bridge.getClient(), user: session.user });
+  }).catch((error) => {
+    console.warn("[CloudConsent] Could not check cloud-storage consent.", error);
+    return null;
+  });
+}
+
 function renderCloudSaveStatus() {
   const chip = document.getElementById("cloud-save-status");
   if (!chip) return;
@@ -1267,34 +1295,28 @@ function renderCloudSaveStatus() {
   const results = readScanResults();
   const status = results?.cloudSave?.status || null;
   let tone = "unavailable";
-  let text = "Not saved";
+  let text = "Saved locally — cloud storage not enabled";
   let showRetry = false;
 
-  if (!cloudConfigured()) {
-    text = "Cloud sync not configured";
-  } else if (!results?.scanId) {
-    text = "No scan to save";
+  if (!results?.scanId) {
+    text = "No completed scan to save yet";
+  } else if (!cloudConfigured()) {
+    text = "Saved locally — cloud storage not enabled";
   } else if (status === "saved") {
     tone = "good";
-    text = "Saved to your account";
+    text = "Cloud saved";
   } else if (status === "saving") {
-    text = "Saving to your account\u2026";
-  } else if (status === "pending") {
     tone = "moderate";
-    text = "Pending sync \u2014 retry";
-    showRetry = true;
-  } else if (status === "unauthenticated") {
+    text = "Saving to cloud";
+  } else if (status === "pending" || status === "failed" || status === "consent-error") {
     tone = "moderate";
-    text = "Sign in to save this scan";
+    text = "Cloud save failed — retry available";
     showRetry = true;
   } else if (status === "foreign-owner") {
     tone = "moderate";
-    text = "This scan belongs to another account";
-    showRetry = true;
-  } else if (status === "consent-required" || !cloudConsentGranted()) {
-    text = "Cloud storage off";
+    text = "Saved locally — cloud storage not enabled";
   } else {
-    showRetry = true;
+    text = "Saved locally — cloud storage not enabled";
   }
 
   chip.textContent = text;
@@ -1305,7 +1327,8 @@ function renderCloudSaveStatus() {
 async function persistScanToAccount(scanResults, diagnostic) {
   const store = window.DebloatScanStore;
   const bridge = window.DebloatSupabase;
-  if (!store || !bridge?.isReady?.()) {
+  const api = cloudConsentModule();
+  if (!store || !bridge?.isReady?.() || !api?.loadConsent) {
     scanResults.cloudSave = { status: "unconfigured", at: new Date().toISOString() };
     writeScanResults(scanResults);
     renderCloudSaveStatus();
@@ -1318,12 +1341,6 @@ async function persistScanToAccount(scanResults, diagnostic) {
     renderCloudSaveStatus();
     return;
   }
-  if (!cloudConsentGranted()) {
-    scanResults.cloudSave = { status: "consent-required", at: new Date().toISOString() };
-    writeScanResults(scanResults);
-    renderCloudSaveStatus();
-    return;
-  }
   // A scan made while signed in belongs to that account. Do not upload it into
   // a different account that later uses the same browser.
   if (scanResults.ownerUserId && scanResults.ownerUserId !== session.user.id) {
@@ -1332,10 +1349,36 @@ async function persistScanToAccount(scanResults, diagnostic) {
     renderCloudSaveStatus();
     return;
   }
+  // Consent is checked against the server record for this authenticated user
+  // immediately before any upload, so revocation on another device stops new
+  // uploads here too.
+  const consent = await api.loadConsent(bridge.getClient(), session.user.id);
+  if (!consent.ok) {
+    scanResults.cloudSave = {
+      status: "consent-error",
+      error: consent.error || "Could not verify cloud storage consent.",
+      at: new Date().toISOString()
+    };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
+  if (!api.isGranted(consent)) {
+    scanResults.cloudSave = {
+      status: "consent-required",
+      consentStatus: consent.status || "none",
+      at: new Date().toISOString()
+    };
+    writeScanResults(scanResults);
+    renderCloudSaveStatus();
+    return;
+  }
   if (!scanResults.ownerUserId) {
     scanResults.ownerUserId = session.user.id;
-    writeScanResults(scanResults);
   }
+  scanResults.cloudSave = { status: "saving", at: new Date().toISOString() };
+  writeScanResults(scanResults);
+  renderCloudSaveStatus();
   const result = await store.saveScan({
     client: bridge.getClient(),
     scan: scanResults,
@@ -1351,6 +1394,7 @@ async function persistScanToAccount(scanResults, diagnostic) {
     at: new Date().toISOString()
   };
   writeScanResults(scanResults);
+  if (result.status === "saved") notifyScanSaved(scanResults.scanId, result.id || null);
   renderCloudSaveStatus();
 }
 
@@ -1394,29 +1438,85 @@ async function maybeAutoSyncScan() {
   // explicit "Import existing scans" action, never uploaded silently.
   if (!results?.scanId || !results.cloudSave || results.cloudSave.status === "saved") return;
   const bridge = window.DebloatSupabase;
-  if (!bridge?.isReady?.() || !cloudConsentGranted()) return;
+  const api = cloudConsentModule();
+  if (!bridge?.isReady?.() || !api?.loadConsent) return;
   const session = await bridge.getSession();
   if (!session?.user) return;
+  if (results.ownerUserId && results.ownerUserId !== session.user.id) {
+    results.cloudSave = { status: "foreign-owner", at: new Date().toISOString() };
+    writeScanResults(results);
+    renderCloudSaveStatus();
+    return;
+  }
+  if (!results.ownerUserId) {
+    results.ownerUserId = session.user.id;
+  }
+  const consent = await api.loadConsent(bridge.getClient(), session.user.id);
+  if (!consent.ok) {
+    results.cloudSave = {
+      status: "consent-error",
+      error: consent.error || "Could not verify cloud storage consent.",
+      at: new Date().toISOString()
+    };
+    writeScanResults(results);
+    renderCloudSaveStatus();
+    return;
+  }
+  if (!api.isGranted(consent)) {
+    // Revoked or declined consent stops future uploads. Any pending local
+    // records stay queued on this device and are not deleted.
+    results.cloudSave = {
+      status: "consent-required",
+      consentStatus: consent.status || "none",
+      at: new Date().toISOString()
+    };
+    writeScanResults(results);
+    renderCloudSaveStatus();
+    return;
+  }
   const store = window.DebloatScanStore;
   if (!store) return;
   const client = bridge.getClient();
   try {
-    await store.syncPending({ client, storage: localStorage });
-    const listed = await store.listScans(client);
-    const remote = listed.ok
-      ? listed.scans.find((row) => row.client_scan_id === results.scanId)
-      : null;
-    if (remote) {
-      results.cloudSave = { status: "saved", remoteId: remote.id, at: new Date().toISOString() };
-      writeScanResults(results);
-    } else {
-      // The scan may never have been queued (for example it finished before
-      // sign-in). Save it directly now that a session and consent exist.
-      await persistScanToAccount(results, rebuildDiagnostic(results));
-      return;
+    const synced = await store.syncPending({ client, storage: localStorage });
+    if (synced.synced > 0) {
+      dispatchScanSyncEvent(synced.synced);
     }
+    // saveScan resolves an existing row to a confirmed "saved" state and
+    // inserts the scan if it was not in the queue, so the results page never
+    // claims success before Supabase acknowledges the record.
+    await persistScanToAccount(results, rebuildDiagnostic(results));
+    return;
   } catch (error) {
     console.warn("[Results] Could not sync the pending scan.", error);
+  }
+  renderCloudSaveStatus();
+}
+
+function dispatchScanSyncEvent(count) {
+  try {
+    if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+      window.dispatchEvent(new CustomEvent("debloat:scan-saved", {
+        detail: { synced: count }
+      }));
+    }
+  } catch (error) { /* best-effort event */ }
+}
+
+async function initCloudStatus() {
+  renderCloudSaveStatus();
+  const bridge = window.DebloatSupabase;
+  if (!bridge?.isReady?.()) return;
+  try {
+    const session = await bridge.getSession();
+    if (!session?.user) {
+      renderCloudSaveStatus();
+      return;
+    }
+    await promptCloudConsentIfSignedIn();
+    await maybeAutoSyncScan();
+  } catch (error) {
+    console.warn("[Results] Cloud status check failed.", error);
   }
   renderCloudSaveStatus();
 }
