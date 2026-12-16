@@ -284,5 +284,5 @@ test("the manifest still uses Debloat branding", () => {
 });
 
 test("the service worker cache version was bumped for the new assets", () => {
-  assert.match(read("sw.js"), /debloat-v18/);
+  assert.match(read("sw.js"), /debloat-v19/);
 });

@@ -10,6 +10,9 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <meta name="theme-color" content="#0b0f19">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; }
     * { box-sizing:border-box; }
@@ -45,6 +48,17 @@
     .feedback button { margin-top:6px; }
     .next-preview { margin-top:16px; color:var(--muted); font-size:.82rem; }
     @media (max-width:700px) { .session { grid-template-columns:1fr; } .visual { min-height:230px; } nav { margin-bottom:20px; } }
+    /* Visual refinement pass */
+    :root { --font-display:"Fraunces", Georgia, "Times New Roman", serif; --font-body:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { font-family:var(--font-body); background:radial-gradient(ellipse at 50% -10%, rgba(0,229,255,.06), transparent 55%), var(--bg); }
+    body::after { content:""; position:fixed; inset:0; z-index:9998; pointer-events:none; opacity:.04; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); background-size:180px 180px; }
+    h1, h2 { font-family:var(--font-display); font-weight:500; font-optical-sizing:auto; letter-spacing:-.02em; }
+    .eyebrow { color:#8b98ae; display:inline-flex; align-items:center; gap:8px; }
+    .eyebrow::before { content:""; width:14px; height:1px; background:var(--cyan); transform:rotate(-8deg); opacity:.75; }
+    .session { border-color:#243045; border-radius:24px; box-shadow:0 24px 70px rgba(0,0,0,.28); }
+    .visual { border-radius:8px; }
+    .pill { border-radius:999px; }
+    @media (prefers-reduced-motion: reduce) { .face .highlight, .face .arrow { animation:none; } }
   </style>
 </head>
 <body>

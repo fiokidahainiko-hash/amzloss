@@ -367,6 +367,88 @@ const REPEATABILITY_PROGRESS = {
   unavailable: 0
 };
 
+function prefersReducedMotion() {
+  try {
+    return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch (error) {
+    return false;
+  }
+}
+
+function canAnimateScoreNumbers() {
+  return !prefersReducedMotion()
+    && typeof window.requestAnimationFrame === "function"
+    && typeof window.cancelAnimationFrame === "function"
+    && typeof window.IntersectionObserver === "function";
+}
+
+function countUpScore(element, targetValue, finalText) {
+  if (!element) return;
+  const numeric = Number(targetValue);
+  if (!Number.isFinite(numeric) || !canAnimateScoreNumbers()) {
+    element.textContent = finalText;
+    return;
+  }
+  if (element._debloatCountFrame && typeof window.cancelAnimationFrame === "function") {
+    window.cancelAnimationFrame(element._debloatCountFrame);
+  }
+  const suffix = String(finalText).replace(/^-?\d+(?:\.\d+)?/, "");
+  const nowFn = typeof performance !== "undefined" && performance && typeof performance.now === "function"
+    ? () => performance.now()
+    : () => Date.now();
+  const startedAt = nowFn();
+  const duration = 760;
+  element.textContent = `0${suffix}`;
+  const tick = (frameTime) => {
+    const elapsed = Math.max(0, Number(frameTime || 0) - startedAt);
+    const progress = Math.min(1, elapsed / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    if (progress < 1) {
+      element.textContent = `${Math.round(numeric * eased)}${suffix}`;
+      element._debloatCountFrame = window.requestAnimationFrame(tick);
+    } else {
+      element.textContent = finalText;
+      element._debloatCountFrame = null;
+    }
+  };
+  element._debloatCountFrame = window.requestAnimationFrame(tick);
+}
+
+let metricBarObserver = null;
+
+function animateMetricBars() {
+  if (metricBarObserver && typeof metricBarObserver.disconnect === "function") {
+    metricBarObserver.disconnect();
+  }
+  metricBarObserver = null;
+  const queryAll = (selector) => (typeof document.querySelectorAll === "function" ? Array.from(document.querySelectorAll(selector)) : []);
+  const cards = queryAll(".metric-card");
+  const revealAll = () => queryAll(".metric-fill").forEach((fill) => fill.classList && fill.classList.remove("is-pending"));
+  if (!cards.length) {
+    revealAll();
+    return;
+  }
+  if (prefersReducedMotion() || typeof window.IntersectionObserver !== "function") {
+    revealAll();
+    return;
+  }
+  const revealCard = (card) => {
+    if (!card || typeof card.querySelector !== "function") return;
+    const fill = card.querySelector(".metric-fill");
+    if (!fill || !fill.classList) return;
+    const index = Math.max(0, cards.indexOf(card));
+    window.setTimeout(() => fill.classList.remove("is-pending"), Math.min(index, 5) * 80);
+  };
+  metricBarObserver = new window.IntersectionObserver((entries, observer) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      revealCard(entry.target);
+      if (observer && typeof observer.unobserve === "function") observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.2 });
+  cards.forEach((card) => metricBarObserver.observe(card));
+}
+
 function animateHarmonyRing(score) {
   const ring = document.getElementById("harmony-overall-ring");
   if (!ring) return;
@@ -376,7 +458,7 @@ function animateHarmonyRing(score) {
     : Math.max(0, Math.min(100, Number(score))) / 100;
   const target = circumference * (1 - fraction);
   ring.style.strokeDasharray = `${circumference}`;
-  const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = prefersReducedMotion();
   if (reducedMotion || typeof window.requestAnimationFrame !== "function") {
     ring.style.strokeDashoffset = `${target}`;
     return;
@@ -394,7 +476,7 @@ function animateRepeatabilityRing(repeatability, agreementScore) {
   const level = normalizeRepeatabilityLevel(repeatability);
   const score = agreementScore === undefined ? repeatabilityAgreementScore(repeatability) : agreementScore;
   const marker = `${level}:${score === null || score === undefined ? "" : score}`;
-  const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = prefersReducedMotion();
   // Wait until the report container is visible so the loading animation is seen.
   const content = document.getElementById("content");
   if (content && content.hidden) return;
@@ -431,7 +513,8 @@ function animateRepeatabilityRing(repeatability, agreementScore) {
         window.requestAnimationFrame(() => { ring.style.strokeDashoffset = `${offset}`; });
       }
     }
-    valueElement.textContent = scoreText;
+    if (score === null || score === undefined) valueElement.textContent = scoreText;
+    else countUpScore(valueElement, score, scoreText);
     if (levelElement) levelElement.textContent = REPEATABILITY_LABELS[level];
   };
 
@@ -543,7 +626,16 @@ function renderAnalysisScorecard(legacyInput = null, options = {}) {
       bar.style.width = score === null ? "0%" : `${Math.max(0, Math.min(100, score))}%`;
       bar.title = "Bar length equals the balance score derived from the raw left-right deviation. It is not attractiveness or a medical measure.";
     }
-    if (label) label.textContent = score === null ? missingText : `${score}%`;
+    if (label) {
+      if (score === null) label.textContent = missingText;
+      else countUpScore(label, score, `${score}%`);
+    }
+    const markerElement = document.getElementById(`marker-${zone}`);
+    if (markerElement) {
+      const markerState = score === null ? "none" : score >= 85 ? "excellent" : score < 70 ? "prioritise" : "none";
+      markerElement.dataset.marker = markerState;
+      markerElement.textContent = markerState === "prioritise" ? "Prioritise" : "";
+    }
     if (badge) {
       badge.textContent = score === null ? missingText : balanceBadgeLabel(score);
       badge.className = `metric-badge badge ${balanceBadgeClass(score)}`;
@@ -561,7 +653,16 @@ function renderAnalysisScorecard(legacyInput = null, options = {}) {
   const jawRaw = numberOrNull(zonePercent.jaw);
   const jawBalance = hasValidScan ? balanceScoreFromDeviation(jawRaw) : null;
   const jawScoreElement = document.getElementById("ui-jawline-score");
-  if (jawScoreElement) jawScoreElement.textContent = jawBalance === null ? missingText : `${jawBalance}%`;
+  if (jawScoreElement) {
+    if (jawBalance === null) jawScoreElement.textContent = missingText;
+    else countUpScore(jawScoreElement, jawBalance, `${jawBalance}%`);
+  }
+  const jawMarker = document.getElementById("marker-jawline");
+  if (jawMarker) {
+    const jawMarkerState = jawBalance === null ? "none" : jawBalance >= 85 ? "excellent" : jawBalance < 70 ? "prioritise" : "none";
+    jawMarker.dataset.marker = jawMarkerState;
+    jawMarker.textContent = jawMarkerState === "prioritise" ? "Prioritise" : "";
+  }
   const jawNote = document.getElementById("harmony-jawline-note");
   if (jawNote) {
     jawNote.textContent = jawRaw === null
@@ -581,7 +682,16 @@ function renderAnalysisScorecard(legacyInput = null, options = {}) {
     asymmetrySource = "zones";
   }
   const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  if (asymmetryElement) asymmetryElement.textContent = asymmetryBalance === null ? missingText : `${asymmetryBalance}%`;
+  if (asymmetryElement) {
+    if (asymmetryBalance === null) asymmetryElement.textContent = missingText;
+    else countUpScore(asymmetryElement, asymmetryBalance, `${asymmetryBalance}%`);
+  }
+  const asymmetryMarker = document.getElementById("marker-asymmetry");
+  if (asymmetryMarker) {
+    const asymmetryMarkerState = asymmetryBalance === null ? "none" : asymmetryBalance >= 85 ? "excellent" : asymmetryBalance < 70 ? "prioritise" : "none";
+    asymmetryMarker.dataset.marker = asymmetryMarkerState;
+    asymmetryMarker.textContent = asymmetryMarkerState === "prioritise" ? "Prioritise" : "";
+  }
   const asymmetryNote = document.getElementById("harmony-asymmetry-note");
   if (asymmetryNote) {
     if (asymmetrySource === "median") {
@@ -596,7 +706,10 @@ function renderAnalysisScorecard(legacyInput = null, options = {}) {
     ? Math.round(measuredBalances.reduce((total, score) => total + score, 0) / measuredBalances.length)
     : null;
   const overallScoreElement = document.getElementById("harmony-overall-score");
-  if (overallScoreElement) overallScoreElement.textContent = overallHarmony === null ? "--" : `${overallHarmony}%`;
+  if (overallScoreElement) {
+    if (overallHarmony === null) overallScoreElement.textContent = "--";
+    else countUpScore(overallScoreElement, overallHarmony, `${overallHarmony}%`);
+  }
   const overallNote = document.getElementById("harmony-overall-note");
   if (overallNote) {
     overallNote.textContent = overallHarmony === null
@@ -659,6 +772,8 @@ function renderAnalysisScorecard(legacyInput = null, options = {}) {
     insightElement.textContent = insight;
     insightElement.hidden = !insight;
   }
+
+  animateMetricBars();
 }
 
 function buildStoredReportMarkup(options = {}) {
@@ -683,8 +798,8 @@ function buildStoredReportMarkup(options = {}) {
   ].map(([zone, name, description]) => `<article class="metric-card" data-zone="${zone}">
       <div class="metric-top"><h3 class="metric-name">${name}</h3><span class="metric-badge badge" id="badge-${zone}">Not available in this scan</span></div>
       <span class="metric-score-label">Balance Score</span>
-      <p class="metric-value" id="val-${zone}">Not available in this scan</p>
-      <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-${zone}"></span></div>
+      <div class="metric-reading"><p class="metric-value" id="val-${zone}">Not available in this scan</p><span class="metric-marker" id="marker-${zone}" aria-hidden="true"></span></div>
+      <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-${zone}"></span></div>
       <p class="metric-raw" id="raw-${zone}">Raw deviation: Not available in this scan</p>
       <p class="metric-desc">${description}</p>
     </article>`).join("");
@@ -739,12 +854,12 @@ function buildStoredReportMarkup(options = {}) {
             </article>
             <article class="harmony-card">
               <span class="harmony-label">Jawline Score</span>
-              <strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">Not available in this scan</strong>
+              <div class="harmony-reading"><strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">Not available in this scan</strong><span class="metric-marker" id="marker-jawline" aria-hidden="true"></span></div>
               <span id="harmony-jawline-note" class="harmony-card-note">Not available in this scan.</span>
             </article>
             <article class="harmony-card">
               <span class="harmony-label">Asymmetry Score</span>
-              <strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">Not available in this scan</strong>
+              <div class="harmony-reading"><strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">Not available in this scan</strong><span class="metric-marker" id="marker-asymmetry" aria-hidden="true"></span></div>
               <span id="harmony-asymmetry-note" class="harmony-card-note">Not available in this scan.</span>
             </article>
             <p class="harmony-raw-note">Raw jaw-to-cheek ratio: <strong id="ui-jawline">Not available in this scan</strong></p>

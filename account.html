@@ -24,12 +24,12 @@
   <meta name="theme-color" content="#0b0f19">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; --danger:#ff6b81; --report-raised:linear-gradient(180deg, #141d30 0%, #111827 100%); }
+    :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; --danger:#ff6b81; --report-raised:linear-gradient(180deg, #141d30 0%, #111827 100%); --font-display:"Fraunces", Georgia, "Times New Roman", serif; --font-body:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
     html, body { max-width: 100%; overflow-x: hidden; }
-    body { margin:0; min-width:320px; color:#fff; background:radial-gradient(circle at 20% 0%, rgba(0,229,255,.08), transparent 45%), radial-gradient(circle at 90% 10%, rgba(184,41,255,.07), transparent 40%), var(--bg); font-family:Inter,system-ui,sans-serif; }
+    body { margin:0; min-width:320px; color:#fff; background:radial-gradient(circle at 20% 0%, rgba(0,229,255,.08), transparent 45%), radial-gradient(circle at 90% 10%, rgba(184,41,255,.07), transparent 40%), var(--bg); font-family:var(--font-body); }
     [hidden] { display:none !important; }
     .shell { width:min(100% - 32px, 1100px); margin:auto; padding:28px 0 72px; }
     .nav { position:relative; z-index:140; display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:28px; flex-wrap:wrap; }
@@ -60,7 +60,7 @@
     }
     .panel { padding:clamp(22px, 4vw, 38px); border:1px solid var(--line); border-radius:20px; background:var(--card); box-shadow:0 24px 70px rgba(0,0,0,.35); min-width:0; }
     .eyebrow { margin:0 0 10px; color:var(--cyan); font-size:.72rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
-    h1 { margin:0; font-size:clamp(1.6rem, 4vw, 2.3rem); letter-spacing:-.02em; font-family:'Playfair Display',Georgia,serif; font-weight:700; }
+    h1 { margin:0; font-size:clamp(1.7rem, 4vw, 2.5rem); letter-spacing:-.02em; font-family:var(--font-display); font-weight:500; }
     h2 { margin:0 0 12px; font-size:1.15rem; }
     p { line-height:1.6; }
     .muted { color:var(--muted); }
@@ -184,7 +184,7 @@
     /* Premium stored-report styles (shared markup from DebloatReport). */
     .stored-report .report { display:grid; gap:24px; }
     .stored-report .report-header { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; padding-bottom:20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-    .stored-report .report-title { margin:0; color:#fff; font-family:'Playfair Display',Georgia,serif; font-size:clamp(1.7rem, 3.6vw, 2.5rem); line-height:1.1; letter-spacing:-.01em; }
+    .stored-report .report-title { margin:0; color:#fff; font-family:var(--font-display); font-weight:500; font-size:clamp(1.8rem, 3.8vw, 2.7rem); line-height:1.08; letter-spacing:-.02em; }
     .stored-report .report-subtitle { max-width:60ch; margin:10px 0 0; color:var(--muted); font-size:.9rem; line-height:1.6; }
     .stored-report .report-meta { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
     .stored-report .meta-chip { display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border:1px solid var(--line); border-radius:999px; background:rgba(255,255,255,.03); color:var(--muted); font-size:.68rem; font-weight:700; letter-spacing:.03em; white-space:normal; max-width:100%; overflow-wrap:anywhere; }
@@ -304,6 +304,167 @@
     @media (prefers-reduced-motion: reduce) {
       .stored-report .ring-progress, .stored-report .harmony-ring-progress, .stored-report .metric-fill, .history-row, .saved-routine-card { transition:none; }
       .saved-routine-card:hover { transform:none; }
+    }
+
+    /* Visual refinement pass — editorial dashboard, hairlines, calm motion */
+    @keyframes hairline-in { from { transform:scaleX(0); opacity:0; } to { transform:scaleX(1); opacity:1; } }
+    @keyframes hairline-in-y { from { transform:scaleY(0); opacity:0; } to { transform:scaleY(1); opacity:1; } }
+    body.account-page::after {
+      content:""; position:fixed; inset:0; z-index:9998; pointer-events:none; opacity:.04;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+      background-size:180px 180px;
+    }
+    .shell {
+      background:
+        radial-gradient(ellipse at 20% -5%, rgba(0,229,255,.06), transparent 50%),
+        radial-gradient(ellipse at 90% 10%, rgba(184,41,255,.04), transparent 42%);
+    }
+    h1 { font-family:var(--font-display); font-weight:500; letter-spacing:-.02em; font-optical-sizing:auto; }
+    h2 { font-weight:500; letter-spacing:-.01em; }
+    .eyebrow { color:#8b98ae; display:inline-flex; align-items:center; gap:8px; }
+    .eyebrow::before { content:""; width:14px; height:1px; background:var(--cyan); transform:rotate(-8deg); opacity:.75; }
+    .panel { border-color:#243045; border-radius:24px; box-shadow:0 24px 70px rgba(0,0,0,.28); }
+    .dash-top { background:radial-gradient(circle at 0% 0%, rgba(0,229,255,.06), transparent 48%), var(--card); }
+
+    /* Today / History / Saved / Settings tabs */
+    .dash-tabs { display:flex; gap:4px; margin:22px 0 0; padding:0; border-top:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; overflow-x:auto; }
+    .dash-tab { flex:1; min-width:92px; padding:12px 10px; color:#8b98ae; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; font:inherit; font-size:.82rem; font-weight:700; letter-spacing:.02em; cursor:pointer; transition:color .16s ease, border-color .16s ease; }
+    .dash-tab:hover, .dash-tab:focus-visible { color:#eef2ff; outline:none; }
+    .dash-tab:focus-visible { box-shadow:inset 0 -2px 0 #eef2ff; }
+    .dash-tab.is-active { color:#fff; border-bottom-color:#eef2ff; }
+    .dash-panel { margin-top:16px; }
+    .dash-panel .dash-block { margin-top:0; }
+    .dash-panel .dash-block + .dash-block { margin-top:30px; padding-top:28px; border-top:1px solid var(--line); }
+    .dash-block-head h2 { font-size:1.45rem; }
+    .dash-block-head p { color:#8b98ae; }
+
+    /* Overview stats as hairline strip */
+    .stats { gap:0; border:1px solid var(--line); border-radius:24px; overflow:hidden; background:rgba(255,255,255,.015); }
+    .stat { border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; padding:16px 18px; }
+    .stat:last-child { border-right:0; }
+    .stat span { color:#8b98ae; }
+    .stat strong { color:#fff; }
+
+    /* Today: latest scan, next routine, quick actions */
+    .today-latest-card, .today-routine-card { display:flex; justify-content:space-between; gap:16px; align-items:center; padding:18px 20px; border:1px solid var(--line); border-radius:24px; background:rgba(255,255,255,.015); }
+    .today-routine-card { cursor:pointer; transition:border-color .16s ease, background .16s ease; }
+    .today-routine-card:hover, .today-routine-card:focus-visible { border-color:#3a4760; background:rgba(255,255,255,.03); outline:none; }
+    .today-latest-main { min-width:0; }
+    .today-latest-kicker, .today-routine-card .saved-routine-kicker { display:block; color:#8b98ae; font-size:.64rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; }
+    .today-latest-main h3, .today-routine-card .saved-routine-main h3 { margin:6px 0 4px; color:#fff; font-family:var(--font-display); font-weight:500; font-size:1.15rem; overflow-wrap:anywhere; }
+    .today-latest-main p, .today-routine-card .saved-routine-main p { margin:3px 0 0; color:#c6d2e6; font-size:.82rem; overflow-wrap:anywhere; }
+    .today-latest-meta, .today-routine-card .saved-routine-meta { color:#8b98ae !important; font-size:.74rem !important; }
+    .today-empty { padding:18px 20px; border:1px dashed #33405a; border-radius:24px; }
+    .today-empty p { margin:0 0 12px; font-size:.85rem; }
+    .today-quick-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:14px; }
+    .today-quick-actions button, .today-latest-card button, .today-empty .secondary-link { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:10px 14px; color:#dbe6f5; border:1px solid var(--line); border-radius:8px; background:transparent; font:inherit; font-size:.8rem; font-weight:700; text-decoration:none; cursor:pointer; }
+    .today-quick-actions button:hover, .today-latest-card button:hover, .today-empty .secondary-link:hover { border-color:#3a4760; color:#fff; }
+    .today-latest-card > button { flex:none; }
+    .today-quick-actions .scan-again { box-shadow:none; }
+
+    /* Saved routines and history as editorial timeline rows, not a card wall */
+    .saved-routine-card { border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:18px 4px; transition:background .16s ease; }
+    .saved-routine-card:hover, .saved-routine-card:focus-visible { border-color:var(--line); background:rgba(255,255,255,.02); transform:none; }
+    .saved-routine-kicker { color:#8b98ae; }
+    .saved-routine-main h3 { font-family:var(--font-display); font-weight:500; }
+    .saved-routine-open { border:1px solid var(--line); border-radius:8px; color:#dbe6f5; }
+    .saved-routine-card:hover .saved-routine-open { border-color:#3a4760; }
+    .routines-block #routines-list { border-top:1px solid var(--line); }
+    #history-list { position:relative; }
+    .history-row { position:relative; grid-template-columns:auto minmax(0,1fr) auto; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:18px 4px 18px 26px; margin-bottom:0; transition:background .16s ease; }
+    .history-row::before { content:""; position:absolute; left:2px; top:22px; width:7px; height:7px; border-radius:50%; border:1px solid #4a5872; background:#0a0d14; }
+    .history-row:first-child::before { border-color:var(--cyan); box-shadow:0 0 0 3px rgba(0,229,255,.1); }
+    .history-row::after { content:""; position:absolute; left:5px; top:34px; bottom:-1px; width:1px; background:var(--line); }
+    .history-row:last-child::after { display:none; }
+    .history-row:hover { border-color:var(--line); background:rgba(255,255,255,.02); }
+    .history-headline strong { font-family:var(--font-display); font-weight:500; font-size:1.05rem; letter-spacing:-.01em; }
+    .history-sub { color:#8b98ae; }
+    .history-chip { border-radius:8px; color:#c6d2e6; border-color:var(--line); background:transparent; }
+    .history-chip-routine { color:#c6d2e6; border-color:var(--line); background:transparent; }
+    .history-actions button { border-radius:8px; color:#c6d2e6; }
+    .history-actions button:hover { border-color:#3a4760; color:#fff; }
+    .pill { border-radius:999px; }
+    .local-scan-row { border-radius:8px; border-color:var(--line); background:transparent; }
+    .empty-state { border-radius:24px; border-color:#33405a; background:transparent; }
+    .consent-row { border-radius:16px; border-color:var(--line); background:transparent; }
+    .install-card { border-color:var(--line); border-radius:24px; background:rgba(255,255,255,.015); }
+    .install-card h2 { font-family:var(--font-display); font-weight:500; }
+    .detail-item { border-radius:8px; background:transparent; }
+    .modal-card { border-radius:24px; }
+    .settings-subtitle { color:#e9eefb; font-weight:600; }
+    .footnote { color:#8b98ae; }
+
+    /* Stored report (modal) mirrors the refined Results layout */
+    .stored-report .report-title { font-family:var(--font-display); font-weight:500; letter-spacing:-.02em; font-optical-sizing:auto; }
+    .stored-report .report-header { position:relative; border-bottom:0; padding-bottom:22px; }
+    .stored-report .report-header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:var(--line); transform-origin:left center; animation:hairline-in .8s cubic-bezier(.22,.61,.36,1) both; }
+    .stored-report .meta-chip { border-radius:8px; background:transparent; border-color:#2a3449; color:#8b98ae; }
+    .stored-report .meta-chip.meta-quality, .stored-report .meta-chip.meta-cloud { border-radius:999px; }
+    .stored-report .meta-quality[data-tone="good"], .stored-report .meta-cloud[data-tone="good"] { color:#9ff6ff; border-color:rgba(0,229,255,.4); background:rgba(0,229,255,.07); }
+    .stored-report .meta-quality[data-tone="moderate"], .stored-report .meta-cloud[data-tone="moderate"] { color:#ffd28a; border-color:rgba(255,165,0,.35); background:rgba(255,165,0,.06); }
+    .stored-report .section-title { font-family:var(--font-display); font-weight:500; }
+    .stored-report .harmony-grid { grid-template-columns:minmax(240px, 1.15fr) minmax(0, 1fr); gap:0; border:1px solid var(--line); border-radius:24px; background:var(--report-raised); overflow:hidden; }
+    .stored-report .harmony-overall-card { padding:28px 20px; border:0; border-radius:0; box-shadow:none; gap:16px; background:radial-gradient(circle at 50% 32%, rgba(0,229,255,.12), transparent 62%); }
+    .stored-report .harmony-ring { width:clamp(150px, 20vw, 190px); }
+    .stored-report .harmony-ring-value, .stored-report .ring-value, .stored-report .metric-value, .stored-report .harmony-value { font-family:var(--font-display); font-weight:500; letter-spacing:-.02em; }
+    .stored-report .harmony-ring-value { font-size:clamp(2rem, 4.6vw, 2.8rem); }
+    .stored-report .harmony-cards { grid-template-columns:1fr; gap:0; border-left:1px solid var(--line); align-content:stretch; }
+    .stored-report .harmony-card { border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:16px 20px; }
+    .stored-report .harmony-card:last-of-type { border-bottom:0; }
+    .stored-report .harmony-reading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+    .stored-report .harmony-value { font-size:1.35rem; }
+    .stored-report .harmony-raw-note { padding:12px 20px 16px; border-top:1px solid var(--line); }
+    .stored-report .consistency-card { border-radius:24px; border-color:var(--line); }
+    .stored-report .ring-value { font-size:clamp(1.8rem, 4vw, 2.5rem); }
+    .stored-report .metrics-grid { grid-template-columns:repeat(3, minmax(0,1fr)); gap:0; border:1px solid var(--line); border-radius:24px; overflow:hidden; background:rgba(18,24,38,.45); }
+    .stored-report .metric-card { position:relative; gap:11px; padding:22px 20px 24px; border:0; border-radius:0; background:transparent; box-shadow:none; transition:background .2s ease; }
+    .stored-report .metric-card::before { content:""; position:absolute; top:0; left:0; right:0; height:1px; background:var(--line); transform-origin:left center; animation:hairline-in .7s cubic-bezier(.22,.61,.36,1) both; pointer-events:none; }
+    .stored-report .metric-card::after { content:""; position:absolute; top:0; bottom:0; left:0; width:1px; background:var(--line); transform-origin:center top; animation:hairline-in-y .7s cubic-bezier(.22,.61,.36,1) both; pointer-events:none; }
+    .stored-report .metric-card:nth-child(3n+1)::after { display:none; }
+    .stored-report .metric-card:hover { background:rgba(255,255,255,.02); }
+    .stored-report .metric-reading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; min-width:0; }
+    .stored-report .metric-value { font-size:clamp(2rem, 3vw, 2.5rem); }
+    .stored-report .metric-marker { flex:none; color:#ffd28a; font-size:.66rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; line-height:1.2; }
+    .stored-report .metric-marker[data-marker="none"], .stored-report .metric-marker:not([data-marker]) { display:none; }
+    .stored-report .metric-marker[data-marker="excellent"] { display:inline-block; width:16px; height:13px; font-size:0; background:linear-gradient(180deg,#9ff6ff,#00e5ff); clip-path:polygon(50% 0, 100% 36%, 82% 100%, 50% 80%, 18% 100%, 0 36%); filter:drop-shadow(0 0 5px rgba(0,229,255,.45)); }
+    .stored-report .metric-bar { height:4px; background:#1b2436; }
+    .stored-report .metric-fill { transform-origin:left center; transform:scaleX(1); transition:transform .9s cubic-bezier(.22,.61,.36,1); }
+    .stored-report .metric-fill.is-pending { transform:scaleX(0); }
+    .stored-report .glossary { border-radius:24px; background:rgba(18,24,38,.45); }
+    .stored-report .glossary-card { border-radius:8px; background:transparent; border-color:#243045; }
+
+    @media (max-width: 900px) {
+      .stored-report .metrics-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .stored-report .metric-card:nth-child(3n+1)::after { display:block; }
+      .stored-report .metric-card:nth-child(2n+1)::after { display:none; }
+      .stored-report .harmony-grid { grid-template-columns:1fr; }
+      .stored-report .harmony-cards { border-left:0; border-top:1px solid var(--line); }
+    }
+    @media (max-width: 720px) {
+      .dash-tabs { gap:0; }
+      .dash-tab { flex:1 0 auto; padding:12px; font-size:.78rem; }
+      .stats { grid-template-columns:repeat(2, minmax(0,1fr)); }
+      .stat { border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+      .stat:nth-child(2n) { border-right:0; }
+      .stat:last-child { grid-column:1 / -1; border-bottom:0; border-right:0; }
+      .today-latest-card, .today-routine-card { flex-direction:column; align-items:flex-start; }
+      .today-latest-card > button { width:100%; }
+      .history-row { grid-template-columns:auto minmax(0,1fr); }
+      .today-quick-actions { width:100%; }
+      .today-quick-actions .scan-again { flex:1 1 auto; }
+    }
+    @media (max-width: 640px) {
+      .stored-report .metrics-grid { grid-template-columns:1fr; }
+      .stored-report .metric-card::after { display:none; }
+      .stored-report .glossary-grid { grid-template-columns:1fr; }
+      .stats { grid-template-columns:1fr; }
+      .stat { border-right:0; }
+      .stat:last-child { grid-column:auto; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .stored-report .metric-card::before, .stored-report .metric-card::after, .stored-report .report-header::after { animation:none; }
+      .stored-report .metric-fill, .stored-report .metric-fill.is-pending { transition:none; transform:none; }
+      .dash-tab, .today-routine-card, .saved-routine-card, .history-row { transition:none; }
     }
   </style>
 </head>
@@ -434,6 +595,15 @@
 
         <div id="dash-message" class="message" hidden></div>
 
+        <div class="dash-tabs" id="dash-tabs" role="tablist" aria-label="Account sections">
+          <button class="dash-tab is-active" id="dash-tab-today" type="button" role="tab" aria-selected="true" aria-controls="dash-panel-today" data-dash-tab="today">Today</button>
+          <button class="dash-tab" id="dash-tab-history" type="button" role="tab" aria-selected="false" aria-controls="dash-panel-history" data-dash-tab="history" tabindex="-1">History</button>
+          <button class="dash-tab" id="dash-tab-saved" type="button" role="tab" aria-selected="false" aria-controls="dash-panel-saved" data-dash-tab="saved" tabindex="-1">Saved</button>
+          <button class="dash-tab" id="dash-tab-settings" type="button" role="tab" aria-selected="false" aria-controls="dash-panel-settings" data-dash-tab="settings" tabindex="-1">Settings</button>
+        </div>
+      </div>
+
+      <section class="panel dash-panel" id="dash-panel-today" data-dash-panel="today" role="tabpanel" aria-labelledby="dash-tab-today">
         <section class="dash-block" aria-labelledby="overview-title">
           <div class="dash-block-head">
             <h2 id="overview-title">Overview</h2>
@@ -447,93 +617,124 @@
             <div class="stat"><span>Cloud status</span><strong id="stat-cloud">Checking&hellip;</strong></div>
           </div>
         </section>
-      </div>
 
-      <section class="panel dash-block" aria-labelledby="history-title">
-        <div class="dash-block-head">
-          <h2 id="history-title">Scan History</h2>
-          <p class="muted">Cloud-saved scan history stored in your private account. Open a saved snapshot, compare two scans, or export and delete individual records.</p>
-        </div>
-        <p id="history-empty" class="muted">No cloud-saved scans yet. Complete a scan with cloud storage enabled and it will appear here after Supabase confirms the save.</p>
-        <div id="history-list"></div>
-        <div class="compare-bar">
-          <button id="compare-btn" class="secondary" type="button" disabled>Compare selected</button>
-          <span class="muted">Select two or more scans. Comparison uses the stored measurements, not today's formulas.</span>
-        </div>
-        <div id="compare-panel" hidden></div>
-      </section>
-
-      <section class="panel dash-block routines-block" aria-labelledby="routines-title">
-        <div class="dash-block-head">
-          <h2 id="routines-title">Saved Routines</h2>
-          <p class="muted">Routine snapshots stored with your cloud-saved scans. Open one to see the exact routine saved at scan time — routines are never regenerated.</p>
-        </div>
-        <div class="empty-state" id="routines-empty">
-          <h3>No saved routines yet</h3>
-          <p>When you complete a validated scan with cloud storage enabled, your generated routine is saved with that scan and appears here. Opening a saved routine shows the exact snapshot stored at scan time.</p>
-          <div class="empty-state-actions">
-            <a class="secondary" href="docs.html#jawline-exercises">How routines are built</a>
-            <a class="secondary" href="survey.html">Start a new analysis</a>
+        <section class="dash-block today-latest-block" aria-labelledby="today-latest-title">
+          <div class="dash-block-head">
+            <h2 id="today-latest-title">Latest scan</h2>
+            <p class="muted">Your most recent cloud-saved snapshot.</p>
           </div>
-        </div>
-        <div id="routines-list"></div>
+          <div id="today-latest"></div>
+        </section>
+
+        <section class="dash-block today-routine-block" aria-labelledby="today-routine-title">
+          <div class="dash-block-head">
+            <h2 id="today-routine-title">Next routine</h2>
+            <p class="muted">The routine snapshot saved with your latest scan.</p>
+          </div>
+          <div id="today-routine"></div>
+        </section>
+
+        <section class="dash-block today-actions" aria-labelledby="today-actions-title">
+          <h2 id="today-actions-title">Quick actions</h2>
+          <div class="today-quick-actions">
+            <a class="scan-again" href="survey.html">Start a new scan</a>
+            <button class="secondary" type="button" data-dash-jump="history">View scan history</button>
+            <button class="secondary" type="button" data-dash-jump="saved">Open saved routines</button>
+          </div>
+        </section>
       </section>
 
-      <section class="panel dash-block" aria-labelledby="local-scans-title">
-        <div class="dash-block-head">
-          <h2 id="local-scans-title">Local scans on this device</h2>
-          <p class="muted">Scans that exist only in this browser. They are not part of your account history until Supabase confirms the upload.</p>
-        </div>
-        <p id="local-scans-empty" class="muted">No local-only scans on this device.</p>
-        <div id="local-scans-list"></div>
+      <section class="panel dash-panel" id="dash-panel-history" data-dash-panel="history" role="tabpanel" aria-labelledby="dash-tab-history" hidden>
+        <section class="dash-block" aria-labelledby="history-title">
+          <div class="dash-block-head">
+            <h2 id="history-title">Scan History</h2>
+            <p class="muted">Cloud-saved scan history stored in your private account. Open a saved snapshot, compare two scans, or export and delete individual records.</p>
+          </div>
+          <p id="history-empty" class="muted">No cloud-saved scans yet. Complete a scan with cloud storage enabled and it will appear here after Supabase confirms the save.</p>
+          <div id="history-list"></div>
+          <div class="compare-bar">
+            <button id="compare-btn" class="secondary" type="button" disabled>Compare selected</button>
+            <span class="muted">Select two or more scans. Comparison uses the stored measurements, not today's formulas.</span>
+          </div>
+          <div id="compare-panel" hidden></div>
+        </section>
+
+        <section class="dash-block" aria-labelledby="local-scans-title">
+          <div class="dash-block-head">
+            <h2 id="local-scans-title">Local scans on this device</h2>
+            <p class="muted">Scans that exist only in this browser. They are not part of your account history until Supabase confirms the upload.</p>
+          </div>
+          <p id="local-scans-empty" class="muted">No local-only scans on this device.</p>
+          <div id="local-scans-list"></div>
+        </section>
       </section>
 
-      <section class="panel dash-block settings-block" aria-labelledby="settings-title">
-        <div class="dash-block-head">
-          <h2 id="settings-title">Account settings</h2>
-          <p class="muted">Control cloud saving, your data, and access to this account.</p>
-        </div>
-
-        <div class="consent-row">
-          <label class="check" style="margin:0;">
-            <input id="cloud-consent" type="checkbox" aria-describedby="consent-status">
-            <span>Enable cloud storage: automatically save completed scans to my private account so I can retrieve them across devices. Only completed measurement results, derived scan information, associated survey information, scan dates, versions and history records are stored &mdash; never camera images, video, raw facial landmarks, or face identity templates.</span>
-          </label>
-          <p id="consent-status" class="consent-status" role="status" aria-live="polite">Checking your cloud storage preference&hellip;</p>
-          <p id="consent-error" class="message" data-tone="error" hidden></p>
-          <button id="consent-retry" class="link-button" type="button" hidden>Retry loading cloud storage settings</button>
-          <p class="consent-note">Cloud storage consent is separate from AI processing and is saved to your account, not just this browser. Read the <a href="privacy.html">Privacy Policy</a> for details.</p>
-        </div>
-
-        <div id="pending-notice" class="message" data-tone="info" hidden>
-          <span id="pending-text"></span>
-          <button id="sync-now" class="link-button" type="button" style="margin-left:8px;">Retry sync now</button>
-        </div>
-
-        <h3 class="settings-subtitle">Your data</h3>
-        <div class="actions">
-          <button id="export-all" class="secondary" type="button">Export all my scan data</button>
-          <button id="import-local" class="secondary" type="button">Import existing scans from this device</button>
-        </div>
-
-        <h3 class="settings-subtitle">Privacy</h3>
-        <p class="muted settings-copy">Scan records are private to your account and Row Level Security enforces that only you can read, add, or delete your rows. Read the <a href="privacy.html">privacy policy</a> for what is stored, what is sent for routine generation, and what never leaves your device.</p>
-
-        <h3 class="settings-subtitle">Account management</h3>
-        <div class="actions">
-          <button id="delete-account" class="danger" type="button">Delete account</button>
-          <button id="signout-btn-2" class="secondary" type="button" data-signout>Sign out</button>
-        </div>
+      <section class="panel dash-panel" id="dash-panel-saved" data-dash-panel="saved" role="tabpanel" aria-labelledby="dash-tab-saved" hidden>
+        <section class="dash-block routines-block" aria-labelledby="routines-title">
+          <div class="dash-block-head">
+            <h2 id="routines-title">Saved Routines</h2>
+            <p class="muted">Routine snapshots stored with your cloud-saved scans. Open one to see the exact routine saved at scan time — routines are never regenerated.</p>
+          </div>
+          <div class="empty-state" id="routines-empty">
+            <h3>No saved routines yet</h3>
+            <p>When you complete a validated scan with cloud storage enabled, your generated routine is saved with that scan and appears here. Opening a saved routine shows the exact snapshot stored at scan time.</p>
+            <div class="empty-state-actions">
+              <a class="secondary" href="docs.html#jawline-exercises">How routines are built</a>
+              <a class="secondary" href="survey.html">Start a new analysis</a>
+            </div>
+          </div>
+          <div id="routines-list"></div>
+        </section>
       </section>
 
-      <section class="install-card" data-debloat-install-block aria-labelledby="install-title">
-        <div>
-          <h2 id="install-title">Get the Debloat App</h2>
-          <p>Access your scans and personalized routines more conveniently.</p>
-        </div>
-        <button type="button" data-debloat-install>Install Debloat App</button>
+      <section class="panel dash-panel" id="dash-panel-settings" data-dash-panel="settings" role="tabpanel" aria-labelledby="dash-tab-settings" hidden>
+        <section class="dash-block settings-block" aria-labelledby="settings-title">
+          <div class="dash-block-head">
+            <h2 id="settings-title">Account settings</h2>
+            <p class="muted">Control cloud saving, your data, and access to this account.</p>
+          </div>
+
+          <div class="consent-row">
+            <label class="check" style="margin:0;">
+              <input id="cloud-consent" type="checkbox" aria-describedby="consent-status">
+              <span>Enable cloud storage: automatically save completed scans to my private account so I can retrieve them across devices. Only completed measurement results, derived scan information, associated survey information, scan dates, versions and history records are stored &mdash; never camera images, video, raw facial landmarks, or face identity templates.</span>
+            </label>
+            <p id="consent-status" class="consent-status" role="status" aria-live="polite">Checking your cloud storage preference&hellip;</p>
+            <p id="consent-error" class="message" data-tone="error" hidden></p>
+            <button id="consent-retry" class="link-button" type="button" hidden>Retry loading cloud storage settings</button>
+            <p class="consent-note">Cloud storage consent is separate from AI processing and is saved to your account, not just this browser. Read the <a href="privacy.html">Privacy Policy</a> for details.</p>
+          </div>
+
+          <div id="pending-notice" class="message" data-tone="info" hidden>
+            <span id="pending-text"></span>
+            <button id="sync-now" class="link-button" type="button" style="margin-left:8px;">Retry sync now</button>
+          </div>
+
+          <h3 class="settings-subtitle">Your data</h3>
+          <div class="actions">
+            <button id="export-all" class="secondary" type="button">Export all my scan data</button>
+            <button id="import-local" class="secondary" type="button">Import existing scans from this device</button>
+          </div>
+
+          <h3 class="settings-subtitle">Privacy</h3>
+          <p class="muted settings-copy">Scan records are private to your account and Row Level Security enforces that only you can read, add, or delete your rows. Read the <a href="privacy.html">privacy policy</a> for what is stored, what is sent for routine generation, and what never leaves your device.</p>
+
+          <h3 class="settings-subtitle">Account management</h3>
+          <div class="actions">
+            <button id="delete-account" class="danger" type="button">Delete account</button>
+            <button id="signout-btn-2" class="secondary" type="button" data-signout>Sign out</button>
+          </div>
+        </section>
+
+        <section class="install-card" data-debloat-install-block aria-labelledby="install-title">
+          <div>
+            <h2 id="install-title">Get the Debloat App</h2>
+            <p>Access your scans and personalized routines more conveniently.</p>
+          </div>
+          <button type="button" data-debloat-install>Install Debloat App</button>
+        </section>
+        <p class="footnote">Your scan records are private to your account. Exports are generated in this browser from your own records.</p>
       </section>
-      <p class="footnote">Your scan records are private to your account. Exports are generated in this browser from your own records.</p>
     </section>
 
     <div id="detail-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="detail-title">

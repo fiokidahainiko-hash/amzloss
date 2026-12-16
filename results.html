@@ -21,7 +21,7 @@
   <meta name="twitter:image" content="https://amzloss.com/assets/icon-512x512.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192x192.png?v=2">
   <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192x192.png?v=2">
@@ -92,6 +92,8 @@
       --report-purple: #b829ff;
       --report-muted: #a0abc0;
       --report-raised: linear-gradient(180deg, #141d30 0%, #111827 100%);
+      --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-body: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
     .report { display: grid; gap: 26px; margin-bottom: 44px; }
@@ -102,8 +104,8 @@
     }
     .report-heading .eyebrow { margin-bottom: 10px; }
     .report-title {
-      margin: 0; color: #fff; font-family: 'Playfair Display', Georgia, serif;
-      font-size: clamp(1.9rem, 4vw, 2.9rem); line-height: 1.08; letter-spacing: -0.01em;
+      margin: 0; color: #fff; font-family: var(--font-display); font-weight: 500;
+      font-size: clamp(2rem, 4.4vw, 3.2rem); line-height: 1.05; letter-spacing: -0.02em;
     }
     .report-subtitle { max-width: 56ch; margin: 12px 0 0; color: var(--report-muted); font-size: 0.95rem; line-height: 1.6; }
     .report-intro { max-width: 60ch; margin: 8px 0 0; color: #c6d2e6; font-size: 0.9rem; line-height: 1.55; }
@@ -295,6 +297,149 @@
       .ring-progress, .harmony-ring-progress, .metric-fill, .metric-card { transition: none; }
       .metric-card:hover { transform: none; }
     }
+
+    /* Visual refinement pass — editorial hierarchy, hairlines, calm motion */
+    body.results-page { font-family: var(--font-body); }
+    body.results-page::after {
+      content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; opacity: 0.04;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+      background-size: 180px 180px;
+    }
+    .results-shell {
+      background:
+        radial-gradient(ellipse at 50% -5%, rgba(0, 229, 255, 0.06), transparent 55%),
+        radial-gradient(ellipse at 100% 20%, rgba(184, 41, 255, 0.05), transparent 45%);
+    }
+    .report { gap: 30px; }
+    .report-title { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; font-optical-sizing: auto; }
+    .report-heading .eyebrow, .consistency-eyebrow { color: #8b98ae; }
+    .report-heading .eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+    .report-heading .eyebrow::before { content: ""; width: 14px; height: 1px; background: var(--report-cyan); transform: rotate(-8deg); opacity: 0.8; }
+    @keyframes hairline-in { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+    @keyframes hairline-in-y { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+    .report-header { position: relative; border-bottom: 0; padding-bottom: 24px; }
+    .report-header::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+      background: var(--report-line); transform-origin: left center;
+      animation: hairline-in 0.8s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+    .meta-chip { border-radius: 8px; background: transparent; border-color: #2a3449; color: #8b98ae; }
+    .meta-chip.meta-quality, .meta-chip.meta-cloud { border-radius: 999px; }
+    .meta-chip.meta-quality[data-tone="good"], .meta-chip.meta-cloud[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.07); }
+    .meta-chip.meta-quality[data-tone="moderate"], .meta-chip.meta-cloud[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.35); background: rgba(255, 165, 0, 0.06); }
+
+    .harmony-grid { grid-template-columns: minmax(280px, 1.15fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--report-line); border-radius: 24px; background: var(--report-raised); overflow: hidden; }
+    .harmony-overall-card {
+      padding: 34px 26px; border: 0; border-radius: 0; box-shadow: none; gap: 18px;
+      background: radial-gradient(circle at 50% 32%, rgba(0, 229, 255, 0.12), transparent 62%);
+    }
+    .harmony-ring { width: clamp(168px, 21vw, 210px); }
+    .harmony-ring-value { font-family: var(--font-display); font-weight: 500; font-size: clamp(2.2rem, 5vw, 3.1rem); letter-spacing: -0.02em; }
+    .harmony-ring-caption { color: #8b98ae; }
+    .harmony-cards { grid-template-columns: 1fr; gap: 0; border-left: 1px solid var(--report-line); align-content: stretch; }
+    .harmony-card { border: 0; border-bottom: 1px solid var(--report-line); border-radius: 0; background: transparent; padding: 18px 24px; }
+    .harmony-card:last-of-type { border-bottom: 0; }
+    .harmony-label { color: #8b98ae; }
+    .harmony-reading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .harmony-value { font-family: var(--font-display); font-weight: 500; font-size: 1.5rem; letter-spacing: -0.015em; }
+    .harmony-card-note { color: #8b98ae; }
+    .harmony-raw-note { padding: 14px 24px 18px; border-top: 1px solid var(--report-line); color: #8b98ae; }
+    .consistency-card { border-radius: 24px; border-color: var(--report-line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28); }
+    .consistency-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+    .consistency-eyebrow::before { content: ""; width: 12px; height: 1px; background: currentColor; opacity: 0.7; transform: rotate(-8deg); }
+    .ring-value { font-family: var(--font-display); font-weight: 500; font-size: clamp(2rem, 4.4vw, 2.8rem); letter-spacing: -0.02em; }
+    .ring-caption, .consistency-note { color: #8b98ae; }
+
+    .metrics-section { gap: 20px; }
+    .metrics-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
+      border: 1px solid var(--report-line); border-radius: 24px; overflow: hidden;
+      background: rgba(18, 24, 38, 0.45);
+    }
+    .metric-card {
+      position: relative; gap: 11px; padding: 24px 22px 26px;
+      border: 0; border-radius: 0; background: transparent; box-shadow: none;
+      transition: background 0.2s ease;
+    }
+    .metric-card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+      background: var(--report-line); transform-origin: left center;
+      animation: hairline-in 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+    .metric-card::after {
+      content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; pointer-events: none;
+      background: var(--report-line); transform-origin: center top;
+      animation: hairline-in-y 0.7s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+    }
+    .metric-card:nth-child(3n+1)::after { display: none; }
+    .metric-card:nth-child(1)::before, .metric-card:nth-child(1)::after { animation-delay: 0.05s; }
+    .metric-card:nth-child(2)::before, .metric-card:nth-child(2)::after { animation-delay: 0.12s; }
+    .metric-card:nth-child(3)::before, .metric-card:nth-child(3)::after { animation-delay: 0.19s; }
+    .metric-card:nth-child(4)::before, .metric-card:nth-child(4)::after { animation-delay: 0.26s; }
+    .metric-card:nth-child(5)::before, .metric-card:nth-child(5)::after { animation-delay: 0.33s; }
+    .metric-card:nth-child(6)::before, .metric-card:nth-child(6)::after { animation-delay: 0.4s; }
+    .metric-card:hover { transform: none; background: rgba(255, 255, 255, 0.02); border-color: transparent; box-shadow: none; }
+    .metric-name { color: #e9eefb; }
+    .metric-score-label { color: #8b98ae; }
+    .metric-reading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+    .metric-value { font-family: var(--font-display); font-weight: 500; font-size: clamp(1.9rem, 3vw, 2.35rem); letter-spacing: -0.02em; line-height: 1.05; color: #fff; }
+    .metric-marker { flex: none; color: #ffd28a; font-size: 0.64rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.2; }
+    .metric-marker[data-marker="none"], .metric-marker:not([data-marker]) { display: none; }
+    .metric-marker[data-marker="excellent"] {
+      display: inline-block; width: 16px; height: 13px; font-size: 0;
+      background: linear-gradient(180deg, #9ff6ff, #00e5ff);
+      clip-path: polygon(50% 0, 100% 36%, 82% 100%, 50% 80%, 18% 100%, 0 36%);
+      filter: drop-shadow(0 0 5px rgba(0, 229, 255, 0.45));
+    }
+    .metric-bar { height: 4px; background: #1b2436; }
+    .metric-fill { transform-origin: left center; transform: scaleX(1); transition: transform 0.9s cubic-bezier(0.22, 0.61, 0.36, 1); }
+    .metric-fill.is-pending { transform: scaleX(0); }
+    .metric-raw { color: #a0abc0; }
+    .metric-desc { color: #8b98ae; }
+    .badge, .metric-badge { border-radius: 999px; }
+    .badge.excellent, .badge.high { color: #7ff3ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
+    .badge.good { color: #c9b3ff; border-color: rgba(184, 41, 255, 0.4); background: rgba(184, 41, 255, 0.08); }
+    .badge.fair, .badge.moderate { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
+    .badge.needs-work, .badge.variable { color: #ffab95; border-color: rgba(255, 90, 60, 0.4); background: rgba(255, 90, 60, 0.08); }
+    .glossary { border-radius: 24px; background: rgba(18, 24, 38, 0.45); }
+    .glossary-card { border-radius: 8px; background: transparent; border-color: #243045; }
+    .glossary-term { color: #9ff6ff; }
+    .report .program-panel { border-radius: 24px; background: var(--report-raised); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.24); }
+    .program-button { border-radius: 999px; }
+    .program-button.secondary { border-radius: 8px; }
+    .visualizer-container { border: 1px solid var(--report-line); border-radius: 24px; background: var(--report-raised); }
+    .exercise-card { border-radius: 8px; }
+
+    @media (max-width: 900px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric-card:nth-child(3n+1)::after { display: block; }
+      .metric-card:nth-child(2n+1)::after { display: none; }
+      .harmony-grid { grid-template-columns: 1fr; }
+      .harmony-cards { border-left: 0; border-top: 1px solid var(--report-line); }
+      .consistency-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+      .band-legend { margin: 0 auto; }
+      .section-insight { text-align: left; }
+      .routine-section { grid-template-columns: 1fr; gap: 24px; }
+      .visualizer-container { position: static; }
+    }
+    @media (max-width: 640px) {
+      .metrics-grid { grid-template-columns: 1fr; }
+      .metric-card::after { display: none; }
+      .glossary-grid { grid-template-columns: 1fr; }
+      .report-header { flex-direction: column; align-items: flex-start; }
+      .report-meta { justify-content: flex-start; }
+      .harmony-overall-card { padding: 28px 20px; }
+      .harmony-card { padding: 16px 18px; }
+      .harmony-raw-note { padding: 12px 18px 16px; }
+      .section-head { flex-direction: column; align-items: flex-start; }
+      .routine-save-controls { justify-content: flex-start; }
+      .consistency-card { padding: 22px 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .metric-card::before, .metric-card::after, .report-header::after { animation: none; }
+      .metric-fill, .metric-fill.is-pending { transition: none; transform: none; }
+      .metric-card:hover { background: transparent; }
+    }
   </style>
 </head>
 <body class="results-page">
@@ -378,12 +523,12 @@
                 </article>
                 <article class="harmony-card">
                   <span class="harmony-label">Jawline Score</span>
-                  <strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">--</strong>
+                  <div class="harmony-reading"><strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">--</strong><span class="metric-marker" id="marker-jawline" aria-hidden="true"></span></div>
                   <span id="harmony-jawline-note" class="harmony-card-note">Derived from the raw jaw landmark deviation.</span>
                 </article>
                 <article class="harmony-card">
                   <span class="harmony-label">Asymmetry Score</span>
-                  <strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">--</strong>
+                  <div class="harmony-reading"><strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">--</strong><span class="metric-marker" id="marker-asymmetry" aria-hidden="true"></span></div>
                   <span id="harmony-asymmetry-note" class="harmony-card-note">Derived from the stored asymmetry measurement.</span>
                 </article>
                 <p class="harmony-raw-note">Raw jaw-to-cheek ratio: <strong id="ui-jawline">--</strong></p>
@@ -438,48 +583,48 @@
               <article class="metric-card" data-zone="eyes">
                 <div class="metric-top"><h3 class="metric-name">Eye Level</h3><span class="metric-badge badge" id="badge-eyes">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-eyes">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-eyes"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-eyes">Not available</p><span class="metric-marker" id="marker-eyes" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-eyes"></span></div>
                 <p class="metric-raw" id="raw-eyes">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between corresponding eye landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="nose">
                 <div class="metric-top"><h3 class="metric-name">Nose Deviation</h3><span class="metric-badge badge" id="badge-nose">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-nose">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-nose"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-nose">Not available</p><span class="metric-marker" id="marker-nose" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-nose"></span></div>
                 <p class="metric-raw" id="raw-nose">Raw deviation: Not available</p>
                 <p class="metric-desc">Horizontal offset of the nose landmark from the estimated facial midline, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="mouth">
                 <div class="metric-top"><h3 class="metric-name">Mouth Parity</h3><span class="metric-badge badge" id="badge-mouth">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-mouth">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-mouth"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-mouth">Not available</p><span class="metric-marker" id="marker-mouth" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-mouth"></span></div>
                 <p class="metric-raw" id="raw-mouth">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between the mouth corners, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="jaw">
                 <div class="metric-top"><h3 class="metric-name">Jaw Landmark Deviation</h3><span class="metric-badge badge" id="badge-jaw">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-jaw">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-jaw"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-jaw">Not available</p><span class="metric-marker" id="marker-jaw" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-jaw"></span></div>
                 <p class="metric-raw" id="raw-jaw">Raw deviation: Not available</p>
                 <p class="metric-desc">Difference between the left and right jaw-edge distances to the cheek edges, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="brows">
                 <div class="metric-top"><h3 class="metric-name">Brow Alignment</h3><span class="metric-badge badge" id="badge-brows">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-brows">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-brows"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-brows">Not available</p><span class="metric-marker" id="marker-brows" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-brows"></span></div>
                 <p class="metric-raw" id="raw-brows">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between corresponding brow landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="cheeks">
                 <div class="metric-top"><h3 class="metric-name">Cheek Landmark Deviation</h3><span class="metric-badge badge" id="badge-cheeks">Not available</span></div>
                 <span class="metric-score-label">Balance Score</span>
-                <p class="metric-value" id="val-cheeks">Not available</p>
-                <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-cheeks"></span></div>
+                <div class="metric-reading"><p class="metric-value" id="val-cheeks">Not available</p><span class="metric-marker" id="marker-cheeks" aria-hidden="true"></span></div>
+                <div class="metric-bar" aria-hidden="true"><span class="metric-fill is-pending" id="bar-cheeks"></span></div>
                 <p class="metric-raw" id="raw-cheeks">Raw deviation: Not available</p>
                 <p class="metric-desc">Difference between the left and right cheek-edge distances to the nose landmark, divided by cheek width.</p>
               </article>

@@ -683,7 +683,7 @@ test("service worker caches the account system assets", () => {
   for (const asset of ["/account.html", "/account.js", "/scan-store.js", "/supabase-config.js", "/supabase-client.js", "/privacy.html", "/terms.html", "/docs.html"]) {
     assert.ok(sw.includes(asset), `sw.js must cache ${asset}`);
   }
-  assert.match(sw, /debloat-v18/);
+  assert.match(sw, /debloat-v19/);
 });
 
 const SEO_PAGES = ["index.html", "survey.html", "scan.html", "results.html", "account.html", "privacy.html", "terms.html", "docs.html"];

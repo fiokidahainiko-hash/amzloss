@@ -325,7 +325,7 @@ test("pages load one shared module and no competing install handlers remain", ()
   assert.match(account, /pwa-install\.js/);
   assert.match(results, /pwa-install\.js/);
   assert.match(sw, /pwa-install\.js/);
-  assert.match(sw, /debloat-v18/);
+  assert.match(sw, /debloat-v19/);
 
   assert.equal(/setupInstallAppButton/.test(app), false, "the old app.js installer must be removed");
   assert.equal((app.match(/addEventListener\("beforeinstallprompt"/g) || []).length, 0);

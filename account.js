@@ -117,8 +117,75 @@
       event.preventDefault();
       handleRoutinesClick(event);
     });
+    $("today-routine")?.addEventListener("click", handleRoutinesClick);
+    $("today-routine")?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const card = event.target?.closest?.("[data-routine-id]");
+      if (!card) return;
+      event.preventDefault();
+      handleRoutinesClick(event);
+    });
+    $("today-latest")?.addEventListener("click", (event) => {
+      const card = event.target?.closest?.("[data-today-latest]");
+      if (!card) return;
+      const latest = rows[0];
+      if (latest) viewScan(latest);
+    });
+    $("today-latest")?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const card = event.target?.closest?.("[data-today-latest]");
+      if (!card) return;
+      event.preventDefault();
+      const latest = rows[0];
+      if (latest) viewScan(latest);
+    });
+    wireDashTabs();
     window.addEventListener("debloat:scan-saved", () => {
       if (session?.user && !$("dashboard").hidden) loadDashboard(session.user);
+    });
+  }
+
+  /* ---------------- Dashboard time-horizon tabs ---------------- */
+
+  function queryAll(selector) {
+    return typeof document.querySelectorAll === "function" ? Array.from(document.querySelectorAll(selector)) : [];
+  }
+
+  function setDashTab(name) {
+    const target = name || "today";
+    const tabs = queryAll("[data-dash-tab]");
+    const panels = queryAll("[data-dash-panel]");
+    tabs.forEach((tab) => {
+      const active = tab.dataset.dashTab === target;
+      tab.classList.toggle("is-active", active);
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    });
+    panels.forEach((panel) => {
+      panel.hidden = panel.dataset.dashPanel !== target;
+    });
+  }
+
+  function wireDashTabs() {
+    const tabs = queryAll("[data-dash-tab]");
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => setDashTab(tab.dataset.dashTab));
+      tab.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+        event.preventDefault();
+        let nextIndex = index;
+        if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+        if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === "Home") nextIndex = 0;
+        if (event.key === "End") nextIndex = tabs.length - 1;
+        const next = tabs[nextIndex];
+        if (!next) return;
+        setDashTab(next.dataset.dashTab);
+        if (typeof next.focus === "function") next.focus();
+      });
+    });
+    queryAll("[data-dash-jump]").forEach((button) => {
+      button.addEventListener("click", () => setDashTab(button.dataset.dashJump));
     });
   }
 
@@ -446,6 +513,34 @@
       else if (granted) cloudStatus.textContent = "Cloud storage on";
       else cloudStatus.textContent = "Cloud storage off";
     }
+    renderTodayLatest();
+  }
+
+  function renderTodayLatest() {
+    const container = $("today-latest");
+    if (!container) return;
+    const latest = rows[0];
+    if (!latest) {
+      container.innerHTML = `<div class="today-empty">
+        <p class="muted">No cloud-saved scan yet. Complete a scan with cloud storage enabled and it will appear here.</p>
+        <a class="secondary-link" href="survey.html">Start a new analysis</a>
+      </div>`;
+      return;
+    }
+    const snapshot = latest.result_snapshot || {};
+    const tendency = snapshot.faceShape || latest.classification_confidence?.label || "Tendency unavailable";
+    const repeat = latest.repeatability?.label || latest.repeatability?.level || snapshot.repeatability?.label || snapshot.repeatability?.level || "Repeatability unavailable";
+    const version = latest.measurement_version ? `v${esc(latest.measurement_version)}` : "version unavailable";
+    const routineSaved = Boolean(latest.routine_snapshot && typeof latest.routine_snapshot === "object");
+    container.innerHTML = `<article class="today-latest-card" data-today-latest tabindex="0" role="button" aria-label="Open latest scan from ${esc(formatDate(latest.created_at))}">
+      <div class="today-latest-main">
+        <span class="today-latest-kicker">Latest cloud-saved scan · ${esc(formatDate(latest.created_at))}</span>
+        <h3>${esc(tendency)}</h3>
+        <p>${esc(repeat)} · ${esc(qualityLabel(latest))} · ${version}</p>
+        <p class="today-latest-meta">${routineSaved ? "Routine snapshot saved with this scan" : "No routine snapshot saved with this scan"}</p>
+      </div>
+      <button type="button" data-action="view-latest">View scan</button>
+    </article>`;
   }
 
   /* ---------------- Cloud-storage consent ---------------- */
@@ -767,6 +862,7 @@
     empty.hidden = saved.length > 0;
     if (!saved.length) {
       list.innerHTML = "";
+      renderTodayRoutine([]);
       return;
     }
     list.innerHTML = saved.map((row) => {
@@ -787,6 +883,37 @@
           <span class="saved-routine-open" data-action="open-routine">Open saved routine →</span>
         </article>`;
     }).join("");
+    renderTodayRoutine(saved);
+  }
+
+  function renderTodayRoutine(saved) {
+    const container = $("today-routine");
+    if (!container) return;
+    const savedRows = Array.isArray(saved) ? saved : [];
+    if (!savedRows.length) {
+      container.innerHTML = `<div class="today-empty">
+        <p class="muted">No saved routine yet. Complete a validated scan with cloud storage enabled and your routine snapshot will appear here.</p>
+        <a class="secondary-link" href="survey.html">Start a new analysis</a>
+      </div>`;
+      return;
+    }
+    const row = savedRows[0];
+    const routine = row.routine_snapshot || {};
+    const title = routine.programTitle || routine.title || "Saved routine";
+    const days = Array.isArray(routine.days) ? routine.days : [];
+    const dayCount = days.length;
+    const exerciseCount = days.reduce((total, day) => total + (Array.isArray(day?.exercises) ? day.exercises.length : 0), 0);
+    const focus = days[0]?.focus || "";
+    const version = row.measurement_version ? `v${esc(row.measurement_version)}` : "version unavailable";
+    container.innerHTML = `<article class="today-routine-card" data-routine-id="${esc(row.id)}" tabindex="0" role="button" aria-label="Open saved routine from ${esc(formatDate(row.created_at))}">
+      <div class="saved-routine-main">
+        <span class="saved-routine-kicker">Saved routine · ${esc(formatDate(row.created_at))}</span>
+        <h3>${esc(title)}</h3>
+        <p>${esc(String(dayCount))} day${dayCount === 1 ? "" : "s"} · ${esc(String(exerciseCount))} exercise${exerciseCount === 1 ? "" : "s"}${focus ? ` · ${esc(focus)}` : ""}</p>
+        <p class="saved-routine-meta">Stored with scan ${esc(String(row.client_scan_id || row.id).slice(0, 8))} · ${version}</p>
+      </div>
+      <span class="saved-routine-open" data-action="open-routine">Open saved routine →</span>
+    </article>`;
   }
 
   function handleRoutinesClick(event) {
