@@ -96,17 +96,48 @@
       font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap;
     }
     .meta-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #5b6a83; box-shadow: 0 0 0 3px rgba(91, 106, 131, 0.15); }
-    .meta-quality[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
-    .meta-quality[data-tone="good"]::before { background: var(--report-cyan); box-shadow: 0 0 8px var(--report-cyan); }
-    .meta-quality[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
-    .meta-quality[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
-    .meta-quality[data-tone="unavailable"] { color: #8b96aa; }
-    .meta-cloud[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
-    .meta-cloud[data-tone="good"]::before { background: var(--report-cyan); box-shadow: 0 0 8px var(--report-cyan); }
-    .meta-cloud[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
-    .meta-cloud[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
+    .meta-quality[data-tone="good"], .meta-cloud[data-tone="good"] { color: #9ff6ff; border-color: rgba(0, 229, 255, 0.4); background: rgba(0, 229, 255, 0.08); }
+    .meta-quality[data-tone="good"]::before, .meta-cloud[data-tone="good"]::before { background: var(--report-cyan); box-shadow: 0 0 8px var(--report-cyan); }
+    .meta-quality[data-tone="moderate"], .meta-cloud[data-tone="moderate"] { color: #ffd28a; border-color: rgba(255, 165, 0, 0.4); background: rgba(255, 165, 0, 0.08); }
+    .meta-quality[data-tone="moderate"]::before, .meta-cloud[data-tone="moderate"]::before { background: #ffa500; box-shadow: 0 0 8px #ffa500; }
+    .meta-quality[data-tone="unavailable"], .meta-cloud[data-tone="unavailable"] { color: #8b96aa; }
     button.meta-chip { cursor: pointer; font: inherit; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; }
     button.meta-chip::before { display: none; }
+
+    .harmony-summary { display: grid; gap: 18px; }
+    .harmony-grid { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+    .harmony-overall-card {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      padding: 24px 20px; text-align: center;
+      background:
+        radial-gradient(circle at 50% 30%, rgba(0, 229, 255, 0.12), transparent 60%),
+        var(--report-raised);
+    }
+    .harmony-ring { position: relative; width: clamp(130px, 16vw, 160px); aspect-ratio: 1; flex: none; }
+    .harmony-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+    .harmony-ring-track { fill: none; stroke: #202b40; stroke-width: 8; }
+    .harmony-ring-progress {
+      fill: none; stroke: url(#harmony-ring-gradient); stroke-width: 8; stroke-linecap: round;
+      stroke-dasharray: 326.73; stroke-dashoffset: 326.73;
+      transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 0.61, 0.36, 1);
+      filter: drop-shadow(0 0 8px rgba(184, 41, 255, 0.45));
+    }
+    .harmony-ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 10px; }
+    .harmony-ring-value { color: #fff; font-size: clamp(1.3rem, 3vw, 1.8rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .harmony-ring-caption { display: block; margin-top: 4px; color: var(--report-muted); font-size: 0.58rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.3; }
+    .harmony-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .harmony-card {
+      display: flex; flex-direction: column; gap: 8px; padding: 18px 20px;
+      border: 1px solid var(--report-line); border-radius: 16px; background: var(--report-panel);
+      min-width: 0;
+    }
+    .harmony-label { color: var(--report-muted); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+    .harmony-value { color: #fff; font-size: 1.2rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+    .harmony-value-cyan { color: #7ff3ff; }
+    .harmony-value-purple { color: #d9b8ff; }
+    .harmony-card-note { margin: 0; color: #8b98ae; font-size: 0.72rem; line-height: 1.45; }
+    .harmony-raw-note { grid-column: 1 / -1; margin: 0; color: var(--report-muted); font-size: 0.78rem; }
+    .harmony-raw-note strong { color: #fff; }
 
     .consistency-card {
       position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr);
@@ -129,9 +160,10 @@
       transition: stroke-dashoffset 1.1s cubic-bezier(0.22, 0.61, 0.36, 1);
       filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.45));
     }
-    .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-    .ring-value { color: #fff; font-size: clamp(1.05rem, 2.6vw, 1.45rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; text-align: center; padding: 0 8px; }
-    .ring-caption { display: block; margin-top: 6px; color: var(--report-muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+    .ring-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 0 12px; }
+    .ring-value { color: #fff; font-size: clamp(1.25rem, 2.8vw, 1.7rem); font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+    .ring-level { display: block; margin-top: 3px; color: #9ff6ff; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; }
+    .ring-caption { display: block; margin-top: 6px; color: var(--report-muted); font-size: 0.58rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; }
     .consistency-copy { min-width: 0; }
     .consistency-eyebrow { margin: 0 0 10px; color: var(--report-cyan); font-size: 0.68rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
     .consistency-title { margin: 0 0 10px; color: #fff; font-size: clamp(1.35rem, 2.6vw, 1.9rem); line-height: 1.2; }
@@ -140,6 +172,9 @@
     .consistency-card[data-tone="moderate"] .consistency-eyebrow { color: #ffc46b; }
     .consistency-card[data-tone="variable"] .consistency-eyebrow { color: #ff8f6b; }
     .consistency-card[data-tone="unavailable"] .consistency-eyebrow { color: #8b96aa; }
+    .retake-scan { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 10px 16px; border-radius: 10px; color: #061018; background: linear-gradient(90deg, var(--report-cyan), var(--report-purple)); font-size: 0.8rem; font-weight: 800; text-decoration: none; }
+    .retake-scan:hover, .retake-scan:focus-visible { filter: saturate(1.08); }
+    .retake-scan:focus-visible { outline: 2px solid rgba(0, 229, 255, 0.6); outline-offset: 3px; }
 
     .band-legend { max-width: 520px; }
     .band-bar { display: grid; grid-template-columns: repeat(3, 1fr); height: 8px; border-radius: 999px; overflow: hidden; background: #1b2436; }
@@ -152,29 +187,27 @@
     .band-labels span:first-child { text-align: left; }
     .band-labels span:last-child { text-align: right; }
 
-    .scan-summary-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-    .summary-tile { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 1px solid var(--report-line); border-radius: 16px; background: var(--report-panel); }
-    .summary-label { display: block; color: var(--report-muted); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
-    .summary-value { margin-top: auto; color: #fff; font-size: 1.25rem; font-weight: 700; }
-
     .metrics-section { display: grid; gap: 18px; }
     .section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
     .section-title { margin: 0; color: #fff; font-size: clamp(1.25rem, 2.2vw, 1.6rem); }
-    .section-subtitle { margin: 8px 0 0; color: var(--report-muted); font-size: 0.86rem; line-height: 1.5; max-width: 62ch; }
+    .section-subtitle { margin: 8px 0 0; color: var(--report-muted); font-size: 0.86rem; line-height: 1.5; max-width: 68ch; }
     .section-insight { margin: 0; color: #9ff6ff; font-size: 0.8rem; max-width: 34ch; text-align: right; line-height: 1.5; }
     .metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
     .metric-card {
-      display: flex; flex-direction: column; gap: 12px; padding: 20px;
+      display: flex; flex-direction: column; gap: 10px; padding: 20px;
       border: 1px solid var(--report-line); border-radius: 18px; background: var(--report-raised);
       box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
       transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+      min-width: 0;
     }
     .metric-card:hover { transform: translateY(-3px); border-color: rgba(0, 229, 255, 0.35); box-shadow: 0 22px 50px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(0, 229, 255, 0.08); }
     .metric-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .metric-name { margin: 0; color: #e9eefb; font-size: 0.95rem; font-weight: 700; }
-    .metric-value { margin: 0; color: #fff; font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+    .metric-score-label { color: var(--report-muted); font-size: 0.62rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+    .metric-value { margin: 0; color: #fff; font-size: 1.7rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
     .metric-bar { height: 6px; border-radius: 999px; background: #202b40; overflow: hidden; }
     .metric-fill { display: block; width: 0; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--report-cyan), var(--report-purple)); transition: width 1s ease; }
+    .metric-raw { margin: 0; color: #c6d2e6; font-size: 0.78rem; font-weight: 600; line-height: 1.45; }
     .metric-desc { margin: 0; color: var(--report-muted); font-size: 0.78rem; line-height: 1.55; }
 
     .badge, .metric-badge {
@@ -182,11 +215,11 @@
       border-radius: 999px; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.04em;
       white-space: nowrap; text-transform: uppercase;
     }
-    .badge.high { color: #7ff3ff; border-color: rgba(0, 229, 255, 0.45); background: rgba(0, 229, 255, 0.12); }
+    .badge.excellent, .badge.high { color: #7ff3ff; border-color: rgba(0, 229, 255, 0.45); background: rgba(0, 229, 255, 0.12); }
     .badge.good { color: #c9b3ff; border-color: rgba(184, 41, 255, 0.45); background: rgba(184, 41, 255, 0.12); }
-    .badge.moderate { color: #ffd28a; border-color: rgba(255, 165, 0, 0.45); background: rgba(255, 165, 0, 0.12); }
-    .badge.variable { color: #ffab95; border-color: rgba(255, 90, 60, 0.45); background: rgba(255, 90, 60, 0.12); }
-    .badge.not-available { color: #9aa6ba; border-color: #33405a; background: rgba(255, 255, 255, 0.04); }
+    .badge.fair, .badge.moderate { color: #ffd28a; border-color: rgba(255, 165, 0, 0.45); background: rgba(255, 165, 0, 0.12); }
+    .badge.needs-work, .badge.variable { color: #ffab95; border-color: rgba(255, 90, 60, 0.45); background: rgba(255, 90, 60, 0.12); }
+    .badge.not-available, .badge.unavailable { color: #9aa6ba; border-color: #33405a; background: rgba(255, 255, 255, 0.04); }
 
     .glossary { border: 1px solid var(--report-line); border-radius: 18px; background: rgba(18, 24, 38, 0.6); overflow: hidden; }
     .glossary[open] { background: var(--report-panel); }
@@ -205,13 +238,15 @@
     .report .program-panel > .program-head { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
     .report .program-head .countdown-box { text-align: right; }
 
+    .routine-block { display: grid; gap: 18px; }
+    .routine-save-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
     .routine-section { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 34px; padding-top: 34px; border-top: 1px solid var(--report-line); }
     .visualizer-container { position: sticky; top: 20px; height: max-content; padding: 22px; border-radius: 14px; background: var(--report-panel); text-align: center; }
     .visualizer-container p { color: var(--report-muted); font-size: 0.75rem; line-height: 1.5; }
 
     @media (max-width: 900px) {
       .metrics-grid, .glossary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .scan-summary-strip { grid-template-columns: repeat(2, 1fr); }
+      .harmony-grid { grid-template-columns: 1fr; }
       .consistency-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
       .consistency-copy { text-align: center; }
       .band-legend { margin: 0 auto; }
@@ -226,8 +261,10 @@
     @media (max-width: 640px) {
       .report-header { flex-direction: column; align-items: flex-start; }
       .report-meta { justify-content: flex-start; }
-      .metrics-grid, .glossary-grid, .scan-summary-strip { grid-template-columns: 1fr; }
+      .metrics-grid, .glossary-grid { grid-template-columns: 1fr; }
+      .harmony-cards { grid-template-columns: 1fr; }
       .section-head { flex-direction: column; align-items: flex-start; }
+      .routine-save-controls { justify-content: flex-start; }
       .consistency-card { padding: 22px 18px; }
       .band-labels { font-size: 0.56rem; gap: 2px; }
       .band-labels span:first-child, .band-labels span:last-child { text-align: center; }
@@ -236,7 +273,7 @@
       .glossary-note { padding: 0 16px 18px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .ring-progress, .metric-fill, .metric-card { transition: none; }
+      .ring-progress, .harmony-ring-progress, .metric-fill, .metric-card { transition: none; }
       .metric-card:hover { transform: none; }
     }
   </style>
@@ -259,10 +296,59 @@
             <div class="report-meta">
               <span class="meta-chip" id="report-scan-date">Scan date unavailable</span>
               <span class="meta-chip meta-quality" id="report-scan-quality" data-tone="unavailable">No validated scan</span>
+              <span class="meta-chip" id="report-scan-version">Measurement version unavailable</span>
               <span class="meta-chip meta-cloud" id="cloud-save-status" data-tone="unavailable" role="status" aria-live="polite">Saved locally — cloud storage not enabled</span>
               <button class="meta-chip meta-cloud" id="retry-cloud-save" type="button" hidden>Retry cloud save</button>
             </div>
           </header>
+
+          <section class="harmony-summary" aria-labelledby="harmony-title">
+            <div class="section-head">
+              <div>
+                <h2 id="harmony-title" class="section-title">Harmony Summary</h2>
+                <p class="section-subtitle">Balance scores are derived transparently from the same raw landmark deviations: balance score = 100 − (raw deviation % × 10), clamped to 0–100. Higher means paired landmarks were more level in this capture. These are not attractiveness or medical ratings.</p>
+              </div>
+            </div>
+            <div class="harmony-grid">
+              <article class="harmony-card harmony-overall-card">
+                <div class="harmony-ring" role="img" aria-label="Overall Facial Harmony Score">
+                  <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                    <defs>
+                      <linearGradient id="harmony-ring-gradient" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                        <stop offset="0%" stop-color="#00e5ff"></stop>
+                        <stop offset="100%" stop-color="#b829ff"></stop>
+                      </linearGradient>
+                    </defs>
+                    <circle class="harmony-ring-track" cx="60" cy="60" r="52"></circle>
+                    <circle id="harmony-overall-ring" class="harmony-ring-progress" cx="60" cy="60" r="52"></circle>
+                  </svg>
+                  <div class="harmony-ring-center">
+                    <span id="harmony-overall-score" class="harmony-ring-value">--</span>
+                    <span class="harmony-ring-caption">Facial Harmony Score</span>
+                  </div>
+                </div>
+                <p class="harmony-card-note" id="harmony-overall-note">Average of the available zone balance scores.</p>
+              </article>
+              <div class="harmony-cards">
+                <article class="harmony-card">
+                  <span class="harmony-label">Face Shape</span>
+                  <strong id="ui-face-shape" class="harmony-value">--</strong>
+                  <span id="harmony-face-shape-note" class="harmony-card-note">Heuristic tendency only; not a definitive face-shape category.</span>
+                </article>
+                <article class="harmony-card">
+                  <span class="harmony-label">Jawline Score</span>
+                  <strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">--</strong>
+                  <span id="harmony-jawline-note" class="harmony-card-note">Derived from the raw jaw landmark deviation.</span>
+                </article>
+                <article class="harmony-card">
+                  <span class="harmony-label">Asymmetry Score</span>
+                  <strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">--</strong>
+                  <span id="harmony-asymmetry-note" class="harmony-card-note">Derived from the stored asymmetry measurement.</span>
+                </article>
+                <p class="harmony-raw-note">Raw jaw-to-cheek ratio: <strong id="ui-jawline">--</strong></p>
+              </div>
+            </div>
+          </section>
 
           <section class="consistency-card" id="consistency-card" data-tone="unavailable" aria-labelledby="overall-verdict-text">
             <div class="consistency-ring" role="img" aria-label="Frontal capture repeatability indicator">
@@ -278,7 +364,8 @@
               </svg>
               <div class="ring-center">
                 <span id="overall-score-val" class="ring-value">--</span>
-                <span class="ring-caption">frontal repeatability</span>
+                <span id="overall-level" class="ring-level">Not available</span>
+                <span class="ring-caption">repeatability score</span>
               </div>
             </div>
             <div class="consistency-copy">
@@ -286,6 +373,7 @@
               <h2 id="overall-verdict-text" class="consistency-title">Checking repeatability&hellip;</h2>
               <p id="overall-verdict-desc" class="consistency-desc">Comparing the first and last frontal captures&hellip;</p>
               <p class="consistency-note">Compares landmark positions, head pose, and the jaw-to-cheek ratio between the first and last frontal captures of this same scan. It is within-session agreement, not long-term repeatability or scientific accuracy, and it is not a beauty or medical score.</p>
+              <a id="retake-scan-link" class="retake-scan" href="scan.html" hidden>Retake Scan for Higher Accuracy</a>
               <div class="band-legend" aria-label="Frontal repeatability levels">
                 <div class="band-bar" aria-hidden="true">
                   <span class="band-seg variable"></span><span class="band-seg moderate"></span><span class="band-seg good"></span>
@@ -297,56 +385,61 @@
             </div>
           </section>
 
-          <section class="scan-summary-strip" aria-label="Scan summary">
-            <div class="summary-tile"><span class="summary-label">Shape tendency</span><strong id="ui-face-shape" class="summary-value">--</strong></div>
-            <div class="summary-tile"><span class="summary-label">Jaw / lower face</span><strong id="ui-jawline-score" class="summary-value">--</strong></div>
-            <div class="summary-tile"><span class="summary-label">Median asymmetry</span><strong id="ui-asymmetry-score" class="summary-value">--</strong></div>
-            <div class="summary-tile"><span class="summary-label">Jaw-to-cheek ratio</span><strong id="ui-jawline" class="summary-value">--</strong></div>
-          </section>
-
           <section class="metrics-section" aria-labelledby="metrics-title">
             <div class="section-head">
               <div>
                 <h2 id="metrics-title" class="section-title">Facial metrics</h2>
-                <p class="section-subtitle">Raw left-right landmark deviations from your frontal captures, shown as a percentage of cheek width. Smaller means the paired landmarks were more level in this capture. These are not attractiveness or medical scores.</p>
+                <p class="section-subtitle">Each card shows a Balance Score derived from the raw left-right landmark deviation, with the raw deviation shown beneath. Balance score = 100 − (raw deviation % × 10), clamped to 0–100. Smaller raw deviation means paired landmarks were more level in this capture. These are not attractiveness or medical scores.</p>
               </div>
               <p id="ai-insight" class="section-insight" hidden></p>
             </div>
             <div class="metrics-grid">
               <article class="metric-card" data-zone="eyes">
                 <div class="metric-top"><h3 class="metric-name">Eye Level</h3><span class="metric-badge badge" id="badge-eyes">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-eyes">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-eyes"></span></div>
+                <p class="metric-raw" id="raw-eyes">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between corresponding eye landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="nose">
                 <div class="metric-top"><h3 class="metric-name">Nose Deviation</h3><span class="metric-badge badge" id="badge-nose">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-nose">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-nose"></span></div>
+                <p class="metric-raw" id="raw-nose">Raw deviation: Not available</p>
                 <p class="metric-desc">Horizontal offset of the nose landmark from the estimated facial midline, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="mouth">
                 <div class="metric-top"><h3 class="metric-name">Mouth Parity</h3><span class="metric-badge badge" id="badge-mouth">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-mouth">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-mouth"></span></div>
+                <p class="metric-raw" id="raw-mouth">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between the mouth corners, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="jaw">
                 <div class="metric-top"><h3 class="metric-name">Jaw Landmark Deviation</h3><span class="metric-badge badge" id="badge-jaw">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-jaw">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-jaw"></span></div>
+                <p class="metric-raw" id="raw-jaw">Raw deviation: Not available</p>
                 <p class="metric-desc">Difference between the left and right jaw-edge distances to the cheek edges, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="brows">
                 <div class="metric-top"><h3 class="metric-name">Brow Alignment</h3><span class="metric-badge badge" id="badge-brows">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-brows">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-brows"></span></div>
+                <p class="metric-raw" id="raw-brows">Raw deviation: Not available</p>
                 <p class="metric-desc">Vertical difference between corresponding brow landmarks, divided by cheek width.</p>
               </article>
               <article class="metric-card" data-zone="cheeks">
                 <div class="metric-top"><h3 class="metric-name">Cheek Landmark Deviation</h3><span class="metric-badge badge" id="badge-cheeks">Not available</span></div>
+                <span class="metric-score-label">Balance Score</span>
                 <p class="metric-value" id="val-cheeks">Not available</p>
                 <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-cheeks"></span></div>
+                <p class="metric-raw" id="raw-cheeks">Raw deviation: Not available</p>
                 <p class="metric-desc">Difference between the left and right cheek-edge distances to the nose landmark, divided by cheek width.</p>
               </article>
             </div>
@@ -365,7 +458,7 @@
               <div class="glossary-card"><span class="glossary-term">Brow Alignment</span><p>Vertical difference between corresponding brow landmarks.</p></div>
               <div class="glossary-card"><span class="glossary-term">Cheek Landmark Deviation</span><p>Difference between the left and right cheek-edge distances to the nose landmark.</p></div>
             </div>
-            <p class="glossary-note">All values are raw geometric landmark differences from the frontal captures, expressed as a percentage of cheek width. Smaller means the paired landmarks were more level in this capture. They are not attractiveness, beauty, facial-symmetry, or medical scores.</p>
+            <p class="glossary-note">All values are raw geometric landmark differences from the frontal captures, expressed as a percentage of cheek width. Balance Scores are a transparent presentation of those same deviations, not attractiveness, beauty, facial-symmetry, or medical scores.</p>
           </details>
 
           <div class="program-panel">
@@ -382,7 +475,22 @@
             <p id="reminder-status" class="ai-summary" hidden></p>
           </div>
         </section>
-<div class="routine-section"><div class="visualizer-container"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/><path id="forehead" d="M27 27 Q50 18 73 27"/><path id="neck" d="M32 105 L32 118 M68 105 L68 118"/></svg><p>Hover over exercises to see targeted zones.</p></div><div class="routine-content-wrapper" style="flex-grow:1;"><div id="day-tabs" style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;"></div><div id="exercise-container"></div></div></div>
+        <section class="routine-block" aria-labelledby="routine-title">
+          <div class="section-head">
+            <div>
+              <h2 id="routine-title" class="section-title">Your routine</h2>
+              <p class="section-subtitle">A personalized plan based on your survey answers and validated scan measurements.</p>
+            </div>
+            <div class="routine-save-controls">
+              <span class="meta-chip meta-cloud" id="routine-save-status" data-tone="unavailable" role="status" aria-live="polite">Routine not saved to cloud yet</span>
+              <button class="meta-chip meta-cloud" id="retry-routine-save" type="button" hidden>Retry routine save</button>
+            </div>
+          </div>
+          <div class="routine-section">
+            <div class="visualizer-container"><svg id="face-visualizer" viewBox="0 0 100 120" class="face-svg"><path id="outline" d="M50 10 C20 10,10 40,10 60 C10 90,30 110,50 110 C70 110,90 90,90 60 C90 40,80 10,50 10 Z"/><path id="jaw" d="M10 60 C10 90,30 110,50 110 C70 110,90 90,90 60"/><path id="cheek" d="M20 50 Q35 65 45 50 M80 50 Q65 65 55 50"/><path id="eye" d="M25 40 Q35 35 45 40 M75 40 Q65 35 55 40"/><path id="forehead" d="M27 27 Q50 18 73 27"/><path id="neck" d="M32 105 L32 118 M68 105 L68 118"/></svg><p>Hover over exercises to see targeted zones.</p></div>
+            <div class="routine-content-wrapper" style="flex-grow:1;min-width:0;"><div id="day-tabs" style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;"></div><div id="exercise-container"></div></div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
@@ -544,6 +652,11 @@
       const ringValue = document.getElementById("overall-score-val");
       if (ringValue) delete ringValue.dataset.value;
       if (typeof renderAnalysisScorecard === "function") renderAnalysisScorecard();
+      // Persist the generated routine snapshot for signed-in users with cloud
+      // storage consent. Display does not wait for Supabase acknowledgement.
+      if (typeof persistRoutineForCurrentScan === "function") {
+        persistRoutineForCurrentScan(routine, data).catch((error) => console.warn("[Routine] Could not save the routine snapshot.", error));
+      }
     });
   </script>
 </body>

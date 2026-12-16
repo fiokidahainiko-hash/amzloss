@@ -17,6 +17,7 @@
 
 const SCAN_SCHEMA_VERSION = "1.0.0";
 const PENDING_KEY = "debloatPendingScanSaves";
+const ROUTINE_PENDING_KEY = "debloatPendingRoutineSaves";
 
 const REMOVED_KEYS = new Set([
   "landmarks",
@@ -276,6 +277,136 @@ async function syncPending({ client, storage }) {
   return { synced, failed, remaining: remaining.length, foreign };
 }
 
+/*
+ * Routine snapshots are saved onto the same owner-scoped scan row that already
+ * stores `routine_snapshot jsonb`. A routine is only reported as saved after
+ * Supabase confirms the updated row id and scan id.
+ */
+function readPendingRoutines(storage) {
+  try {
+    const value = JSON.parse(storage?.getItem(ROUTINE_PENDING_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch (error) {
+    return [];
+  }
+}
+
+function writePendingRoutines(storage, list) {
+  try {
+    storage?.setItem(ROUTINE_PENDING_KEY, JSON.stringify(list));
+  } catch (error) {
+    console.warn("[ScanStore] Could not write the pending-routine queue.", error);
+  }
+}
+
+function clearPendingRoutineFor(storage, userId, scanId) {
+  if (!storage || !userId || !scanId) return;
+  const list = readPendingRoutines(storage);
+  const remaining = list.filter((entry) => !(entry.scanId === scanId && entry.userId === userId));
+  if (remaining.length !== list.length) writePendingRoutines(storage, remaining);
+}
+
+function queuePendingRoutine(storage, { scanId, routineSnapshot, userId, lastError = null }) {
+  if (!scanId || !routineSnapshot || !userId) return readPendingRoutines(storage);
+  const sanitized = sanitizeForCloud(routineSnapshot);
+  if (!sanitized) return readPendingRoutines(storage);
+  const list = readPendingRoutines(storage);
+  const existing = list.find((entry) => entry.scanId === String(scanId) && entry.userId === userId) || null;
+  const remaining = list.filter((entry) => !(entry.scanId === String(scanId) && entry.userId === userId));
+  remaining.push({
+    scanId: String(scanId),
+    userId,
+    queuedAt: existing?.queuedAt || new Date().toISOString(),
+    attempts: Number(existing?.attempts) || 0,
+    lastError: lastError || existing?.lastError || null,
+    lastAttemptAt: new Date().toISOString(),
+    routineSnapshot: sanitized
+  });
+  writePendingRoutines(storage, remaining);
+  return remaining;
+}
+
+function pendingRoutinesForUser(storage, userId) {
+  if (!userId) return [];
+  return readPendingRoutines(storage).filter((entry) => entry.userId === userId);
+}
+
+async function confirmRoutineUpdate(client, userId, scanId, routineSnapshot) {
+  const { data, error } = await client
+    .from("scan_sessions")
+    .update({ routine_snapshot: routineSnapshot })
+    .eq("user_id", userId)
+    .eq("client_scan_id", String(scanId))
+    .select("id, client_scan_id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.id || data?.client_scan_id !== String(scanId)) {
+    throw new Error("The saved scan row could not be confirmed for this routine.");
+  }
+  return data;
+}
+
+async function saveRoutineSnapshot({ client, scanId, routineSnapshot, storage = null }) {
+  const user = await currentUser(client);
+  if (!user) return { status: "unauthenticated", scanId: scanId ? String(scanId) : null };
+  if (!scanId || !routineSnapshot) {
+    return { status: "invalid", scanId: scanId ? String(scanId) : null, error: "routine-missing" };
+  }
+  const sanitized = sanitizeForCloud(routineSnapshot);
+  if (!sanitized) {
+    return { status: "invalid", scanId: String(scanId), error: "routine-missing" };
+  }
+  try {
+    const row = await confirmRoutineUpdate(client, user.id, scanId, sanitized);
+    clearPendingRoutineFor(storage, user.id, String(scanId));
+    return { status: "saved", id: row.id, clientScanId: String(scanId) };
+  } catch (error) {
+    const message = String(error?.message || error);
+    if (storage) {
+      queuePendingRoutine(storage, {
+        scanId,
+        routineSnapshot: sanitized,
+        userId: user.id,
+        lastError: message
+      });
+    }
+    return { status: "pending", scanId: String(scanId), error: message };
+  }
+}
+
+async function syncPendingRoutines({ client, storage }) {
+  const list = readPendingRoutines(storage);
+  if (!list.length) return { synced: 0, remaining: 0 };
+  const user = await currentUser(client);
+  if (!user) return { synced: 0, remaining: list.length, unauthenticated: true };
+  let synced = 0;
+  let failed = 0;
+  let foreign = 0;
+  const remaining = [];
+  for (const entry of list) {
+    if (!entry.userId || entry.userId !== user.id) {
+      foreign += 1;
+      remaining.push(entry);
+      continue;
+    }
+    try {
+      if (!entry.scanId || !entry.routineSnapshot) throw new Error("Queued routine is incomplete.");
+      await confirmRoutineUpdate(client, user.id, entry.scanId, sanitizeForCloud(entry.routineSnapshot));
+      synced += 1;
+    } catch (error) {
+      failed += 1;
+      remaining.push({
+        ...entry,
+        attempts: (Number(entry.attempts) || 0) + 1,
+        lastAttemptAt: new Date().toISOString(),
+        lastError: String(error?.message || error)
+      });
+    }
+  }
+  writePendingRoutines(storage, remaining);
+  return { synced, failed, remaining: remaining.length, foreign };
+}
+
 async function listScans(client) {
   if (!client) return { ok: false, scans: [], error: "no-client" };
   try {
@@ -424,5 +555,5 @@ async function deleteOwnAccount(client) {
   }
 }
 
-window.DebloatScanStore = { SCAN_SCHEMA_VERSION, PENDING_KEY, sanitizeForCloud, buildScanRow, readPending, queuePending, pendingForUser, saveScan, syncPending, listScans, loadProfile, loadScan, deleteScan, historyStats, exportPayload, analyzeLocalImport, importLocalScan, mapForComparison, deleteOwnAccount };
+window.DebloatScanStore = { SCAN_SCHEMA_VERSION, PENDING_KEY, ROUTINE_PENDING_KEY, sanitizeForCloud, buildScanRow, readPending, queuePending, saveScan, pendingForUser, syncPending, readPendingRoutines, queuePendingRoutine, pendingRoutinesForUser, saveRoutineSnapshot, syncPendingRoutines, listScans, loadProfile, loadScan, deleteScan, historyStats, exportPayload, analyzeLocalImport, importLocalScan, mapForComparison, deleteOwnAccount };
 })();

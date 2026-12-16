@@ -170,31 +170,91 @@ function exerciseCardHtml(rawExercise, library) {
     ${exercise.startingPosition ? `<p style="color:#a0abc0;margin:10px 0 0;font-size:.85rem;"><strong style="color:#fff;">Start:</strong> ${escapeHtml(exercise.startingPosition)}</p>` : ""}
     ${exercise.breathing ? `<p style="color:#a0abc0;margin:6px 0 0;font-size:.85rem;"><strong style="color:#fff;">Breathing:</strong> ${escapeHtml(exercise.breathing)}</p>` : ""}
     ${exercise.safety ? `<p style="color:#ffb4b4;margin:6px 0 0;font-size:.85rem;"><strong>Stop if:</strong> ${escapeHtml(exercise.safety)}</p>` : ""}
-    <p style="color:#7f8ca3;margin:10px 0 0;font-size:.74rem;">${escapeHtml(exercise.evidence || "general self-care")} ? difficulty: ${escapeHtml(exercise.difficulty || "gentle")} ? ${escapeHtml(exercise.reviewStatus || "awaiting qualified review")}</p>
+    <p style="color:#7f8ca3;margin:10px 0 0;font-size:.74rem;">${escapeHtml(exercise.evidence || "general self-care")} · difficulty: ${escapeHtml(exercise.difficulty || "gentle")} · ${escapeHtml(exercise.reviewStatus || "awaiting qualified review")}</p>
   </article>`;
 }
 
-function renderRoutine(routine) {
-  const tabsContainer = document.getElementById("day-tabs");
-  const exerciseContainer = document.getElementById("exercise-container");
-  if (!tabsContainer || !exerciseContainer) return;
-  const daysData = Array.isArray(routine?.days) ? routine.days.filter((day) => Array.isArray(day?.exercises) && day.exercises.length) : [];
-  tabsContainer.innerHTML = "";
+function routineDays(routine) {
+  return Array.isArray(routine?.days)
+    ? routine.days.filter((day) => Array.isArray(day?.exercises) && day.exercises.length)
+    : [];
+}
+
+function routineLibrary() {
+  return new Map((window.DebloatExerciseEngine?.EXERCISE_LIBRARY || []).map((exercise) => [exercise.id, exercise]));
+}
+
+function routineTabsHtml(daysData) {
+  return daysData.map((day, index) => `<button class="day-tab ${index === 0 ? "active" : ""}" type="button" data-day-index="${index}">Day ${escapeHtml(day.dayNumber || index + 1)}</button>`).join("");
+}
+
+function routineDayHtml(routine, daysData, selectedIndex, library) {
+  const day = daysData[selectedIndex];
+  if (!day) return "";
+  const cards = (day.exercises || []).map((exercise) => exerciseCardHtml(exercise, library)).join("");
+  const reasons = routine.selectedReason ? `<p style="color:#a0abc0;margin:0 0 8px;font-size:.9rem;">${escapeHtml(routine.selectedReason)}</p>` : "";
+  const safety = Array.isArray(routine.safetyNotes) && routine.safetyNotes.length
+    ? `<p style="color:#ffb4b4;margin:0 0 8px;font-size:.85rem;">${routine.safetyNotes.map(escapeHtml).join(" ")}</p>` : "";
+  const evidence = routine.evidenceNote ? `<p style="color:#7f8ca3;margin:0 0 18px;font-size:.78rem;">${escapeHtml(routine.evidenceNote)}</p>` : "";
+  return `<h2 style="color:#00e5ff;margin-bottom:5px;">Day ${escapeHtml(day.dayNumber || selectedIndex + 1)}: ${escapeHtml(day.focus || "Your guided practice")}</h2>
+    <p style="color:#a0abc0;margin:0 0 14px;">${escapeHtml(day.duration || "A short, gentle session")} · ${(day.exercises || []).length} exercise(s)</p>
+    ${reasons}${safety}${evidence}
+    <button type="button" class="primary-button" data-start-day="${selectedIndex}" style="margin-bottom:20px;">Start this routine →</button>
+    <div class="exercise-list" style="display:flex;flex-direction:column;gap:15px;">${cards}</div>`;
+}
+
+function routineSectionHtml(routine) {
+  const daysData = routineDays(routine);
   if (!daysData.length) {
-    exerciseContainer.innerHTML = `<p style="color:#a0abc0;">No routine is available yet. Complete the survey and a validated scan to generate one.</p>`;
-    return;
+    return {
+      daysData,
+      tabsHtml: "",
+      dayHtml: `<p style="color:#a0abc0;">No routine is available yet. Complete the survey and a validated scan to generate one.</p>`
+    };
   }
-  const library = new Map((window.DebloatExerciseEngine?.EXERCISE_LIBRARY || []).map((exercise) => [exercise.id, exercise]));
-  daysData.forEach((day, index) => {
-    const tab = document.createElement("button");
-    tab.className = `day-tab ${index === 0 ? "active" : ""}`;
-    tab.type = "button";
-    tab.textContent = `Day ${day.dayNumber || index + 1}`;
-    tab.onclick = () => showDay(index);
-    tabsContainer.appendChild(tab);
-  });
+  return {
+    daysData,
+    tabsHtml: routineTabsHtml(daysData),
+    dayHtml: routineDayHtml(routine, daysData, 0, routineLibrary())
+  };
+}
+
+function scopedElement(root, id) {
+  if (root && root !== document && typeof root.querySelector === "function") {
+    const found = root.querySelector(`#${id}`);
+    if (found) return found;
+  }
+  return document.getElementById(id);
+}
+
+function bindRoutineInteractions(routine, root = document) {
+  const daysData = routineDays(routine);
+  if (!daysData.length) return;
+  const tabsContainer = scopedElement(root, "day-tabs");
+  const exerciseContainer = scopedElement(root, "exercise-container");
+  if (!tabsContainer || !exerciseContainer) return;
+  const library = routineLibrary();
+  function showDay(selectedIndex) {
+    const tabs = typeof tabsContainer.querySelectorAll === "function"
+      ? tabsContainer.querySelectorAll(".day-tab")
+      : [];
+    Array.from(tabs || []).forEach((tab, index) => {
+      if (tab?.classList) tab.classList.toggle("active", index === selectedIndex);
+    });
+    exerciseContainer.innerHTML = routineDayHtml(routine, daysData, selectedIndex, library);
+  }
+  tabsContainer.onclick = (event) => {
+    const button = event.target && typeof event.target.closest === "function"
+      ? event.target.closest("[data-day-index]")
+      : null;
+    if (!button) return;
+    const index = Number(button.dataset.dayIndex);
+    if (Number.isInteger(index) && daysData[index]) showDay(index);
+  };
   exerciseContainer.onclick = (event) => {
-    const button = event.target.closest("[data-start-day]");
+    const button = event.target && typeof event.target.closest === "function"
+      ? event.target.closest("[data-start-day]")
+      : null;
     if (!button) return;
     const day = daysData[Number(button.dataset.startDay)];
     if (!day) return;
@@ -206,26 +266,93 @@ function renderRoutine(routine) {
     }
     window.location.href = "exercise.html";
   };
-  function showDay(selectedIndex) {
-    document.querySelectorAll(".day-tab").forEach((tab, index) => tab.classList.toggle("active", index === selectedIndex));
-    const day = daysData[selectedIndex];
-    const cards = (day.exercises || []).map((exercise) => exerciseCardHtml(exercise, library)).join("");
-    const reasons = routine.selectedReason ? `<p style="color:#a0abc0;margin:0 0 8px;font-size:.9rem;">${escapeHtml(routine.selectedReason)}</p>` : "";
-    const safety = Array.isArray(routine.safetyNotes) && routine.safetyNotes.length
-      ? `<p style="color:#ffb4b4;margin:0 0 8px;font-size:.85rem;">${routine.safetyNotes.map(escapeHtml).join(" ")}</p>` : "";
-    const evidence = routine.evidenceNote ? `<p style="color:#7f8ca3;margin:0 0 18px;font-size:.78rem;">${escapeHtml(routine.evidenceNote)}</p>` : "";
-    exerciseContainer.innerHTML = `<h2 style="color:#00e5ff;margin-bottom:5px;">Day ${day.dayNumber || selectedIndex + 1}: ${escapeHtml(day.focus || "Your guided practice")}</h2>
-      <p style="color:#a0abc0;margin:0 0 14px;">${escapeHtml(day.duration || "A short, gentle session")} ? ${(day.exercises || []).length} exercise(s)</p>
-      ${reasons}${safety}${evidence}
-      <button type="button" class="primary-button" data-start-day="${selectedIndex}" style="margin-bottom:20px;">Start this routine ?</button>
-      <div class="exercise-list" style="display:flex;flex-direction:column;gap:15px;">${cards}</div>`;
-  }
-  showDay(0);
+}
+
+function renderRoutine(routine, options = {}) {
+  const root = options.root || document;
+  const tabsContainer = scopedElement(root, "day-tabs");
+  const exerciseContainer = scopedElement(root, "exercise-container");
+  if (!tabsContainer || !exerciseContainer) return;
+  const markup = routineSectionHtml(routine);
+  tabsContainer.innerHTML = markup.tabsHtml;
+  exerciseContainer.innerHTML = markup.dayHtml;
+  if (markup.daysData.length) bindRoutineInteractions(routine, root);
 }
 
 /*
- * The ring shows a qualitative repeatability level derived from the initial
- * and final frontal captures. It never displays an averaged zone score.
+ * Balance scores are derived transparently from the same raw left-right zone
+ * deviations (percent of cheek width). The underlying deviation calculations
+ * are unchanged; lower raw deviation maps to a higher balance score.
+ */
+const BALANCE_SCORE_FORMULA_NOTE = "Balance score = 100 - (raw deviation % × 10), clamped to 0-100. It is derived from the same raw landmark deviation, not attractiveness or a medical measure.";
+const DEFAULT_REPEATABILITY_THRESHOLDS = {
+  frontalConsistencyLandmark: 0.022,
+  frontalConsistencyPose: 4.5,
+  frontalConsistencyRatio: 0.06
+};
+
+function balanceScoreFromDeviation(rawPercent) {
+  if (rawPercent === null || rawPercent === undefined) return null;
+  const value = Number(rawPercent);
+  if (!Number.isFinite(value)) return null;
+  return Math.round(Math.max(0, Math.min(100, 100 - value * 10)));
+}
+
+function balanceBadgeLabel(score) {
+  if (score === null || score === undefined) return "Not available";
+  if (score >= 90) return "Excellent";
+  if (score >= 75) return "Good";
+  if (score >= 50) return "Fair";
+  return "Needs Work";
+}
+
+function balanceBadgeClass(score) {
+  if (score === null || score === undefined) return "not-available";
+  if (score >= 90) return "excellent";
+  if (score >= 75) return "good";
+  if (score >= 50) return "fair";
+  return "needs-work";
+}
+
+function normalizeRepeatabilityLevel(repeatability) {
+  if (!repeatability || repeatability.available === false) return "unavailable";
+  if (repeatability.level === "repeatable" || repeatability.level === "moderate" || repeatability.level === "variable") {
+    return repeatability.level;
+  }
+  const label = String(repeatability.label || "").toLowerCase();
+  if (label.includes("moderate")) return "moderate";
+  if (label.includes("variable")) return "variable";
+  if (label.includes("repeatable") && !label.includes("not")) return "repeatable";
+  if (repeatability.level === "good" || repeatability.level === "high") return "repeatable";
+  return "unavailable";
+}
+
+function repeatabilityAgreementScore(repeatability) {
+  if (!repeatability || repeatability.available === false) return null;
+  let severity = Number(repeatability.severity);
+  if (!Number.isFinite(severity) || severity <= 0) {
+    const storedThresholds = repeatability.thresholds && typeof repeatability.thresholds === "object"
+      ? repeatability.thresholds
+      : {};
+    const landmarkLimit = Number(storedThresholds.frontalConsistencyLandmark ?? storedThresholds.landmarkDeviation ?? DEFAULT_REPEATABILITY_THRESHOLDS.frontalConsistencyLandmark);
+    const poseLimit = Number(storedThresholds.frontalConsistencyPose ?? storedThresholds.poseDeviation ?? DEFAULT_REPEATABILITY_THRESHOLDS.frontalConsistencyPose);
+    const ratioLimit = Number(storedThresholds.frontalConsistencyRatio ?? storedThresholds.ratioDeviation ?? DEFAULT_REPEATABILITY_THRESHOLDS.frontalConsistencyRatio);
+    const landmark = Number(repeatability.landmarkDeviation);
+    const pose = Number(repeatability.poseDeviation);
+    const ratio = Number(repeatability.ratioDeviation);
+    const validLimits = landmarkLimit > 0 && poseLimit > 0 && ratioLimit > 0;
+    if (validLimits && Number.isFinite(landmark) && Number.isFinite(pose) && Number.isFinite(ratio)) {
+      severity = Math.max(landmark / landmarkLimit, pose / poseLimit, ratio / ratioLimit);
+    }
+  }
+  if (!Number.isFinite(severity) || severity <= 0) return null;
+  return Math.round(Math.max(0, Math.min(100, 100 / severity)));
+}
+
+/*
+ * The repeatability ring shows a numeric agreement score derived from the
+ * stored within-session severity ratio, alongside the honest qualitative
+ * level. It never displays an averaged zone score.
  */
 const REPEATABILITY_LABELS = {
   repeatable: "Repeatable",
@@ -240,39 +367,72 @@ const REPEATABILITY_PROGRESS = {
   unavailable: 0
 };
 
-function animateRepeatabilityRing(repeatability) {
+function animateHarmonyRing(score) {
+  const ring = document.getElementById("harmony-overall-ring");
+  if (!ring) return;
+  const circumference = 2 * Math.PI * 52;
+  const fraction = score === null || score === undefined
+    ? 0
+    : Math.max(0, Math.min(100, Number(score))) / 100;
+  const target = circumference * (1 - fraction);
+  ring.style.strokeDasharray = `${circumference}`;
+  const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion || typeof window.requestAnimationFrame !== "function") {
+    ring.style.strokeDashoffset = `${target}`;
+    return;
+  }
+  ring.style.strokeDashoffset = `${circumference}`;
+  window.requestAnimationFrame(() => { ring.style.strokeDashoffset = `${target}`; });
+}
+
+function animateRepeatabilityRing(repeatability, agreementScore) {
   const valueElement = document.getElementById("overall-score-val");
+  const levelElement = document.getElementById("overall-level");
   const ring = document.getElementById("overall-ring");
   if (!valueElement) return;
   const circumference = 2 * Math.PI * 52;
-  const level = repeatability?.available && REPEATABILITY_LABELS[repeatability.level]
-    ? repeatability.level
-    : "unavailable";
-  const marker = level;
+  const level = normalizeRepeatabilityLevel(repeatability);
+  const score = agreementScore === undefined ? repeatabilityAgreementScore(repeatability) : agreementScore;
+  const marker = `${level}:${score === null || score === undefined ? "" : score}`;
   const reducedMotion = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Wait until the report container is visible so the loading animation is seen.
   const content = document.getElementById("content");
   if (content && content.hidden) return;
-  if (valueElement.dataset.value === marker) return;
+  const scoreText = score === null || score === undefined ? "--" : `${score}%`;
+  if (valueElement.dataset.value === marker) {
+    valueElement.textContent = scoreText;
+    if (levelElement) levelElement.textContent = REPEATABILITY_LABELS[level];
+    return;
+  }
   valueElement.dataset.value = marker;
+  valueElement.textContent = scoreText;
+  if (levelElement) levelElement.textContent = REPEATABILITY_LABELS[level];
 
   const ringContainer = document.querySelector(".consistency-ring");
   if (ringContainer) {
-    ringContainer.setAttribute("aria-label", `Frontal capture repeatability: ${REPEATABILITY_LABELS[level]}`);
+    ringContainer.setAttribute(
+      "aria-label",
+      `Frontal capture repeatability: ${REPEATABILITY_LABELS[level]}${score === null || score === undefined ? "" : `, agreement score ${score}%`}`
+    );
   }
+
+  const fraction = score === null || score === undefined
+    ? REPEATABILITY_PROGRESS[level]
+    : Math.max(0, Math.min(100, Number(score))) / 100;
 
   const apply = () => {
     if (ring) {
       ring.style.strokeDasharray = `${circumference}`;
-      const offset = circumference * (1 - REPEATABILITY_PROGRESS[level]);
-      if (reducedMotion) {
+      const offset = circumference * (1 - fraction);
+      if (reducedMotion || score === null || score === undefined || typeof window.requestAnimationFrame !== "function") {
         ring.style.strokeDashoffset = `${offset}`;
       } else {
         ring.style.strokeDashoffset = `${circumference}`;
         window.requestAnimationFrame(() => { ring.style.strokeDashoffset = `${offset}`; });
       }
     }
-    valueElement.textContent = REPEATABILITY_LABELS[level];
+    valueElement.textContent = scoreText;
+    if (levelElement) levelElement.textContent = REPEATABILITY_LABELS[level];
   };
 
   // Let the report become visible before starting the loading animation.
@@ -281,40 +441,62 @@ function animateRepeatabilityRing(repeatability) {
 
 const EXPECTED_MEASUREMENT_VERSION = "3.1.0";
 
-function renderAnalysisScorecard() {
+function renderAnalysisScorecard(legacyInput = null, options = {}) {
   if (!document.getElementById("overall-score-val")) return;
 
-  let scanResults = {};
-  try {
-    scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
-  } catch (error) {
-    console.warn("[Results] Could not read scan results.", error);
+  const storedMode = options.mode === "stored";
+  let scanResults = options.scanResults || {};
+  if (!options.scanResults) {
+    try {
+      scanResults = JSON.parse(localStorage.getItem("scanResults") || "{}");
+    } catch (error) {
+      console.warn("[Results] Could not read scan results.", error);
+    }
   }
-
-  const measurementVersion = scanResults.measurementVersion ? String(scanResults.measurementVersion) : "";
+  const meta = options.meta && typeof options.meta === "object" ? options.meta : {};
+  const measurementVersion = String(meta.measurementVersion || scanResults.measurementVersion || "");
   const supportedFormat = measurementVersion === EXPECTED_MEASUREMENT_VERSION;
-  const hasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0 && supportedFormat;
+  const validationStatus = meta.validationStatus || scanResults.validationStatus;
+  const acceptedFrameCount = meta.acceptedFrameCount !== undefined && meta.acceptedFrameCount !== null
+    ? Number(meta.acceptedFrameCount)
+    : Number(scanResults.acceptedFrameCount);
+  const liveHasValidScan = scanResults.validationStatus === "valid" && Number(scanResults.acceptedFrameCount) > 0 && supportedFormat;
+  const storedAcceptedOk = (meta.acceptedFrameCount === undefined || meta.acceptedFrameCount === null)
+    && (scanResults.acceptedFrameCount === undefined || scanResults.acceptedFrameCount === null)
+    ? true
+    : Number.isFinite(acceptedFrameCount) && acceptedFrameCount > 0;
+  const storedHasValidScan = validationStatus === "valid" && storedAcceptedOk;
+  const hasValidScan = storedMode ? storedHasValidScan : liveHasValidScan;
+  const missingText = storedMode ? "Not available in this scan" : "Not available";
   const numberOrNull = (value) => (hasValidScan && value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
   const zones = ["eyes", "nose", "mouth", "jaw", "brows", "cheeks"];
   const zoneLabels = { eyes: "Eye level", nose: "Nose deviation", mouth: "Mouth parity", jaw: "Jaw landmarks", brows: "Brow alignment", cheeks: "Cheek landmarks" };
   const zonePercent = hasValidScan ? (scanResults.asymmetry?.zonePercent || {}) : {};
 
-  // Report header: scan date and validated-quality indicator.
+  // Report header: original scan date, measurement version and quality indicator.
   const dateElement = document.getElementById("report-scan-date");
   if (dateElement) {
-    const timestamp = scanResults.timestamp ? new Date(scanResults.timestamp) : null;
+    const timestampValue = scanResults.timestamp || meta.timestamp || null;
+    const timestamp = timestampValue ? new Date(timestampValue) : null;
     dateElement.textContent = timestamp && !Number.isNaN(timestamp.getTime())
       ? `Scan ${timestamp.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`
       : "Scan date unavailable";
   }
-  const repeatability = supportedFormat && hasValidScan ? (scanResults.repeatability || null) : null;
-  const repeatabilityLevel = repeatability?.available && REPEATABILITY_LABELS[repeatability.level]
-    ? repeatability.level
-    : "unavailable";
+  const versionElement = document.getElementById("report-scan-version");
+  if (versionElement) {
+    versionElement.textContent = measurementVersion
+      ? `Measurement v${measurementVersion}`
+      : (storedMode ? "Measurement version not available in this scan" : "Measurement version unavailable");
+  }
+  const repeatability = hasValidScan ? (scanResults.repeatability || meta.repeatability || null) : null;
+  const repeatabilityLevel = normalizeRepeatabilityLevel(repeatability);
+  const agreementScore = repeatabilityAgreementScore(repeatability);
   const qualityElement = document.getElementById("report-scan-quality");
   if (qualityElement) {
     if (!hasValidScan) {
-      qualityElement.textContent = scanResults.validationStatus === "valid" ? "Stored scan uses an older format" : "No validated scan";
+      qualityElement.textContent = storedMode
+        ? "Not available in this scan"
+        : (scanResults.validationStatus === "valid" ? "Stored scan uses an older format" : "No validated scan");
       qualityElement.dataset.tone = "unavailable";
     } else if (repeatabilityLevel === "unavailable") {
       qualityElement.textContent = "Validated \u00b7 repeatability unavailable";
@@ -326,48 +508,108 @@ function renderAnalysisScorecard() {
   }
 
   const faceShapeElement = document.getElementById("ui-face-shape");
+  const faceShapeNote = document.getElementById("harmony-face-shape-note");
+  const faceShapeValue = scanResults.faceShape
+    || scanResults.classification?.label
+    || meta.classification?.label
+    || meta.classification_confidence?.label
+    || null;
   if (faceShapeElement) {
-    if (!hasValidScan) {
-      faceShapeElement.textContent = "Not available";
+    if (!hasValidScan || !faceShapeValue) {
+      faceShapeElement.textContent = missingText;
     } else {
-      const confidence = scanResults.faceShapeConfidence === "low" ? " \u00b7 heuristic tendency" : "";
-      faceShapeElement.textContent = `${scanResults.faceShape || "Intermediate / not reliably classifiable"}${confidence}`;
+      const confidence = (scanResults.faceShapeConfidence || meta.classification?.confidence || meta.classification_confidence?.confidence) === "low"
+        ? " \u00b7 heuristic tendency"
+        : "";
+      faceShapeElement.textContent = `${faceShapeValue}${confidence}`;
     }
   }
-  const jawScoreElement = document.getElementById("ui-jawline-score");
-  const jawProportion = numberOrNull(scanResults.ratios?.jawToLowerFaceHeight);
-  if (jawScoreElement) jawScoreElement.textContent = jawProportion === null ? "Not available" : jawProportion.toFixed(2);
-  const asymmetryElement = document.getElementById("ui-asymmetry-score");
-  const medianAsymmetry = numberOrNull(scanResults.asymmetry?.medianPercent);
-  if (asymmetryElement) asymmetryElement.textContent = medianAsymmetry === null ? "Not available" : `${medianAsymmetry.toFixed(2)}% of cheek width`;
-  const jawlineElement = document.getElementById("ui-jawline");
-  const jawlineRatio = numberOrNull(scanResults.ratios?.jawToCheekWidth);
-  if (jawlineElement) jawlineElement.textContent = jawlineRatio === null ? "Not available" : jawlineRatio.toFixed(2);
+  if (faceShapeNote) {
+    faceShapeNote.textContent = hasValidScan && faceShapeValue
+      ? "Heuristic tendency only; not a definitive face-shape category."
+      : `${missingText}.`;
+  }
 
+  const zoneBalance = {};
   zones.forEach((zone) => {
     const value = numberOrNull(zonePercent[zone]);
+    const score = hasValidScan ? balanceScoreFromDeviation(value) : null;
+    zoneBalance[zone] = score;
     const bar = document.getElementById(`bar-${zone}`);
     const label = document.getElementById(`val-${zone}`);
     const badge = document.getElementById(`badge-${zone}`);
+    const raw = document.getElementById(`raw-${zone}`);
     if (bar) {
-      bar.style.width = value === null ? "0%" : `${Math.max(0, Math.min(100, value))}%`;
-      bar.title = "Bar length equals the raw left-right deviation as a percentage of cheek width. It is not a quality score.";
+      bar.style.width = score === null ? "0%" : `${Math.max(0, Math.min(100, score))}%`;
+      bar.title = "Bar length equals the balance score derived from the raw left-right deviation. It is not attractiveness or a medical measure.";
     }
-    if (label) label.textContent = value === null ? "Not available" : `${value.toFixed(2)}% of cheek width`;
+    if (label) label.textContent = score === null ? missingText : `${score}%`;
     if (badge) {
-      badge.textContent = value === null ? "Not available" : "Raw deviation";
-      badge.className = `metric-badge badge ${value === null ? "unavailable" : "measured"}`;
-      badge.title = value === null
+      badge.textContent = score === null ? missingText : balanceBadgeLabel(score);
+      badge.className = `metric-badge badge ${balanceBadgeClass(score)}`;
+      badge.title = score === null
         ? "This measurement is not available from a supported validated scan."
-        : "Smaller means the paired landmarks were more level in this capture. This is not attractiveness, beauty, or a medical measure.";
+        : "Balance score derived from the raw deviation: Smaller means the paired landmarks were more level in this capture. This is not attractiveness, beauty, or a medical measure.";
+    }
+    if (raw) {
+      raw.textContent = value === null
+        ? `Raw deviation: ${missingText}`
+        : `Raw deviation: ${value.toFixed(2)}% of cheek width (lower is better)`;
     }
   });
+
+  const jawRaw = numberOrNull(zonePercent.jaw);
+  const jawBalance = hasValidScan ? balanceScoreFromDeviation(jawRaw) : null;
+  const jawScoreElement = document.getElementById("ui-jawline-score");
+  if (jawScoreElement) jawScoreElement.textContent = jawBalance === null ? missingText : `${jawBalance}%`;
+  const jawNote = document.getElementById("harmony-jawline-note");
+  if (jawNote) {
+    jawNote.textContent = jawRaw === null
+      ? `${missingText}.`
+      : `Derived from raw jaw landmark deviation (${jawRaw.toFixed(2)}% of cheek width).`;
+  }
+  const jawlineElement = document.getElementById("ui-jawline");
+  const jawlineRatio = numberOrNull(scanResults.ratios?.jawToCheekWidth);
+  if (jawlineElement) jawlineElement.textContent = jawlineRatio === null ? missingText : jawlineRatio.toFixed(2);
+
+  const measuredBalances = zones.map((zone) => zoneBalance[zone]).filter((score) => score !== null);
+  const medianAsymmetry = numberOrNull(scanResults.asymmetry?.medianPercent);
+  let asymmetryBalance = hasValidScan ? balanceScoreFromDeviation(medianAsymmetry) : null;
+  let asymmetrySource = asymmetryBalance === null ? null : "median";
+  if (asymmetryBalance === null && measuredBalances.length) {
+    asymmetryBalance = Math.round(measuredBalances.reduce((total, score) => total + score, 0) / measuredBalances.length);
+    asymmetrySource = "zones";
+  }
+  const asymmetryElement = document.getElementById("ui-asymmetry-score");
+  if (asymmetryElement) asymmetryElement.textContent = asymmetryBalance === null ? missingText : `${asymmetryBalance}%`;
+  const asymmetryNote = document.getElementById("harmony-asymmetry-note");
+  if (asymmetryNote) {
+    if (asymmetrySource === "median") {
+      asymmetryNote.textContent = `Derived from stored median asymmetry (${medianAsymmetry.toFixed(2)}% of cheek width).`;
+    } else if (asymmetrySource === "zones") {
+      asymmetryNote.textContent = "Average of available zone balance scores.";
+    } else {
+      asymmetryNote.textContent = `${missingText}.`;
+    }
+  }
+  const overallHarmony = measuredBalances.length
+    ? Math.round(measuredBalances.reduce((total, score) => total + score, 0) / measuredBalances.length)
+    : null;
+  const overallScoreElement = document.getElementById("harmony-overall-score");
+  if (overallScoreElement) overallScoreElement.textContent = overallHarmony === null ? "--" : `${overallHarmony}%`;
+  const overallNote = document.getElementById("harmony-overall-note");
+  if (overallNote) {
+    overallNote.textContent = overallHarmony === null
+      ? `${missingText}.`
+      : `Average of ${measuredBalances.length} available zone balance score${measuredBalances.length === 1 ? "" : "s"}. ${BALANCE_SCORE_FORMULA_NOTE}`;
+  }
+  animateHarmonyRing(overallHarmony);
 
   const measuredZones = zones.filter((zone) => numberOrNull(zonePercent[zone]) !== null);
   const bands = !hasValidScan
     ? {
       tone: "unavailable",
-      title: scanResults.validationStatus === "valid" ? "Older scan format" : "No validated scan",
+      title: storedMode ? "Not available in this scan" : (scanResults.validationStatus === "valid" ? "Older scan format" : "No validated scan"),
       desc: scanResults.validationStatus === "valid"
         ? "This saved scan used an earlier measurement format. Run a new scan to see raw frontal measurements and repeatability."
         : "Complete a validated facial scan to see raw frontal measurements and repeatability. Values stay at Not available until a scan passes validation."
@@ -380,7 +622,10 @@ function renderAnalysisScorecard() {
           ? { tone: "variable", title: "Variable frontal captures", desc: "The first and last frontal captures differed noticeably in landmarks, pose, or proportions. The measurements are shown, but a repeat scan is recommended before drawing conclusions." }
           : { tone: "unavailable", title: "Repeatability unavailable", desc: "A validated frontal scan exists, but both frontal captures were not available for comparison. Repeatability cannot be estimated from one capture." };
 
-  if (hasValidScan && repeatability?.available) {
+  if (hasValidScan && repeatability && repeatability.available !== false && Number.isFinite(agreementScore)) {
+    bands.desc += ` Agreement score: ${agreementScore}% (100 divided by the severity ratio, capped at 100).`;
+  }
+  if (hasValidScan && repeatability && repeatability.available !== false) {
     const landmarkPercent = Number.isFinite(Number(repeatability.landmarkDeviation)) ? (Number(repeatability.landmarkDeviation) * 100).toFixed(2) : "unavailable";
     const poseDegrees = Number.isFinite(Number(repeatability.poseDeviation)) ? Number(repeatability.poseDeviation).toFixed(1) : "unavailable";
     const ratioPercent = Number.isFinite(Number(repeatability.ratioDeviation)) ? (Number(repeatability.ratioDeviation) * 100).toFixed(2) : "unavailable";
@@ -394,7 +639,10 @@ function renderAnalysisScorecard() {
   const verdictDesc = document.getElementById("overall-verdict-desc");
   if (verdictDesc) verdictDesc.textContent = bands.desc;
 
-  animateRepeatabilityRing(repeatability);
+  const retakeLink = document.getElementById("retake-scan-link");
+  if (retakeLink) retakeLink.hidden = repeatabilityLevel !== "variable";
+
+  animateRepeatabilityRing(repeatability, agreementScore);
 
   // Insight is derived from the same raw deviations, never invented.
   const insightElement = document.getElementById("ai-insight");
@@ -412,6 +660,180 @@ function renderAnalysisScorecard() {
     insightElement.hidden = !insight;
   }
 }
+
+function buildStoredReportMarkup(options = {}) {
+  const routineSnapshot = options.routineSnapshot && typeof options.routineSnapshot === "object" ? options.routineSnapshot : null;
+  const routineMarkup = routineSnapshot ? routineSectionHtml(routineSnapshot) : null;
+  const routineSection = routineMarkup && routineMarkup.daysData.length
+    ? `<section class="stored-routine-section" aria-labelledby="stored-routine-title">
+        <div class="section-head"><div><h2 id="stored-routine-title" class="section-title">Saved Routine</h2><p class="section-subtitle">This is the routine snapshot stored with this scan. It is shown as saved and is not regenerated.</p></div></div>
+        <div class="routine-section"><div class="routine-content-wrapper"><div id="day-tabs" class="day-tabs">${routineMarkup.tabsHtml}</div><div id="exercise-container">${routineMarkup.dayHtml}</div></div></div>
+      </section>`
+    : `<section class="stored-routine-section" aria-labelledby="stored-routine-title">
+        <div class="section-head"><div><h2 id="stored-routine-title" class="section-title">Saved Routine</h2></div></div>
+        <p id="stored-routine-empty" class="section-subtitle">No routine snapshot was saved with this scan.</p>
+      </section>`;
+  const zoneCards = [
+    ["eyes", "Eye Level", "Vertical difference between corresponding eye landmarks, divided by cheek width."],
+    ["nose", "Nose Deviation", "Horizontal offset of the nose landmark from the estimated facial midline, divided by cheek width."],
+    ["mouth", "Mouth Parity", "Vertical difference between the mouth corners, divided by cheek width."],
+    ["jaw", "Jaw Landmark Deviation", "Difference between the left and right jaw-edge distances to the cheek edges, divided by cheek width."],
+    ["brows", "Brow Alignment", "Vertical difference between corresponding brow landmarks, divided by cheek width."],
+    ["cheeks", "Cheek Landmark Deviation", "Difference between the left and right cheek-edge distances to the nose landmark, divided by cheek width."]
+  ].map(([zone, name, description]) => `<article class="metric-card" data-zone="${zone}">
+      <div class="metric-top"><h3 class="metric-name">${name}</h3><span class="metric-badge badge" id="badge-${zone}">Not available in this scan</span></div>
+      <span class="metric-score-label">Balance Score</span>
+      <p class="metric-value" id="val-${zone}">Not available in this scan</p>
+      <div class="metric-bar" aria-hidden="true"><span class="metric-fill" id="bar-${zone}"></span></div>
+      <p class="metric-raw" id="raw-${zone}">Raw deviation: Not available in this scan</p>
+      <p class="metric-desc">${description}</p>
+    </article>`).join("");
+  return `<div class="stored-report">
+    <section class="report" aria-labelledby="report-title">
+      <header class="report-header">
+        <div class="report-heading">
+          <p class="eyebrow">Debloat · Stored Capture Analysis</p>
+          <h1 id="report-title" class="report-title">Facial Analysis Report</h1>
+          <p class="report-subtitle">The stored snapshot from this scan, rendered with the same report layout. Values are not recalculated with current formulas.</p>
+        </div>
+        <div class="report-meta">
+          <span class="meta-chip" id="report-scan-date">Scan date unavailable</span>
+          <span class="meta-chip meta-quality" id="report-scan-quality" data-tone="unavailable">Not available in this scan</span>
+          <span class="meta-chip" id="report-scan-version">Measurement version not available in this scan</span>
+          <span class="meta-chip meta-cloud" id="stored-cloud-status" data-tone="good">Cloud saved</span>
+        </div>
+      </header>
+
+      <section class="harmony-summary" aria-labelledby="harmony-title">
+        <div class="section-head">
+          <div>
+            <h2 id="harmony-title" class="section-title">Harmony Summary</h2>
+            <p class="section-subtitle">Balance scores are derived transparently from the same raw landmark deviations in this stored snapshot: balance score = 100 − (raw deviation % × 10), clamped to 0–100. Higher means paired landmarks were more level in this capture. These are not attractiveness or medical ratings.</p>
+          </div>
+        </div>
+        <div class="harmony-grid">
+          <article class="harmony-card harmony-overall-card">
+            <div class="harmony-ring" role="img" aria-label="Overall Facial Harmony Score">
+              <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="harmony-ring-gradient" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#00e5ff"></stop>
+                    <stop offset="100%" stop-color="#b829ff"></stop>
+                  </linearGradient>
+                </defs>
+                <circle class="harmony-ring-track" cx="60" cy="60" r="52"></circle>
+                <circle id="harmony-overall-ring" class="harmony-ring-progress" cx="60" cy="60" r="52"></circle>
+              </svg>
+              <div class="harmony-ring-center">
+                <span id="harmony-overall-score" class="harmony-ring-value">--</span>
+                <span class="harmony-ring-caption">Facial Harmony Score</span>
+              </div>
+            </div>
+            <p class="harmony-card-note" id="harmony-overall-note">Not available in this scan.</p>
+          </article>
+          <div class="harmony-cards">
+            <article class="harmony-card">
+              <span class="harmony-label">Face Shape</span>
+              <strong id="ui-face-shape" class="harmony-value">Not available in this scan</strong>
+              <span id="harmony-face-shape-note" class="harmony-card-note">Not available in this scan.</span>
+            </article>
+            <article class="harmony-card">
+              <span class="harmony-label">Jawline Score</span>
+              <strong id="ui-jawline-score" class="harmony-value harmony-value-cyan">Not available in this scan</strong>
+              <span id="harmony-jawline-note" class="harmony-card-note">Not available in this scan.</span>
+            </article>
+            <article class="harmony-card">
+              <span class="harmony-label">Asymmetry Score</span>
+              <strong id="ui-asymmetry-score" class="harmony-value harmony-value-purple">Not available in this scan</strong>
+              <span id="harmony-asymmetry-note" class="harmony-card-note">Not available in this scan.</span>
+            </article>
+            <p class="harmony-raw-note">Raw jaw-to-cheek ratio: <strong id="ui-jawline">Not available in this scan</strong></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="consistency-card" id="consistency-card" data-tone="unavailable" aria-labelledby="overall-verdict-text">
+        <div class="consistency-ring" role="img" aria-label="Frontal capture repeatability indicator">
+          <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="ring-gradient" x1="12" y1="12" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#00e5ff"></stop>
+                <stop offset="100%" stop-color="#b829ff"></stop>
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+            <circle id="overall-ring" class="ring-progress" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="ring-center">
+            <span id="overall-score-val" class="ring-value">--</span>
+            <span id="overall-level" class="ring-level">Not available</span>
+            <span class="ring-caption">repeatability score</span>
+          </div>
+        </div>
+        <div class="consistency-copy">
+          <p class="consistency-eyebrow">Frontal capture repeatability</p>
+          <h2 id="overall-verdict-text" class="consistency-title">Not available in this scan</h2>
+          <p id="overall-verdict-desc" class="consistency-desc">This stored snapshot does not include usable frontal capture repeatability data.</p>
+          <p class="consistency-note">Compares landmark positions, head pose, and the jaw-to-cheek ratio between the first and last frontal captures of this same scan. It is within-session agreement, not long-term repeatability or scientific accuracy, and it is not a beauty or medical score.</p>
+          <a id="retake-scan-link" class="retake-scan" href="scan.html" hidden>Retake Scan for Higher Accuracy</a>
+        </div>
+      </section>
+
+      <section class="metrics-section" aria-labelledby="metrics-title">
+        <div class="section-head">
+          <div>
+            <h2 id="metrics-title" class="section-title">Facial metrics</h2>
+            <p class="section-subtitle">Each card shows a Balance Score derived from the stored raw left-right landmark deviation, with the raw deviation shown beneath. Balance score = 100 − (raw deviation % × 10), clamped to 0–100. Smaller raw deviation means paired landmarks were more level in this capture. These are not attractiveness or medical scores.</p>
+          </div>
+          <p id="ai-insight" class="section-insight" hidden></p>
+        </div>
+        <div class="metrics-grid">${zoneCards}</div>
+      </section>
+
+      <details class="glossary" open>
+        <summary class="glossary-summary"><span>Understanding these measurements</span><span class="glossary-hint">Definitions</span></summary>
+        <div class="glossary-grid">
+          <div class="glossary-card"><span class="glossary-term">Eye Level</span><p>Vertical difference between corresponding eye landmarks.</p></div>
+          <div class="glossary-card"><span class="glossary-term">Nose Deviation</span><p>Horizontal offset of the nose landmark from the estimated facial midline.</p></div>
+          <div class="glossary-card"><span class="glossary-term">Mouth Parity</span><p>Vertical difference between the mouth corners.</p></div>
+          <div class="glossary-card"><span class="glossary-term">Jaw Landmark Deviation</span><p>Difference between the left and right jaw-edge distances to the cheek edges.</p></div>
+          <div class="glossary-card"><span class="glossary-term">Brow Alignment</span><p>Vertical difference between corresponding brow landmarks.</p></div>
+          <div class="glossary-card"><span class="glossary-term">Cheek Landmark Deviation</span><p>Difference between the left and right cheek-edge distances to the nose landmark.</p></div>
+        </div>
+        <p class="glossary-note">All values in this stored snapshot are raw geometric landmark differences expressed as a percentage of cheek width. Balance Scores are a transparent presentation of those same deviations, not attractiveness, beauty, facial-symmetry, or medical scores.</p>
+      </details>
+    </section>
+    ${routineSection}
+  </div>`;
+}
+
+function renderStoredReport(options = {}) {
+  const container = options.root || document.getElementById("detail-body");
+  if (!container) return false;
+  const snapshot = options.snapshot && typeof options.snapshot === "object" ? options.snapshot : {};
+  const routineSnapshot = options.routineSnapshot && typeof options.routineSnapshot === "object"
+    ? options.routineSnapshot
+    : null;
+  container.innerHTML = buildStoredReportMarkup({ routineSnapshot });
+  renderAnalysisScorecard(null, { mode: "stored", scanResults: snapshot, meta: options.meta || {} });
+  if (routineSnapshot && routineDays(routineSnapshot).length) {
+    bindRoutineInteractions(routineSnapshot, container);
+  }
+  return true;
+}
+
+window.DebloatReport = {
+  buildStoredReportMarkup,
+  renderStoredReport,
+  renderAnalysisScorecard,
+  renderRoutine,
+  balanceScoreFromDeviation,
+  balanceBadgeLabel,
+  balanceBadgeClass,
+  repeatabilityAgreementScore,
+  normalizeRepeatabilityLevel,
+  EXPECTED_MEASUREMENT_VERSION
+};
 
 async function generateRoutine() {
   const loading = document.getElementById("routine-loading");
@@ -478,7 +900,9 @@ function initResults() {
   // be wired independently of the legacy routine-loading elements below.
   if (document.getElementById("cloud-save-status")) {
     renderCloudSaveStatus();
+    renderRoutineSaveStatus();
     document.getElementById("retry-cloud-save")?.addEventListener("click", retryCloudSave);
+    document.getElementById("retry-routine-save")?.addEventListener("click", retryRoutineSave);
     initCloudStatus().catch((error) => console.warn("[Results] Cloud sync check failed.", error));
   }
   const loading = document.getElementById("routine-loading");
@@ -1324,6 +1748,200 @@ function renderCloudSaveStatus() {
   if (retry) retry.hidden = !showRetry;
 }
 
+function renderRoutineSaveStatus() {
+  const chip = document.getElementById("routine-save-status");
+  if (!chip) return;
+  const retry = document.getElementById("retry-routine-save");
+  const results = readScanResults();
+  const status = results?.routineSave?.status || null;
+  let tone = "unavailable";
+  let text = results?.routineSnapshot ? "Routine saved on this device" : "Routine not saved to cloud yet";
+  let showRetry = false;
+
+  if (!results?.scanId) {
+    text = "Routine saving unavailable";
+  } else if (!cloudConfigured()) {
+    text = "Routine saved on this device";
+  } else if (status === "saved") {
+    tone = "good";
+    text = "Routine saved";
+  } else if (status === "saving") {
+    tone = "moderate";
+    text = "Saving routine to cloud";
+  } else if (status === "pending" || status === "failed" || status === "consent-error") {
+    tone = "moderate";
+    text = "Routine save failed — retry available";
+    showRetry = true;
+  } else if (status === "consent-required") {
+    text = "Routine saved on this device — cloud storage not enabled";
+  } else if (status === "unauthenticated" || status === "foreign-owner") {
+    text = "Routine saved on this device";
+  }
+
+  chip.textContent = text;
+  chip.dataset.tone = tone;
+  if (retry) retry.hidden = !showRetry;
+}
+
+async function persistRoutineForCurrentScan(routine, scanResults = readScanResults()) {
+  if (!routine || !scanResults?.scanId) return null;
+  // Prefer the freshest local record so an in-flight scan save is not
+  // overwritten with an older snapshot of the same scan.
+  const latestResults = readScanResults();
+  if (latestResults?.scanId === scanResults.scanId) scanResults = latestResults;
+  const store = window.DebloatScanStore;
+  const bridge = window.DebloatSupabase;
+  const api = cloudConsentModule();
+  const sanitized = store?.sanitizeForCloud ? store.sanitizeForCloud(routine) : routine;
+  if (!sanitized) return null;
+  // Keep the routine snapshot on the local scan record even when cloud storage
+  // cannot be used, so the local report has the same saved routine.
+  scanResults.routineSnapshot = sanitized;
+
+  if (!store?.saveRoutineSnapshot || !bridge?.isReady?.() || !api?.loadConsent) {
+    scanResults.routineSave = { status: "unconfigured", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderRoutineSaveStatus();
+    return scanResults.routineSave;
+  }
+  const session = await bridge.getSession();
+  if (!session?.user) {
+    scanResults.routineSave = { status: "unauthenticated", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderRoutineSaveStatus();
+    return scanResults.routineSave;
+  }
+  if (scanResults.ownerUserId && scanResults.ownerUserId !== session.user.id) {
+    scanResults.routineSave = { status: "foreign-owner", at: new Date().toISOString() };
+    writeScanResults(scanResults);
+    renderRoutineSaveStatus();
+    return scanResults.routineSave;
+  }
+  // Consent is loaded from the server (never prompted again here) immediately
+  // before attempting to store the routine snapshot.
+  const consent = await api.loadConsent(bridge.getClient(), session.user.id);
+  if (!consent.ok) {
+    scanResults.routineSave = {
+      status: "consent-error",
+      error: consent.error || "Could not verify cloud storage consent.",
+      at: new Date().toISOString()
+    };
+    writeScanResults(scanResults);
+    renderRoutineSaveStatus();
+    return scanResults.routineSave;
+  }
+  if (!api.isGranted(consent)) {
+    scanResults.routineSave = {
+      status: "consent-required",
+      consentStatus: consent.status || "none",
+      at: new Date().toISOString()
+    };
+    writeScanResults(scanResults);
+    renderRoutineSaveStatus();
+    return scanResults.routineSave;
+  }
+  if (!scanResults.ownerUserId) scanResults.ownerUserId = session.user.id;
+  scanResults.routineSave = { status: "saving", at: new Date().toISOString() };
+  writeScanResults(scanResults);
+  renderRoutineSaveStatus();
+  const result = await store.saveRoutineSnapshot({
+    client: bridge.getClient(),
+    scanId: scanResults.scanId,
+    routineSnapshot: sanitized,
+    storage: localStorage
+  });
+  scanResults.routineSave = {
+    status: result.status,
+    remoteId: result.id || null,
+    error: result.error || null,
+    at: new Date().toISOString()
+  };
+  writeScanResults(scanResults);
+  renderRoutineSaveStatus();
+  return scanResults.routineSave;
+}
+
+async function flushPendingRoutines(scanResults = null) {
+  const store = window.DebloatScanStore;
+  const bridge = window.DebloatSupabase;
+  if (!store?.syncPendingRoutines || !bridge?.getClient) {
+    renderRoutineSaveStatus();
+    return null;
+  }
+  try {
+    const synced = await store.syncPendingRoutines({ client: bridge.getClient(), storage: localStorage });
+    const current = scanResults || readScanResults();
+    if (current?.scanId && (current.routineSave?.status === "pending" || current.routineSave?.status === "failed")) {
+      const queued = typeof store.readPendingRoutines === "function" ? store.readPendingRoutines(localStorage) : [];
+      const stillQueued = queued.some((entry) => entry.scanId === String(current.scanId));
+      if (!stillQueued) {
+        current.routineSave = {
+          ...current.routineSave,
+          status: "saved",
+          error: null,
+          at: new Date().toISOString()
+        };
+        writeScanResults(current);
+      }
+    }
+    renderRoutineSaveStatus();
+    return synced;
+  } catch (error) {
+    console.warn("[Routine] Could not sync pending routine snapshots.", error);
+    renderRoutineSaveStatus();
+    return null;
+  }
+}
+
+async function maybeAutoSyncRoutine() {
+  const initial = readScanResults();
+  if (!initial?.scanId || !initial.routineSnapshot) return;
+  const status = initial.routineSave?.status || null;
+  // Previously blocked or signed-out attempts are re-checked so enabling cloud
+  // storage later can still save the stored routine snapshot.
+  if (status === "saved" || status === "foreign-owner") return;
+  const bridge = window.DebloatSupabase;
+  const api = cloudConsentModule();
+  if (!bridge?.isReady?.() || !api?.loadConsent) return;
+  const session = await bridge.getSession();
+  if (!session?.user) return;
+  if (initial.ownerUserId && initial.ownerUserId !== session.user.id) return;
+  const consent = await api.loadConsent(bridge.getClient(), session.user.id);
+  if (!consent.ok || !api.isGranted(consent)) return;
+  const store = window.DebloatScanStore;
+  const client = bridge.getClient();
+  await flushPendingRoutines();
+  const current = readScanResults();
+  const queued = typeof store?.readPendingRoutines === "function"
+    && store.readPendingRoutines(localStorage).some((entry) => entry.scanId === String(current?.scanId));
+  if (current?.scanId && current.routineSnapshot && current.routineSave?.status !== "saved" && !queued) {
+    const result = await store.saveRoutineSnapshot({
+      client,
+      scanId: current.scanId,
+      routineSnapshot: current.routineSnapshot,
+      storage: localStorage
+    });
+    current.routineSave = {
+      status: result.status,
+      remoteId: result.id || null,
+      error: result.error || null,
+      at: new Date().toISOString()
+    };
+    writeScanResults(current);
+  }
+  renderRoutineSaveStatus();
+}
+
+async function retryRoutineSave() {
+  const results = readScanResults();
+  if (!results?.routineSnapshot) return;
+  results.routineSave = { status: "saving", at: new Date().toISOString() };
+  writeScanResults(results);
+  renderRoutineSaveStatus();
+  await persistRoutineForCurrentScan(results.routineSnapshot, results);
+  renderRoutineSaveStatus();
+}
+
 async function persistScanToAccount(scanResults, diagnostic) {
   const store = window.DebloatScanStore;
   const bridge = window.DebloatSupabase;
@@ -1394,7 +2012,12 @@ async function persistScanToAccount(scanResults, diagnostic) {
     at: new Date().toISOString()
   };
   writeScanResults(scanResults);
-  if (result.status === "saved") notifyScanSaved(scanResults.scanId, result.id || null);
+  if (result.status === "saved") {
+    notifyScanSaved(scanResults.scanId, result.id || null);
+    // A routine generated before the scan row reached Supabase is queued; now
+    // that the row exists it can be confirmed and cleared from the queue.
+    await flushPendingRoutines(scanResults);
+  }
   renderCloudSaveStatus();
 }
 
@@ -1515,10 +2138,12 @@ async function initCloudStatus() {
     }
     await promptCloudConsentIfSignedIn();
     await maybeAutoSyncScan();
+    await maybeAutoSyncRoutine();
   } catch (error) {
     console.warn("[Results] Cloud status check failed.", error);
   }
   renderCloudSaveStatus();
+  renderRoutineSaveStatus();
 }
 
 function guidedScanStatus(text) {

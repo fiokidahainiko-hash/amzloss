@@ -9,6 +9,7 @@ const consentJs = read("cloud-consent.js");
 const scanStoreJs = read("scan-store.js");
 const accountJs = read("account.js");
 const appJs = read("app.js");
+const exerciseEngineJs = read("exercise-engine.js");
 const accountHtml = read("account.html");
 const resultsHtml = read("results.html");
 const privacyHtml = read("privacy.html");
@@ -48,6 +49,7 @@ function makeClient(options = {}) {
     failConsentUpsert: Boolean(options.failConsentUpsert),
     schemaMissing: Boolean(options.schemaMissing),
     failScanInsert: Boolean(options.failScanInsert),
+    failScanUpdate: Boolean(options.failScanUpdate),
     failScanList: Boolean(options.failScanList),
     calls: []
   };
@@ -92,6 +94,16 @@ function makeClient(options = {}) {
         if (q.singleMode) return { data: { id: row.id, client_scan_id: row.client_scan_id }, error: null };
         return { data: [row], error: null };
       }
+      if (q.action === "update") {
+        if (!current) return q.maybeSingleMode || q.singleMode ? { data: null, error: null } : { data: [], error: null };
+        if (state.failScanUpdate) return { data: null, error: { code: "08000", message: "Failed to fetch" } };
+        const targets = state.scans.filter((row) => row.user_id === current.id && q.filters.every(([column, value]) => row[column] === value));
+        for (const row of targets) Object.assign(row, q.payload);
+        const selected = targets.map((row) => ({ id: row.id, client_scan_id: row.client_scan_id }));
+        if (q.maybeSingleMode) return { data: selected[0] || null, error: null };
+        if (q.singleMode) return selected.length === 1 ? { data: selected[0], error: null } : { data: null, error: { code: "PGRST116", message: "no rows" } };
+        return { data: selected, error: null };
+      }
       if (q.action === "select") {
         if (state.failScanList) return { data: null, error: { message: "Failed to fetch" } };
         if (!current) return q.maybeSingleMode || q.singleMode ? { data: null, error: null } : { data: [], error: null };
@@ -126,6 +138,7 @@ function makeClient(options = {}) {
       table, action, payload, filters: [], singleMode: false, maybeSingleMode: false, orderBy: null,
       select() { return q; },
       eq(column, value) { q.filters.push([column, value]); return q; },
+      update(payload) { q.action = "update"; q.payload = payload; return q; },
       order(column, opts = {}) { q.orderBy = [column, opts.ascending !== false]; return q; },
       upsert(row) { q.action = "upsert"; q.payload = row; return q; },
       single() { q.singleMode = true; return Promise.resolve(run(q)); },
@@ -147,6 +160,7 @@ function makeClient(options = {}) {
       return {
         select: () => query(table, "select"),
         insert: (payload) => query(table, "insert", payload),
+        update: (payload) => query(table, "update", payload),
         upsert: (payload) => query(table, "upsert", payload),
         delete: () => query(table, "delete")
       };
@@ -336,7 +350,12 @@ function createAccountEnv({ client, storage = makeStorage() } = {}) {
     Blob: class Blob {},
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
     setTimeout,
-    clearTimeout
+    clearTimeout,
+    navigator: { userAgent: "node-test" },
+    performance: { now: () => 0 },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    matchMedia: () => ({ matches: true })
   };
   const windowListeners = new Map();
   sandbox.window = sandbox;
@@ -364,12 +383,14 @@ function createAccountEnv({ client, storage = makeStorage() } = {}) {
   const context = createContext(sandbox);
   runInContext(scanStoreJs, context);
   runInContext(consentJs, context);
+  runInContext(exerciseEngineJs, context);
+  runInContext(appJs, context);
   runInContext(accountJs, context);
   return {
     sandbox, document, storage, context,
     async start() {
       document.fire("DOMContentLoaded", {});
-      await flush(20);
+      await flush(40);
     }
   };
 }
@@ -997,4 +1018,322 @@ test("Account Settings exposes server-backed status, error, retry and never gran
   assert.match(accountJs, /existing cloud records stay in your account until you delete them/i);
   assert.equal(/localStorage\.setItem\(CONSENT_KEY/.test(accountJs), false);
   assert.equal(/localStorage\.getItem\("debloatCloudConsent"\)/.test(accountJs), false);
+});
+
+/* ------------------------------------------------------------------ */
+/* 17-20: routine persistence and saved snapshot viewing               */
+/* ------------------------------------------------------------------ */
+
+const GRANTED_CONSENT = {
+  user_id: USER.id,
+  status: "granted",
+  consent_version: VERSION,
+  recorded_at: "2026-12-15T09:00:00.000Z"
+};
+
+function routineFixture(overrides = {}) {
+  return {
+    programTitle: "Calm routine",
+    summary: "A short routine.",
+    durationDays: 1,
+    selectedReason: "Based on your answers.",
+    safetyNotes: ["Move gently."],
+    evidenceNote: "Wellness only.",
+    days: [{
+      dayNumber: 1,
+      focus: "Lymphatic flow",
+      duration: "5 minutes",
+      exercises: [{
+        exerciseId: "jaw-release",
+        name: "Jaw release",
+        purpose: "Gentle jaw practice.",
+        durationSeconds: 60,
+        evidence: "general self-care",
+        difficulty: "gentle"
+      }]
+    }],
+    ...overrides
+  };
+}
+
+function cloudRow(overrides = {}) {
+  const scan = scanFixture();
+  return {
+    id: "remote-cloud-1",
+    user_id: USER.id,
+    client_scan_id: scan.scanId,
+    created_at: "2026-12-15T10:05:00.000Z",
+    scan_status: "valid",
+    schema_version: "1.0.0",
+    measurement_version: "3.1.0",
+    result_snapshot: scan,
+    routine_snapshot: null,
+    classification_confidence: { label: "longer", confidence: "low" },
+    repeatability: { level: "repeatable", label: "Repeatable", severity: 1 },
+    frame_statistics: { accepted: 24, rejected: 2 },
+    ...overrides
+  };
+}
+
+test("a generated routine is persisted to Supabase only after acknowledgement and without re-consent", async () => {
+  const storage = makeStorage();
+  const scan = scanFixture({ scanId: "scan-1", ownerUserId: USER.id, cloudSave: { status: "saved" } });
+  storage.setItem("scanResults", JSON.stringify(scan));
+  const client = makeClient({
+    user: USER,
+    consentRows: [GRANTED_CONSENT],
+    scans: [cloudRow({ client_scan_id: "scan-1" })]
+  });
+  const env = createAppEnv({ client, storage });
+  env.run("renderRoutineSaveStatus()");
+  assert.notEqual(env.document.getElementById("routine-save-status").textContent, "Routine saved");
+
+  const result = await env.value("persistRoutineForCurrentScan")(routineFixture(), JSON.parse(storage.getItem("scanResults")));
+  assert.equal(result.status, "saved");
+  assert.equal(client.state.scans.length, 1, "routine persistence updates the existing scan row");
+  assert.equal(client.state.scans[0].routine_snapshot.programTitle, "Calm routine");
+  assert.equal(client.state.scans[0].routine_snapshot.days[0].exercises[0].exerciseId, "jaw-release");
+  assert.equal(client.state.calls.some((call) => call.table === "scan_sessions" && call.action === "update"), true);
+  assert.equal(client.state.calls.some((call) => call.table === "scan_sessions" && call.action === "insert"), false);
+  const consentCalls = client.state.calls.filter((call) => call.table === "cloud_storage_consents");
+  assert.equal(consentCalls.some((call) => call.action === "select"), true);
+  assert.equal(consentCalls.some((call) => call.action === "upsert"), false, "routine saving must not rewrite or re-prompt consent");
+
+  const local = JSON.parse(storage.getItem("scanResults"));
+  assert.equal(local.routineSave.status, "saved");
+  assert.equal(local.routineSnapshot.programTitle, "Calm routine");
+  assert.equal(env.document.getElementById("routine-save-status").textContent, "Routine saved");
+  assert.equal(env.document.getElementById("routine-save-status").dataset.tone, "good");
+  assert.equal(env.document.getElementById("retry-routine-save").hidden, true);
+  assert.equal(JSON.parse(storage.getItem("debloatPendingRoutineSaves") || "[]").length, 0);
+
+  // Re-running for the same scan updates the same row and never duplicates.
+  const again = await env.value("persistRoutineForCurrentScan")(routineFixture({ programTitle: "Calm routine v2" }), JSON.parse(storage.getItem("scanResults")));
+  assert.equal(again.status, "saved");
+  assert.equal(client.state.scans.length, 1);
+  assert.equal(client.state.scans[0].routine_snapshot.programTitle, "Calm routine v2");
+  assert.equal(JSON.parse(storage.getItem("debloatPendingRoutineSaves") || "[]").length, 0);
+});
+
+test("a failed routine save stays queued, reports retry, deduplicates and retries without re-consent", async () => {
+  const storage = makeStorage();
+  const scan = scanFixture({ scanId: "scan-1", ownerUserId: USER.id, cloudSave: { status: "saved" } });
+  storage.setItem("scanResults", JSON.stringify(scan));
+  const client = makeClient({
+    user: USER,
+    failScanUpdate: true,
+    consentRows: [GRANTED_CONSENT],
+    scans: [cloudRow({ client_scan_id: "scan-1" })]
+  });
+  const env = createAppEnv({ client, storage });
+  const failed = await env.value("persistRoutineForCurrentScan")(routineFixture(), JSON.parse(storage.getItem("scanResults")));
+  assert.equal(failed.status, "pending");
+  assert.equal(client.state.scans[0].routine_snapshot, null, "unacknowledged saves must not write a routine");
+  assert.notEqual(env.document.getElementById("routine-save-status").textContent, "Routine saved");
+  assert.equal(env.document.getElementById("routine-save-status").textContent, "Routine save failed — retry available");
+  assert.equal(env.document.getElementById("retry-routine-save").hidden, false);
+
+  const queued = JSON.parse(storage.getItem("debloatPendingRoutineSaves"));
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].userId, USER.id);
+  assert.equal(queued[0].scanId, "scan-1");
+
+  const second = await env.value("persistRoutineForCurrentScan")(routineFixture({ programTitle: "Calm routine queued" }), JSON.parse(storage.getItem("scanResults")));
+  assert.equal(second.status, "pending");
+  const deduped = JSON.parse(storage.getItem("debloatPendingRoutineSaves"));
+  assert.equal(deduped.length, 1, "the same account and scan must not queue duplicate routines");
+  assert.equal(deduped[0].routineSnapshot.programTitle, "Calm routine queued");
+
+  client.state.failScanUpdate = false;
+  await env.value("retryRoutineSave")();
+  await flush(10);
+  const local = JSON.parse(storage.getItem("scanResults"));
+  assert.equal(local.routineSave.status, "saved");
+  assert.equal(client.state.scans[0].routine_snapshot.programTitle, "Calm routine queued");
+  assert.equal(JSON.parse(storage.getItem("debloatPendingRoutineSaves")).length, 0);
+  assert.equal(env.document.getElementById("routine-save-status").textContent, "Routine saved");
+  assert.equal(env.document.getElementById("retry-routine-save").hidden, true);
+  assert.equal(
+    client.state.calls.filter((call) => call.table === "cloud_storage_consents").some((call) => call.action === "upsert"),
+    false,
+    "retrying a routine save must not re-consent"
+  );
+});
+
+test("routine saving without consent or while signed out keeps the routine local and uploads nothing", async () => {
+  for (const scenario of ["no-consent", "signed-out"]) {
+    const storage = makeStorage();
+    const scan = scanFixture({ scanId: "scan-1", ownerUserId: scenario === "no-consent" ? USER.id : null, cloudSave: { status: "saved" } });
+    storage.setItem("scanResults", JSON.stringify(scan));
+    const client = makeClient({
+      user: scenario === "no-consent" ? USER : null,
+      consentRows: scenario === "no-consent" ? [{ ...GRANTED_CONSENT, status: "declined" }] : [],
+      scans: [cloudRow({ client_scan_id: "scan-1" })]
+    });
+    const env = createAppEnv({ client, storage });
+    const result = await env.value("persistRoutineForCurrentScan")(routineFixture(), JSON.parse(storage.getItem("scanResults")));
+    assert.equal(result.status, scenario === "no-consent" ? "consent-required" : "unauthenticated", scenario);
+    assert.equal(client.state.scans[0].routine_snapshot, null, scenario);
+    assert.equal(client.state.calls.some((call) => call.table === "scan_sessions" && call.action === "update"), false, scenario);
+    assert.equal(JSON.parse(storage.getItem("debloatPendingRoutineSaves") || "[]").length, 0, scenario);
+    const local = JSON.parse(storage.getItem("scanResults"));
+    assert.equal(local.routineSnapshot.programTitle, "Calm routine", scenario);
+    assert.notEqual(env.document.getElementById("routine-save-status").textContent, "Routine saved", scenario);
+    assert.equal(
+      client.state.calls.filter((call) => call.table === "cloud_storage_consents").some((call) => call.action === "upsert"),
+      false,
+      scenario
+    );
+  }
+});
+
+test("account dashboard lists saved routines and opens the original stored scan snapshot without regeneration", async () => {
+  const storage = makeStorage();
+  const repeatability = { level: "variable", label: "Variable", severity: 4, landmarkDeviation: 0.04, poseDeviation: 8, ratioDeviation: 0.09 };
+  const savedSnapshot = {
+    timestamp: "2026-12-15T07:59:00.000Z",
+    measurementVersion: "3.1.0",
+    validationStatus: "valid",
+    acceptedFrameCount: 24,
+    faceShape: "longer",
+    faceShapeConfidence: "low",
+    ratios: { jawToCheekWidth: 0.71 },
+    asymmetry: {
+      zonePercent: { eyes: 1, nose: 2.5, mouth: 5, jaw: 6, cheeks: 0.2 },
+      medianPercent: 2.5
+    },
+    repeatability
+  };
+  const savedRow = cloudRow({
+    id: "remote-saved",
+    client_scan_id: "scan-cloud",
+    created_at: "2026-12-15T08:00:00.000Z",
+    repeatability,
+    result_snapshot: savedSnapshot,
+    routine_snapshot: routineFixture()
+  });
+  const olderRow = cloudRow({
+    id: "remote-old",
+    client_scan_id: "scan-old",
+    created_at: "2025-05-01T09:00:00.000Z",
+    measurement_version: "2.0.0",
+    classification_confidence: null,
+    repeatability: null,
+    result_snapshot: {
+      timestamp: "2025-05-01T08:55:00.000Z",
+      measurementVersion: "2.0.0",
+      validationStatus: "valid",
+      acceptedFrameCount: 16
+    },
+    routine_snapshot: null
+  });
+  const client = makeClient({ user: USER, consentRows: [GRANTED_CONSENT], scans: [savedRow, olderRow] });
+  const env = createAccountEnv({ client, storage });
+  let regenerateCalls = 0;
+  env.sandbox.DebloatAIContract = {
+    async generateRoutine() {
+      regenerateCalls += 1;
+      return { ok: false, error: "must not be called" };
+    }
+  };
+  await env.start();
+
+  const history = env.document.getElementById("history-list").innerHTML;
+  assert.match(history, /data-id="remote-saved"/);
+  assert.match(history, /data-id="remote-old"/);
+  assert.match(history, /v3\.1\.0/);
+  assert.match(history, /Variable/);
+  assert.match(history, /Routine saved/);
+
+  const routines = env.document.getElementById("routines-list").innerHTML;
+  assert.match(routines, /data-routine-id="remote-saved"/);
+  assert.match(routines, /Calm routine/);
+  assert.match(routines, /1 day/);
+  assert.match(routines, /1 exercise/);
+  assert.equal(routines.includes("remote-old"), false);
+  assert.equal(env.document.getElementById("routines-empty").hidden, true);
+  assert.equal(env.document.getElementById("stat-total").textContent, "2");
+  assert.equal(env.document.getElementById("stat-versions").textContent, "v3.1.0");
+  assert.equal(env.document.getElementById("stat-cloud").textContent, "Cloud storage on");
+  assert.notEqual(env.document.getElementById("stat-date").textContent, "—");
+
+  const routinesList = env.document.getElementById("routines-list");
+  const routineCard = { dataset: { routineId: "remote-saved" } };
+  routinesList.emit("click", {
+    target: {
+      closest(selector) { return selector === "[data-routine-id]" ? routineCard : null; }
+    }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  assert.equal(env.document.getElementById("detail-modal").hidden, false);
+  const body = env.document.getElementById("detail-body").innerHTML;
+  assert.match(body, /Facial Analysis Report/);
+  assert.match(body, /Saved Routine/);
+  assert.match(body, /Stored routine is not regenerated|shown as saved and is not regenerated/);
+  assert.match(body, /Jaw release/);
+  assert.match(body, /5 minutes · 1 exercise\(s\)/);
+  assert.match(body, /general self-care · difficulty: gentle/);
+  assert.match(body, /Cloud saved/);
+  assert.equal(/5 minutes \?|general self-care \?/.test(body), false, "stored routine text must not contain mojibake");
+  assert.equal(regenerateCalls, 0, "opening a saved routine must never regenerate it");
+
+  assert.equal(env.document.getElementById("report-scan-version").textContent, "Measurement v3.1.0");
+  assert.equal(env.document.getElementById("val-eyes").textContent, "90%");
+  assert.equal(env.document.getElementById("badge-eyes").textContent, "Excellent");
+  assert.equal(env.document.getElementById("raw-eyes").textContent, "Raw deviation: 1.00% of cheek width (lower is better)");
+  assert.equal(env.document.getElementById("val-jaw").textContent, "40%");
+  assert.equal(env.document.getElementById("badge-jaw").textContent, "Needs Work");
+  assert.equal(env.document.getElementById("harmony-overall-score").textContent, "71%");
+  assert.equal(env.document.getElementById("overall-score-val").textContent, "25%");
+  assert.equal(env.document.getElementById("overall-level").textContent, "Variable");
+  assert.equal(env.document.getElementById("retake-scan-link").hidden, false);
+
+  // Opening an older history scan renders its stored snapshot or an honest
+  // "Not available in this scan" placeholder, never today's formula values.
+  const historyList = env.document.getElementById("history-list");
+  const oldArticle = { dataset: { id: "remote-old" } };
+  historyList.emit("click", {
+    target: {
+      closest(selector) {
+        if (selector === "[data-id]") return oldArticle;
+        return null;
+      }
+    }
+  });
+  await new Promise((resolve) => setTimeout(resolve, 180));
+  const oldBody = env.document.getElementById("detail-body").innerHTML;
+  assert.match(oldBody, /No routine snapshot was saved with this scan/);
+  assert.match(oldBody, /Facial Analysis Report/);
+  assert.equal(oldBody.includes("Jaw release"), false);
+  assert.equal(env.document.getElementById("report-scan-version").textContent, "Measurement v2.0.0");
+  assert.equal(env.document.getElementById("val-eyes").textContent, "Not available in this scan");
+  assert.equal(env.document.getElementById("badge-eyes").textContent, "Not available in this scan");
+  assert.equal(env.document.getElementById("raw-eyes").textContent, "Raw deviation: Not available in this scan");
+  assert.equal(env.document.getElementById("ui-face-shape").textContent, "Not available in this scan");
+  assert.equal(env.document.getElementById("harmony-overall-score").textContent, "--");
+  assert.equal(env.document.getElementById("overall-score-val").textContent, "--");
+  assert.equal(env.document.getElementById("retake-scan-link").hidden, true);
+  assert.equal(regenerateCalls, 0);
+});
+
+test("account dashboard syncs a pending routine snapshot once cloud consent is granted", async () => {
+  const storage = makeStorage({
+    debloatPendingRoutineSaves: JSON.stringify([{
+      scanId: "scan-1",
+      userId: USER.id,
+      queuedAt: "2026-12-15T09:30:00.000Z",
+      routineSnapshot: routineFixture({ programTitle: "Queued routine" })
+    }])
+  });
+  const client = makeClient({
+    user: USER,
+    consentRows: [GRANTED_CONSENT],
+    scans: [cloudRow({ client_scan_id: "scan-1", routine_snapshot: null })]
+  });
+  const env = createAccountEnv({ client, storage });
+  await env.start();
+  assert.equal(client.state.scans[0].routine_snapshot.programTitle, "Queued routine");
+  assert.equal(JSON.parse(storage.getItem("debloatPendingRoutineSaves")).length, 0);
+  assert.match(env.document.getElementById("routines-list").innerHTML, /data-routine-id="remote-cloud-1"/);
+  assert.match(env.document.getElementById("routines-list").innerHTML, /Queued routine|Stored routine/);
 });

@@ -196,7 +196,8 @@ test("the dashboard is split into overview, routines, history and settings", () 
     assert.match(account, new RegExp(`id="${id}"`));
   }
   assert.match(account, /<h2 id="overview-title">Overview<\/h2>/);
-  assert.match(account, /<h2 id="routines-title">Your routines<\/h2>/);
+  assert.match(account, /<h2 id="routines-title">Saved Routines<\/h2>/);
+  assert.match(account, /<h2 id="history-title">Scan History<\/h2>/);
   assert.match(account, /<h2 id="settings-title">Account settings<\/h2>/);
 });
 
@@ -206,14 +207,21 @@ test("the dashboard has a prominent scan action and two sign-out controls", () =
   assert.match(read("account.js"), /querySelectorAll\("\[data-signout\]"\)/);
 });
 
-test("routines show an honest empty state with no fabricated records", () => {
+test("saved routines show an honest empty state and only render stored snapshots", () => {
   assert.match(account, /id="routines-empty"/);
-  assert.match(account, /Routine saving is not switched on for accounts yet/);
-  assert.equal(/routine-card|saved-routine|data-routine-id/.test(account), false);
+  assert.match(account, /id="routines-list"/);
+  assert.match(account, /No saved routines yet/);
+  assert.match(account, /routines are never regenerated/i);
+  assert.match(account, /Opening a saved routine shows the exact snapshot stored at scan time/);
+  const js = read("account.js");
+  assert.match(js, /function renderSavedRoutines/);
+  assert.match(js, /row\.routine_snapshot/);
+  assert.match(js, /renderStoredReport/);
+  assert.match(js, /No values were recalculated/);
 });
 
-test("overview exposes count, latest scan, latest date and measurement version", () => {
-  for (const id of ["stat-total", "stat-latest", "stat-date", "stat-versions"]) {
+test("overview exposes count, latest scan, latest date, measurement version and cloud status", () => {
+  for (const id of ["stat-total", "stat-latest", "stat-date", "stat-versions", "stat-cloud"]) {
     assert.match(account, new RegExp(`id="${id}"`));
   }
   const js = read("account.js");

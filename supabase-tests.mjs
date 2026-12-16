@@ -14,11 +14,17 @@ import {
   loadScan,
   mapForComparison,
   pendingForUser,
+  pendingRoutinesForUser,
   queuePending,
+  queuePendingRoutine,
   readPending,
+  readPendingRoutines,
+  ROUTINE_PENDING_KEY,
   sanitizeForCloud,
+  saveRoutineSnapshot,
   saveScan,
-  syncPending
+  syncPending,
+  syncPendingRoutines
 } from "./scan-store.mjs";
 
 /* ------------------------------------------------------------------ */
@@ -35,11 +41,12 @@ function makeStorage(initial = {}) {
   };
 }
 
-function makeClient({ user = null, sessionError = null, failInsert = false, failList = false, rpcError = null } = {}) {
+function makeClient({ user = null, sessionError = null, failInsert = false, failUpdate = false, failList = false, rpcError = null } = {}) {
   const state = {
     user,
     sessionError,
     failInsert,
+    failUpdate,
     failList,
     rpcError,
     rows: [],
@@ -72,11 +79,21 @@ function makeClient({ user = null, sessionError = null, failInsert = false, fail
       state.rows.push(row);
       return { data: query.singleMode ? { id: row.id, client_scan_id: row.client_scan_id } : row, error: null };
     }
+    if (query.action === "update") {
+      if (!state.user) return { data: null, error: { code: "42501", message: "not authenticated" } };
+      if (state.failUpdate) return { data: null, error: { code: "08000", message: "Failed to fetch" } };
+      const targets = state.rows.filter((row) => owned(row, name) && query.eqFilters.every(([column, value]) => row[column] === value));
+      for (const row of targets) Object.assign(row, query.payload);
+      const selected = targets.map((row) => ({ id: row.id, client_scan_id: row.client_scan_id }));
+      if (query.maybeSingleMode) return { data: selected[0] || null, error: null };
+      if (query.singleMode) return selected.length === 1 ? { data: selected[0], error: null } : { data: null, error: { message: "no rows" } };
+      return { data: selected, error: null };
+    }
     if (query.action === "select") {
       if (state.failList) throw new Error("Failed to fetch");
       const visible = state.rows.filter((row) => owned(row, name));
       let found = visible;
-      if (query.eqFilter) found = found.filter((row) => row[query.eqFilter[0]] === query.eqFilter[1]);
+      if (query.eqFilters.length) found = found.filter((row) => query.eqFilters.every(([column, value]) => row[column] === value));
       if (query.singleMode) {
         if (found.length !== 1) return { data: null, error: { message: "no rows" } };
         return { data: found[0], error: null };
@@ -88,7 +105,7 @@ function makeClient({ user = null, sessionError = null, failInsert = false, fail
       return { data: sorted, error: null };
     }
     if (query.action === "delete") {
-      const target = state.rows.filter((row) => query.eqFilter && row[query.eqFilter[0]] === query.eqFilter[1] && owned(row, name));
+      const target = state.rows.filter((row) => query.eqFilters.every(([column, value]) => row[column] === value) && owned(row, name));
       state.rows = state.rows.filter((row) => !target.includes(row));
       return { data: null, error: null };
     }
@@ -102,10 +119,12 @@ function makeClient({ user = null, sessionError = null, failInsert = false, fail
       payload,
       singleMode: false,
       maybeSingleMode: false,
-      eqFilter: null,
+      eqFilters: [],
       orderBy: null,
       select() { return q; },
-      eq(column, value) { q.eqFilter = [column, value]; return q; },
+      eq(column, value) { q.eqFilters.push([column, value]); return q; },
+      update(nextPayload) { q.action = "update"; q.payload = nextPayload; return q; },
+      insert(nextPayload) { q.action = "insert"; q.payload = nextPayload; return q; },
       order(column) { q.orderBy = column; return q; },
       single() { q.singleMode = true; return Promise.resolve(run(q)); },
       maybeSingle() { q.maybeSingleMode = true; return Promise.resolve(run(q)); },
@@ -130,6 +149,7 @@ function makeClient({ user = null, sessionError = null, failInsert = false, fail
     from(table) {
       return {
         insert: (payload) => query(table, "insert", payload),
+        update: (payload) => query(table, "update", payload),
         select: () => query(table, "select"),
         delete: () => query(table, "delete")
       };
@@ -831,4 +851,159 @@ test("sitemap lists only the public pages and robots points to it", () => {
   const robots = readFileSync("robots.txt", "utf8");
   assert.match(robots, /^User-agent: \*$/m);
   assert.match(robots, /^Sitemap: https:\/\/amzloss\.com\/sitemap\.xml$/m);
+});
+
+/* ------------------------------------------------------------------ */
+/* Routine snapshot persistence                                        */
+/* ------------------------------------------------------------------ */
+
+function routineFixture(overrides = {}) {
+  return {
+    programTitle: "Stored routine",
+    summary: "A short stored routine.",
+    durationDays: 1,
+    selectedReason: "Based on your answers.",
+    safetyNotes: ["Move gently."],
+    evidenceNote: "General wellness only.",
+    days: [{
+      dayNumber: 1,
+      focus: "Lymphatic flow",
+      duration: "5 minutes",
+      exercises: [{ exerciseId: "jaw-release", name: "Jaw release", durationSeconds: 60 }]
+    }],
+    ...overrides
+  };
+}
+
+test("routine persistence uses the existing routine_snapshot column and owner update policy", () => {
+  assert.match(migration, /routine_snapshot jsonb/i);
+  assert.match(
+    migration,
+    /create policy "scans_update_own"[\s\S]*?on public\.scan_sessions for update[\s\S]*?using \(user_id = \(select auth\.uid\(\)\)\)[\s\S]*?with check \(user_id = \(select auth\.uid\(\)\)\)/i
+  );
+});
+
+test("a generated routine is saved only after Supabase acknowledges the owner row update", async () => {
+  const client = makeClient({ user: USER });
+  const storage = makeStorage();
+  const savedScan = await saveScan({ client, scan: scanFixture(), storage });
+  assert.equal(savedScan.status, "saved");
+
+  const result = await saveRoutineSnapshot({
+    client,
+    scanId: "scan-1",
+    routineSnapshot: routineFixture(),
+    storage
+  });
+  assert.equal(result.status, "saved");
+  assert.equal(result.id, savedScan.id);
+  assert.equal(result.clientScanId, "scan-1");
+  assert.equal(client.state.rows.length, 1, "routine persistence updates the existing scan row");
+  assert.equal(client.state.rows[0].routine_snapshot.programTitle, "Stored routine");
+  assert.equal(client.state.rows[0].routine_snapshot.days[0].exercises[0].exerciseId, "jaw-release");
+  assert.equal(client.state.calls.some((call) => call.action === "update" && call.table === "scan_sessions"), true);
+  assert.equal(readPendingRoutines(storage).length, 0, "confirmed saves leave no pending routine");
+});
+
+test("routine persistence failure stays queued, deduplicates retries and syncs after acknowledgement", async () => {
+  const client = makeClient({ user: USER, failUpdate: true });
+  const storage = makeStorage();
+  await saveScan({ client, scan: scanFixture(), storage });
+  const scan = scanFixture();
+
+  const first = await saveRoutineSnapshot({
+    client,
+    scanId: scan.scanId,
+    routineSnapshot: routineFixture(),
+    storage
+  });
+  assert.equal(first.status, "pending", "an unacknowledged update must not claim saved");
+  assert.equal(client.state.rows[0].routine_snapshot, null);
+  assert.equal(readPendingRoutines(storage).length, 1);
+  assert.equal(readPendingRoutines(storage)[0].userId, USER.id);
+  assert.equal(readPendingRoutines(storage)[0].scanId, scan.scanId);
+
+  const second = await saveRoutineSnapshot({
+    client,
+    scanId: scan.scanId,
+    routineSnapshot: routineFixture({ programTitle: "Updated routine" }),
+    storage
+  });
+  assert.equal(second.status, "pending");
+  assert.equal(readPendingRoutines(storage).length, 1, "same user and scan must not duplicate the queue");
+  assert.equal(readPendingRoutines(storage)[0].routineSnapshot.programTitle, "Updated routine");
+  assert.equal(pendingRoutinesForUser(storage, USER.id).length, 1);
+  assert.equal(pendingRoutinesForUser(storage, OTHER.id).length, 0);
+
+  // An entry queued for another account is never uploaded by this user.
+  queuePendingRoutine(storage, {
+    scanId: "foreign-scan",
+    routineSnapshot: routineFixture({ programTitle: "Other account routine" }),
+    userId: OTHER.id
+  });
+  assert.equal(readPendingRoutines(storage).length, 2);
+
+  client.state.failUpdate = false;
+  const synced = await syncPendingRoutines({ client, storage });
+  assert.equal(synced.synced, 1);
+  assert.equal(synced.foreign, 1);
+  assert.equal(synced.remaining, 1, "only the current user's routine is removed from the queue");
+  assert.equal(client.state.rows[0].routine_snapshot.programTitle, "Updated routine");
+  assert.equal(client.state.rows.length, 1, "retrying never inserts a duplicate scan row");
+  assert.equal(readPendingRoutines(storage)[0].userId, OTHER.id);
+});
+
+test("routine persistence does not update rows owned by another account or missing rows", async () => {
+  const client = makeClient({ user: USER });
+  const storage = makeStorage();
+  client.state.rows.push({
+    id: "remote-foreign",
+    user_id: OTHER.id,
+    client_scan_id: "scan-other",
+    routine_snapshot: null
+  });
+  const foreign = await saveRoutineSnapshot({
+    client,
+    scanId: "scan-other",
+    routineSnapshot: routineFixture(),
+    storage
+  });
+  assert.equal(foreign.status, "pending");
+  assert.equal(client.state.rows[0].routine_snapshot, null, "another account's row stays untouched");
+  assert.equal(readPendingRoutines(storage).length, 1);
+
+  const missing = await saveRoutineSnapshot({
+    client,
+    scanId: "scan-never-saved",
+    routineSnapshot: routineFixture(),
+    storage
+  });
+  assert.equal(missing.status, "pending");
+  assert.equal(client.state.rows.length, 1);
+  assert.equal(readPendingRoutines(storage).length, 2);
+});
+
+test("routine pending queue is scoped to the authenticated owner and clears only after sync", async () => {
+  const storage = makeStorage({
+    [ROUTINE_PENDING_KEY]: JSON.stringify([
+      {
+        scanId: "scan-local",
+        userId: USER.id,
+        routineSnapshot: routineFixture()
+      }
+    ])
+  });
+  const signedOut = makeClient({ user: null });
+  const unauth = await syncPendingRoutines({ client: signedOut, storage });
+  assert.equal(unauth.unauthenticated, true);
+  assert.equal(unauth.remaining, 1);
+  assert.equal(readPendingRoutines(storage).length, 1);
+
+  const client = makeClient({ user: USER });
+  client.state.rows.push({ id: "remote-x", user_id: USER.id, client_scan_id: "scan-local", routine_snapshot: null });
+  const synced = await syncPendingRoutines({ client, storage });
+  assert.equal(synced.synced, 1);
+  assert.equal(synced.remaining, 0);
+  assert.equal(client.state.rows[0].routine_snapshot.programTitle, "Stored routine");
+  assert.equal(readPendingRoutines(storage).length, 0);
 });

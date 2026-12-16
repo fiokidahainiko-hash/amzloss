@@ -109,6 +109,14 @@
     });
     $("history-list")?.addEventListener("click", handleHistoryClick);
     $("history-list")?.addEventListener("change", updateCompareButton);
+    $("routines-list")?.addEventListener("click", handleRoutinesClick);
+    $("routines-list")?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      const card = event.target?.closest?.("[data-routine-id]");
+      if (!card) return;
+      event.preventDefault();
+      handleRoutinesClick(event);
+    });
     window.addEventListener("debloat:scan-saved", () => {
       if (session?.user && !$("dashboard").hidden) loadDashboard(session.user);
     });
@@ -259,7 +267,10 @@
     consentState = null;
     consentLoadToken += 1;
     $("history-list").innerHTML = "";
+    if ($("routines-list")) $("routines-list").innerHTML = "";
+    if ($("routines-empty")) $("routines-empty").hidden = false;
     if ($("local-scans-list")) $("local-scans-list").innerHTML = "";
+    if ($("detail-modal")) $("detail-modal").hidden = true;
     $("compare-panel").hidden = true;
     $("dashboard").hidden = true;
     $("auth-area").hidden = false;
@@ -390,6 +401,12 @@
         if (synced.synced > 0) {
           setMessage("dash-message", `Saved ${synced.synced} pending scan${synced.synced === 1 ? "" : "s"} to your account.`, "success");
         }
+        if (typeof store().syncPendingRoutines === "function") {
+          const syncedRoutines = await store().syncPendingRoutines({ client, storage: localStorage });
+          if (syncedRoutines.synced > 0 && synced.synced === 0) {
+            setMessage("dash-message", `Saved ${syncedRoutines.synced} pending routine${syncedRoutines.synced === 1 ? "" : "s"} to your account.`, "success");
+          }
+        }
       } catch (error) {
         console.warn("[Account] Pending sync failed.", error);
       }
@@ -405,6 +422,7 @@
     reconcileLocalScan(rows);
     renderStats();
     renderHistory();
+    renderSavedRoutines(user);
     renderPending(user);
     renderLocalScans(user);
   }
@@ -419,6 +437,15 @@
     if ($("stat-date")) $("stat-date").textContent = stats.latestDate ? formatDate(stats.latestDate) : "—";
     const version = latest?.measurement_version || stats.measurementVersions.slice(-1)[0] || null;
     $("stat-versions").textContent = version ? `v${version}` : "—";
+    const cloudStatus = $("stat-cloud");
+    if (cloudStatus) {
+      const api = consentApi();
+      const granted = Boolean(api?.isGranted?.(consentState));
+      if (!consentState) cloudStatus.textContent = "Checking…";
+      else if (!consentState.ok) cloudStatus.textContent = "Unavailable";
+      else if (granted) cloudStatus.textContent = "Cloud storage on";
+      else cloudStatus.textContent = "Cloud storage off";
+    }
   }
 
   /* ---------------- Cloud-storage consent ---------------- */
@@ -683,15 +710,24 @@
       const snapshot = row.result_snapshot || {};
       const tendency = snapshot.faceShape || row.classification_confidence?.label || "Tendency unavailable";
       const confidence = row.classification_confidence?.confidence ?? snapshot.faceShapeConfidence ?? "none";
-      const repeat = row.repeatability?.label || row.repeatability?.level || "Repeatability unavailable";
+      const repeat = row.repeatability?.label || row.repeatability?.level || snapshot.repeatability?.label || snapshot.repeatability?.level || "Repeatability unavailable";
       const version = row.measurement_version ? `v${esc(row.measurement_version)}` : "version unavailable";
+      const savedRoutine = Boolean(row.routine_snapshot && typeof row.routine_snapshot === "object");
       return `
         <article class="history-row" data-id="${esc(row.id)}">
           <input type="checkbox" class="compare-pick" value="${esc(row.id)}" aria-label="Select scan from ${esc(formatDate(row.created_at))} for comparison">
           <div class="history-main">
-            <strong>${esc(formatDate(row.created_at))}<span class="pill" data-status="${esc(row.scan_status)}">${esc(row.scan_status)}</span></strong>
-            <p>${esc(tendency)} · confidence ${esc(confidence)} · ${esc(repeat)}</p>
-            <p>${version} · ${esc(qualityLabel(row))} · ${esc(cameraLabel(row))}</p>
+            <div class="history-headline">
+              <strong>${esc(formatDate(row.created_at))}</strong>
+              <span class="pill" data-status="${esc(row.scan_status)}">${esc(row.scan_status)}</span>
+            </div>
+            <p class="history-sub">${esc(tendency)} · confidence ${esc(confidence)}</p>
+            <div class="history-chips">
+              <span class="history-chip">${version}</span>
+              <span class="history-chip">${esc(repeat)}</span>
+              <span class="history-chip">${esc(qualityLabel(row))}</span>
+              ${savedRoutine ? `<span class="history-chip history-chip-routine">Routine saved</span>` : ""}
+            </div>
           </div>
           <div class="history-actions">
             <button type="button" data-action="view">View</button>
@@ -715,51 +751,93 @@
       if (button.dataset.action === "delete") removeScan(row);
       return;
     }
-    // The summary itself opens the saved snapshot; the checkbox is excluded.
-    if (event.target.closest(".history-main")) viewScan(row);
+    // The card opens the saved snapshot; the comparison checkbox is excluded.
+    if (event.target.closest(".compare-pick")) return;
+    viewScan(row);
   }
 
-  function viewScan(row) {
-    const snapshot = row.result_snapshot || {};
-    const ratios = row.measurements?.ratios || snapshot.ratios || {};
-    const zones = row.measurements?.asymmetry?.zonePercent || snapshot.asymmetry?.zonePercent || {};
-    const detail = [
-      ["Scan date", formatDate(row.created_at)],
-      ["Status", row.scan_status],
-      ["Measurement version", row.measurement_version || "unavailable"],
-      ["Scanner version", row.scanner_version || "unavailable"],
-      ["Algorithm version", row.algorithm_version || "unavailable"],
-      ["Schema version", row.schema_version],
-      ["Tendency", snapshot.faceShape || row.classification_confidence?.label || "unavailable"],
-      ["Confidence", row.classification_confidence?.confidence || "none"],
-      ["Width pattern", snapshot.faceShapeWidthPattern || row.classification_confidence?.widthPattern || "unavailable"],
-      ["Within-session repeatability", row.repeatability?.label || "unavailable"],
-      ["Jaw / cheek", formatNumber(ratios.jawToCheekWidth)],
-      ["Face length / cheek", formatNumber(ratios.faceLengthToCheekWidth)],
-      ["Jaw / lower face", formatNumber(ratios.jawToLowerFaceHeight)],
-      ["Eye deviation", formatPercent(zones.eyes)],
-      ["Nose deviation", formatPercent(zones.nose)],
-      ["Mouth deviation", formatPercent(zones.mouth)],
-      ["Jaw deviation", formatPercent(zones.jaw)],
-      ["Brow deviation", formatPercent(zones.brows)],
-      ["Cheek deviation", formatPercent(zones.cheeks)],
-      ["Accepted frames", String(row.frame_statistics?.accepted ?? "unavailable")],
-      ["Rejected frames", String(row.frame_statistics?.rejected ?? "unavailable")],
-      ["Duplicate frames", String(row.frame_statistics?.duplicate ?? "unavailable")],
-      ["Unstable frames", String(row.frame_statistics?.unstable ?? "unavailable")],
-      ["Camera", cameraLabel(row)],
-      ["Capture quality", qualityLabel(row)]
-    ];
-    $("detail-body").innerHTML = `
-      <div class="detail-grid">
-        ${detail.map(([label, value]) => `<div class="detail-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}
-      </div>
-      <details>
-        <summary>Full saved snapshot (JSON)</summary>
-        <pre>${esc(JSON.stringify({ scan: row.result_snapshot, diagnostics: row.diagnostics, survey: row.survey_snapshot }, null, 2))}</pre>
-      </details>`;
-    $("detail-title").textContent = `Scan ${formatDate(row.created_at)}`;
-    $("detail-modal").hidden = false;
+  function renderSavedRoutines(user) {
+    const list = $("routines-list");
+    const empty = $("routines-empty");
+    if (!list || !empty) return;
+    const saved = rows.filter((row) => row.routine_snapshot
+      && typeof row.routine_snapshot === "object"
+      && Array.isArray(row.routine_snapshot.days)
+      && row.routine_snapshot.days.some((day) => Array.isArray(day?.exercises) && day.exercises.length));
+    empty.hidden = saved.length > 0;
+    if (!saved.length) {
+      list.innerHTML = "";
+      return;
+    }
+    list.innerHTML = saved.map((row) => {
+      const routine = row.routine_snapshot;
+      const title = routine.programTitle || routine.title || "Saved routine";
+      const dayCount = routine.days.length;
+      const exerciseCount = routine.days.reduce((total, day) => total + (Array.isArray(day?.exercises) ? day.exercises.length : 0), 0);
+      const focus = routine.days[0]?.focus || "";
+      const version = row.measurement_version ? `v${esc(row.measurement_version)}` : "version unavailable";
+      return `
+        <article class="saved-routine-card" data-routine-id="${esc(row.id)}" tabindex="0" role="button" aria-label="Open saved routine from ${esc(formatDate(row.created_at))}">
+          <div class="saved-routine-main">
+            <span class="saved-routine-kicker">Saved routine · ${esc(formatDate(row.created_at))}</span>
+            <h3>${esc(title)}</h3>
+            <p>${esc(String(dayCount))} day${dayCount === 1 ? "" : "s"} · ${esc(String(exerciseCount))} exercise${exerciseCount === 1 ? "" : "s"}${focus ? ` · ${esc(focus)}` : ""}</p>
+            <p class="saved-routine-meta">Stored with scan ${esc(String(row.client_scan_id || row.id).slice(0, 8))} · ${version}</p>
+          </div>
+          <span class="saved-routine-open" data-action="open-routine">Open saved routine →</span>
+        </article>`;
+    }).join("");
+  }
+
+  function handleRoutinesClick(event) {
+    const card = event.target?.closest?.("[data-routine-id]");
+    if (!card) return;
+    const row = rows.find((item) => item.id === card.dataset.routineId);
+    if (!row) return;
+    viewScan(row, { scrollToRoutine: true });
+  }
+
+  function viewScan(row, options = {}) {
+    const snapshot = row.result_snapshot && typeof row.result_snapshot === "object" ? row.result_snapshot : {};
+    const routineSnapshot = row.routine_snapshot && typeof row.routine_snapshot === "object" ? row.routine_snapshot : null;
+    const classification = row.classification_confidence && typeof row.classification_confidence === "object"
+      ? row.classification_confidence
+      : {};
+    const meta = {
+      timestamp: snapshot.timestamp || row.created_at || null,
+      measurementVersion: row.measurement_version || snapshot.measurementVersion || null,
+      validationStatus: snapshot.validationStatus || row.scan_status || null,
+      acceptedFrameCount: row.frame_statistics?.accepted ?? snapshot.acceptedFrameCount ?? null,
+      classification: {
+        label: classification.label || classification.tendency || null,
+        confidence: classification.confidence || snapshot.faceShapeConfidence || null
+      },
+      repeatability: row.repeatability || null
+    };
+    const title = $("detail-title");
+    if (title) title.textContent = `Scan ${formatDate(row.created_at)}`;
+    const body = $("detail-body");
+    const report = window.DebloatReport;
+    if (body) {
+      if (report && typeof report.renderStoredReport === "function") {
+        report.renderStoredReport({
+          root: body,
+          snapshot,
+          routineSnapshot,
+          meta
+        });
+      } else {
+        body.innerHTML = `<p class="muted">The stored report view could not be loaded. No values were recalculated. Reload the page and try again.</p>`;
+      }
+    }
+    const modal = $("detail-modal");
+    if (modal) modal.hidden = false;
+    if (options.scrollToRoutine && body && typeof body.querySelector === "function") {
+      const routineSection = body.querySelector(".stored-routine-section");
+      if (routineSection && typeof routineSection.scrollIntoView === "function") {
+        routineSection.scrollIntoView({ block: "start" });
+      }
+    }
   }
 
   async function removeScan(row) {
@@ -768,8 +846,10 @@
     const result = await store().deleteScan(client, row.id);
     if (!result.ok) return setMessage("dash-message", `Could not delete the scan: ${result.error}`, "error");
     rows = rows.filter((item) => item.id !== row.id);
+    if ($("detail-modal")) $("detail-modal").hidden = true;
     renderStats();
     renderHistory();
+    if (session?.user) renderSavedRoutines(session.user);
     setMessage("dash-message", "Scan deleted from your account.", "success");
   }
 
@@ -920,8 +1000,23 @@
       return;
     }
     const result = await store().syncPending({ client, storage: localStorage });
-    if (result.synced > 0) setMessage("dash-message", `Saved ${result.synced} scan${result.synced === 1 ? "" : "s"} to your account.`, "success");
-    else if (result.remaining > 0) setMessage("dash-message", "Still offline or the service rejected the sync. Your scans remain queued on this device.", "error");
+    let routineSynced = 0;
+    if (typeof store().syncPendingRoutines === "function") {
+      try {
+        const routines = await store().syncPendingRoutines({ client, storage: localStorage });
+        routineSynced = routines.synced || 0;
+      } catch (error) {
+        console.warn("[Account] Pending routine sync failed.", error);
+      }
+    }
+    if (result.synced > 0 || routineSynced > 0) {
+      const parts = [];
+      if (result.synced > 0) parts.push(`${result.synced} scan${result.synced === 1 ? "" : "s"}`);
+      if (routineSynced > 0) parts.push(`${routineSynced} routine${routineSynced === 1 ? "" : "s"}`);
+      setMessage("dash-message", `Saved ${parts.join(" and ")} to your account.`, "success");
+    } else if (result.remaining > 0) {
+      setMessage("dash-message", "Still offline or the service rejected the sync. Your scans remain queued on this device.", "error");
+    }
     await loadDashboard(user);
   }
 
@@ -940,8 +1035,15 @@
     if (!result.ok) return setMessage("dash-message", `Account deletion failed: ${result.error}`, "error");
     const remaining = store().readPending(localStorage).filter((entry) => entry.userId !== accountId);
     localStorage.setItem(store().PENDING_KEY, JSON.stringify(remaining));
+    if (typeof store().readPendingRoutines === "function" && store().ROUTINE_PENDING_KEY) {
+      const remainingRoutines = store().readPendingRoutines(localStorage).filter((entry) => entry.userId !== accountId);
+      localStorage.setItem(store().ROUTINE_PENDING_KEY, JSON.stringify(remainingRoutines));
+    }
     session = null;
     rows = [];
+    if ($("routines-list")) $("routines-list").innerHTML = "";
+    if ($("history-list")) $("history-list").innerHTML = "";
+    if ($("detail-modal")) $("detail-modal").hidden = true;
     $("dashboard").hidden = true;
     $("auth-area").hidden = false;
     setMode("signin");
