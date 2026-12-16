@@ -3657,3 +3657,171 @@ body.home-page .footer-nav a:focus-visible {
   }
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Inner pages (scan, survey): shared mobile navigation                */
+/* ------------------------------------------------------------------ */
+
+body.scan-page .site-nav,
+body.survey-page .site-nav {
+  position: relative;
+  z-index: 140;
+  gap: 18px;
+}
+
+body.scan-page .home-nav-actions,
+body.survey-page .home-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+body.scan-page .home-nav-link,
+body.survey-page .home-nav-link {
+  color: #c6d2e6;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+body.scan-page .home-nav-link:hover,
+body.scan-page .home-nav-link:focus-visible,
+body.survey-page .home-nav-link:hover,
+body.survey-page .home-nav-link:focus-visible {
+  color: #ffffff;
+}
+
+body.scan-page .home-menu-button,
+body.survey-page .home-menu-button {
+  display: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #e6eefc;
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  border-radius: 12px;
+  background: rgba(0, 229, 255, 0.06);
+  cursor: pointer;
+}
+
+body.scan-page .home-menu-button:hover,
+body.scan-page .home-menu-button:focus-visible,
+body.survey-page .home-menu-button:hover,
+body.survey-page .home-menu-button:focus-visible {
+  border-color: rgba(0, 229, 255, 0.58);
+  background: rgba(0, 229, 255, 0.12);
+}
+
+body.scan-page .home-menu-button:focus-visible,
+body.survey-page .home-menu-button:focus-visible {
+  outline: 2px solid rgba(0, 229, 255, 0.6);
+  outline-offset: 2px;
+}
+
+body.scan-page .home-menu-bar,
+body.survey-page .home-menu-bar {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+body.scan-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(1),
+body.survey-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+body.scan-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(2),
+body.survey-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(2) {
+  opacity: 0;
+}
+
+body.scan-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(3),
+body.survey-page .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+body.scan-page .home-mobile-menu,
+body.survey-page .home-mobile-menu {
+  position: fixed;
+  top: 74px;
+  right: 16px;
+  left: 16px;
+  z-index: 150;
+  max-width: 360px;
+  max-height: calc(100svh - 96px);
+  margin-left: auto;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid #2a3449;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #151d2e 0%, #0b101a 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+body.scan-page .home-mobile-menu[hidden],
+body.survey-page .home-mobile-menu[hidden] {
+  display: none !important;
+}
+
+body.scan-page .home-mobile-menu nav,
+body.survey-page .home-mobile-menu nav {
+  display: flex;
+  flex-direction: column;
+}
+
+body.scan-page .home-mobile-menu a,
+body.survey-page .home-mobile-menu a {
+  display: block;
+  padding: 13px 14px;
+  color: #dbe6f5;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+body.scan-page .home-mobile-menu a + a,
+body.survey-page .home-mobile-menu a + a {
+  border-top: 1px solid rgba(42, 52, 73, 0.6);
+}
+
+body.scan-page .home-mobile-menu a:hover,
+body.scan-page .home-mobile-menu a:focus-visible,
+body.survey-page .home-mobile-menu a:hover,
+body.survey-page .home-mobile-menu a:focus-visible {
+  color: #ffffff;
+  background: rgba(0, 229, 255, 0.08);
+  outline: none;
+}
+
+body.scan-page .home-mobile-menu a[hidden],
+body.survey-page .home-mobile-menu a[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 860px) {
+  body.scan-page .home-menu-button,
+  body.survey-page .home-menu-button {
+    display: inline-flex;
+  }
+
+  body.scan-page .home-nav-link,
+  body.scan-page .home-nav-actions .privacy-pill,
+  body.survey-page .home-nav-link,
+  body.survey-page .home-nav-actions .privacy-pill {
+    display: none;
+  }
+
+  body.scan-page .home-nav-actions,
+  body.survey-page .home-nav-actions {
+    gap: 10px;
+  }
+}

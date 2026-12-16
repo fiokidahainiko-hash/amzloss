@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createContext, runInContext } from "node:vm";
 
 const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
 
@@ -8,6 +9,9 @@ const scanHtml = read("scan.html");
 const appJs = read("app.js");
 const surveyHtml = read("survey.html");
 const swJs = read("sw.js");
+const css = read("style-v2.css");
+const resultsHtml = read("results.html");
+const accountHtml = read("account.html");
 
 test("scan page includes the preparation overlay and required controls", () => {
   for (const id of [
@@ -250,4 +254,189 @@ test("camera or model failure hides the preparation overlay so the error is visi
 test("the completion line is the required wording", () => {
   assert.match(appJs, /COMPLETION_MESSAGE/);
   assert.match(appJs, /Excellent! Your facial captures are complete\. We are now analyzing your measurements\./);
+});
+
+/* ------------------------------------------------------------------ */
+/* Mobile navigation on scan, survey, results and account              */
+/* ------------------------------------------------------------------ */
+
+function navTestHarness() {
+  const elements = new Map();
+  const makeEl = (id) => {
+    const listeners = new Map();
+    return {
+      id,
+      hidden: id === "home-mobile-menu",
+      focused: false,
+      attributes: new Map(),
+      addEventListener(type, listener) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(listener);
+      },
+      emit(type, event = {}) {
+        const payload = { type, target: this, preventDefault() {}, stopPropagation() {}, ...event };
+        for (const listener of [...(listeners.get(type) || [])]) listener(payload);
+      },
+      setAttribute(key, value) { this.attributes.set(key, String(value)); },
+      getAttribute(key) { return this.attributes.get(key) ?? null; },
+      focus() { this.focused = true; },
+      contains(target) { return target === this; },
+      closest() { return null; }
+    };
+  };
+  for (const id of ["home-menu-button", "home-mobile-menu"]) elements.set(id, makeEl(id));
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const document = {
+    body: { classList: { contains: () => false } },
+    getElementById: (id) => elements.get(id) || null,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener(type, listener) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(listener);
+    },
+    dispatch(type, event = {}) {
+      for (const listener of [...(docListeners.get(type) || [])]) listener(event);
+    }
+  };
+  const values = new Map();
+  const sandbox = {
+    console: { log() {}, warn() {}, info() {}, error() {} },
+    document,
+    localStorage: {
+      getItem: (key) => (values.has(key) ? values.get(key) : null),
+      setItem: (key, value) => values.set(String(key), String(value)),
+      removeItem: (key) => values.delete(key)
+    },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { userAgent: "node-test" },
+    location: { href: "https://amzloss.com/scan.html", pathname: "/scan.html", search: "", hash: "", hostname: "amzloss.com" },
+    URLSearchParams,
+    CustomEvent: class CustomEvent { constructor(type, init = {}) { this.type = type; this.detail = init.detail; } },
+    matchMedia: () => ({ matches: true }),
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval,
+    clearInterval,
+    innerWidth: 390,
+    performance: { now: () => 0 },
+    Date,
+    Promise
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.addEventListener = (type, listener) => {
+    if (!winListeners.has(type)) winListeners.set(type, []);
+    winListeners.get(type).push(listener);
+  };
+  sandbox.dispatchWindow = (type, event = {}) => {
+    for (const listener of [...(winListeners.get(type) || [])]) listener(event);
+  };
+  const context = createContext(sandbox);
+  runInContext(appJs, context);
+  return { sandbox, document, elements, context };
+}
+
+test("mobile menu opens and closes on toggle, link click, Escape, outside click and resize", () => {
+  const { sandbox, document, elements, context } = navTestHarness();
+  runInContext("initHomeNavigation()", context);
+  const button = elements.get("home-menu-button");
+  const menu = elements.get("home-mobile-menu");
+  assert.equal(menu.hidden, true);
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+
+  button.emit("click");
+  assert.equal(menu.hidden, false);
+  assert.equal(button.getAttribute("aria-expanded"), "true");
+  assert.equal(button.getAttribute("aria-label"), "Close menu");
+
+  const link = { closest: (selector) => (selector === "a" ? {} : null) };
+  menu.emit("click", { target: link });
+  assert.equal(menu.hidden, true);
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+  assert.equal(button.getAttribute("aria-label"), "Open menu");
+
+  button.emit("click");
+  document.dispatch("keydown", { key: "Escape" });
+  assert.equal(menu.hidden, true);
+  assert.equal(button.focused, true, "Escape returns focus to the menu button");
+
+  button.emit("click");
+  document.dispatch("click", { target: {} });
+  assert.equal(menu.hidden, true, "outside click closes the menu");
+
+  button.emit("click");
+  sandbox.innerWidth = 1024;
+  sandbox.dispatchWindow("resize");
+  assert.equal(menu.hidden, true, "desktop resize closes the menu");
+
+  button.emit("click");
+  sandbox.innerWidth = 390;
+  sandbox.dispatchWindow("resize");
+  assert.equal(menu.hidden, false, "mobile resize keeps the menu open");
+});
+
+test("scan, survey, results and account pages share the homepage mobile dropdown", () => {
+  for (const [name, html] of [
+    ["scan.html", scanHtml],
+    ["survey.html", surveyHtml],
+    ["results.html", resultsHtml],
+    ["account.html", accountHtml]
+  ]) {
+    const navStart = html.indexOf("<nav");
+    const nav = html.slice(navStart, html.indexOf("</nav>", navStart) + 6);
+    assert.match(nav, new RegExp(`id="home-menu-button"[^>]*type="button"[^>]*aria-expanded="false"[^>]*aria-controls="home-mobile-menu"[^>]*aria-label="Open menu"`), `${name} menu button ARIA`);
+    assert.match(nav, /class="home-menu-bar"[^>]*aria-hidden="true"/, `${name} menu bars`);
+    assert.match(nav, /id="home-mobile-menu"[^>]*hidden/, `${name} closed menu`);
+    assert.ok(nav.includes('href="docs.html"'), `${name} nav links to docs.html`);
+    for (const label of ["Home", "Account", "How it works", "Documentation", "Privacy", "Terms", "Sign in"]) {
+      assert.ok(nav.includes(`>${label}<`), `${name} dropdown needs ${label}`);
+    }
+    assert.match(nav, /id="home-mobile-account"[^>]*href="account\.html"/, `${name} mobile account link`);
+    assert.match(nav, /id="home-mobile-auth"[^>]*href="account\.html"/, `${name} mobile auth link`);
+    assert.match(nav, /href="index\.html#how-it-works"/, `${name} how-it-works anchor`);
+    assert.match(nav, /href="privacy\.html"/, `${name} privacy link`);
+    assert.match(nav, /href="terms\.html"/, `${name} terms link`);
+  }
+});
+
+test("mobile header CSS hides inline links, shows a 42px menu button and stacks above scan content", () => {
+  assert.match(css, /body\.scan-page \.site-nav,[\s\S]{0,80}body\.survey-page \.site-nav\s*\{[\s\S]*?z-index:\s*140;/);
+  assert.match(css, /body\.scan-page \.home-menu-button,[\s\S]*?body\.survey-page \.home-menu-button\s*\{[\s\S]*?width:\s*42px;[\s\S]*?height:\s*42px;/);
+  assert.match(css, /@media \(max-width: 860px\)[\s\S]*?body\.scan-page \.home-menu-button,[\s\S]*?body\.survey-page \.home-menu-button\s*\{[\s\S]*?display:\s*inline-flex;/);
+  assert.match(css, /@media \(max-width: 860px\)[\s\S]*?body\.scan-page \.home-nav-link,[\s\S]*?display:\s*none;/);
+  assert.match(css, /body\.scan-page \.home-mobile-menu,[\s\S]*?body\.survey-page \.home-mobile-menu\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?right:\s*16px;[\s\S]*?left:\s*16px;[\s\S]*?max-height:\s*calc\(100svh - 96px\);/);
+  assert.match(css, /body\.scan-page \.home-mobile-menu\[hidden\],[\s\S]*?display:\s*none !important;/);
+  for (const [name, html, hideSelector] of [
+    ["results.html", resultsHtml, "body\\.results-page \\.site-nav \\.text-link"],
+    ["account.html", accountHtml, "body\\.account-page \\.nav \\.nav-links"]
+  ]) {
+    assert.match(html, /\.home-menu-button\s*\{[^}]*width:\s*42px;[^}]*height:\s*42px;/, `${name} menu button size`);
+    assert.match(html, /@media \(max-width: 860px\)\s*\{[\s\S]*?\.home-menu-button\s*\{\s*display:\s*inline-flex;/, `${name} mobile button display`);
+    assert.match(html, new RegExp(`@media \\(max-width: 860px\\)\\s*\\{[\\s\\S]*?${hideSelector}\\s*\\{\\s*display:\\s*none;`), `${name} hides inline links`);
+    assert.match(html, /\.home-mobile-menu\s*\{[^}]*left:\s*16px;[^}]*max-height:\s*calc\(100svh - 96px\);/);
+    assert.match(html, /\.home-mobile-menu\[hidden\]\s*\{\s*display:\s*none !important;/);
+  }
+  assert.match(resultsHtml, /body\.results-page \{[^}]*overflow-x:\s*hidden;/);
+  assert.match(accountHtml, /html,\s*body\s*\{[^}]*overflow-x:\s*hidden;/);
+});
+
+test("scan page keeps its capture, quick scan and voice controls intact", () => {
+  for (const id of [
+    "start-camera-btn", "quick-scan-btn", "scan-quick-actions", "scan-replay", "voice-stop",
+    "voice-status", "camera-container", "camera-video", "face-overlay", "scan-stage-progress",
+    "scan-step-label", "stage-retry", "stage-skip", "prep-overlay", "prep-start", "complete-scan"
+  ]) {
+    assert.match(scanHtml, new RegExp(`id="${id}"`), `missing #${id}`);
+  }
+  assert.match(scanHtml, /Start Face Scan/);
+  assert.match(scanHtml, /Quick Scan/);
+  assert.match(scanHtml, /Voice guidance ON/);
+  assert.match(scanHtml, /Stop voice/);
+  for (const stage of ["frontInitial", "left", "right", "blink", "smile", "frontFinal"]) {
+    assert.match(scanHtml, new RegExp(`data-stage="${stage}"`), `missing stage ${stage}`);
+  }
 });

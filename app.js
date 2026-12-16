@@ -1188,6 +1188,44 @@ function initHomeNavigation() {
   setOpen(false);
 }
 
+let innerAuthBound = false;
+
+/**
+ * Inner pages (scan, survey, results, account) reuse the same disclosure menu
+ * markup and behaviour as the homepage. Session state only updates the account
+ * and sign-in links; it never triggers consent prompts or redirects here.
+ */
+function initInnerNavigation() {
+  const classes = document.body?.classList;
+  if (!classes) return;
+  const innerPage = classes.contains("scan-page")
+    || classes.contains("survey-page")
+    || classes.contains("results-page")
+    || classes.contains("account-page");
+  if (!innerPage) return;
+  if (!document.getElementById("home-menu-button") || !document.getElementById("home-mobile-menu")) return;
+  initHomeNavigation();
+  reflectInnerSession();
+}
+
+async function reflectInnerSession() {
+  const bridge = window.DebloatSupabase;
+  if (!bridge?.isReady?.()) return;
+  let session = null;
+  try {
+    session = await bridge.getSession();
+  } catch (error) {
+    session = null;
+  }
+  applyHomeSessionState(session?.user || null);
+  if (!innerAuthBound && typeof bridge.onAuthStateChange === "function") {
+    innerAuthBound = true;
+    bridge.onAuthStateChange((event, nextSession) => {
+      applyHomeSessionState(nextSession?.user || null);
+    });
+  }
+}
+
 async function handleGoogleLogin() {
   const button = document.getElementById("google-signin");
   const status = document.getElementById("home-auth-status");
@@ -3471,6 +3509,7 @@ function initGuidedScanControls() {
 
 window.addEventListener("DOMContentLoaded", () => {
   initAuth();
+  initInnerNavigation();
   initSurvey();
   initResults();
   initScan();

@@ -36,10 +36,26 @@
         <img src="./assets/icon-192x192.png?v=2" alt="Debloat Logo" style="height: 32px; width: 32px; margin-right: 10px; border-radius: 8px;">
         <span style="color: #ffffff; font-size: 1.5rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span>
       </a>
-      <div style="display:flex;align-items:center;gap:16px;">
+      <div class="home-nav-actions">
         <span class="privacy-pill"><span class="status-dot" aria-hidden="true"></span>Private by design</span>
-        <a href="docs.html" style="color:#c6d2e6;text-decoration:none;font-size:.85rem;">How it Works</a>
-        <a href="account.html" style="color:#c6d2e6;text-decoration:none;font-size:.85rem;">Account</a>
+        <a class="home-nav-link" href="docs.html">How it Works</a>
+        <a class="home-nav-link" href="account.html">Account</a>
+        <button class="home-menu-button" id="home-menu-button" type="button" aria-expanded="false" aria-controls="home-mobile-menu" aria-label="Open menu">
+          <span class="home-menu-bar" aria-hidden="true"></span>
+          <span class="home-menu-bar" aria-hidden="true"></span>
+          <span class="home-menu-bar" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="home-mobile-menu" id="home-mobile-menu" hidden>
+        <nav aria-label="Mobile navigation">
+          <a href="index.html">Home</a>
+          <a id="home-mobile-account" href="account.html">Account</a>
+          <a href="index.html#how-it-works">How it works</a>
+          <a href="docs.html">Documentation</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a id="home-mobile-auth" href="account.html">Sign in</a>
+        </nav>
       </div>
     </nav>
 

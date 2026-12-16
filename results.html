@@ -34,12 +34,31 @@
   <style>
     :root { color-scheme: dark; --bg:#0a0d14; --card:#121826; --panel:#1a2235; --line:#2a3449; --cyan:#00e5ff; --purple:#b829ff; --muted:#a0abc0; }
     * { box-sizing:border-box; }
-    body.results-page { margin:0; min-width:320px; color:#fff; background:var(--bg); font-family:Inter,system-ui,sans-serif; }
+    body.results-page { margin:0; min-width:320px; max-width:100%; overflow-x:hidden; color:#fff; background:var(--bg); font-family:Inter,system-ui,sans-serif; }
     .results-shell { width:min(100% - 32px,1100px); margin:auto; padding:32px 0 72px; }
-    .site-nav { display:flex; justify-content:space-between; align-items:center; margin-bottom:32px; }
+    .site-nav { position:relative; z-index:140; display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:32px; }
     .brand,.text-link { color:#fff; text-decoration:none; }
     .brand { font-size:1.25rem; font-weight:700; letter-spacing:-.04em; }
     .brand-dot { color:var(--cyan); }.text-link { color:var(--muted); font-size:.82rem; }
+    .home-nav-actions { display:flex; align-items:center; gap:16px; min-width:0; }
+    .home-menu-button { display:none; width:42px; height:42px; padding:0; flex:0 0 auto; flex-direction:column; align-items:center; justify-content:center; gap:5px; color:#e6eefc; border:1px solid rgba(0,229,255,.28); border-radius:12px; background:rgba(0,229,255,.06); cursor:pointer; }
+    .home-menu-button:hover, .home-menu-button:focus-visible { border-color:rgba(0,229,255,.58); background:rgba(0,229,255,.12); }
+    .home-menu-button:focus-visible { outline:2px solid rgba(0,229,255,.6); outline-offset:2px; }
+    .home-menu-bar { display:block; width:18px; height:2px; border-radius:999px; background:currentColor; transition:transform 180ms ease, opacity 180ms ease; }
+    .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(1) { transform:translateY(7px) rotate(45deg); }
+    .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(2) { opacity:0; }
+    .home-menu-button[aria-expanded="true"] .home-menu-bar:nth-child(3) { transform:translateY(-7px) rotate(-45deg); }
+    .home-mobile-menu { position:fixed; top:74px; right:16px; left:16px; z-index:150; max-width:360px; max-height:calc(100svh - 96px); margin-left:auto; padding:10px; overflow-y:auto; border:1px solid var(--line); border-radius:16px; background:linear-gradient(165deg, #151d2e 0%, #0b101a 100%); box-shadow:0 24px 60px rgba(0,0,0,.55); }
+    .home-mobile-menu[hidden] { display:none !important; }
+    .home-mobile-menu nav { display:flex; flex-direction:column; }
+    .home-mobile-menu a { display:block; padding:13px 14px; color:#dbe6f5; border-radius:10px; font-size:.92rem; font-weight:600; text-decoration:none; }
+    .home-mobile-menu a + a { border-top:1px solid rgba(42,52,73,.6); }
+    .home-mobile-menu a:hover, .home-mobile-menu a:focus-visible { color:#fff; background:rgba(0,229,255,.08); outline:none; }
+    .home-mobile-menu a[hidden] { display:none !important; }
+    @media (max-width: 860px) {
+      body.results-page .home-menu-button { display:inline-flex; }
+      body.results-page .site-nav .text-link { display:none; }
+    }
     .dashboard-card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:40px; box-shadow:0 24px 70px rgba(0,0,0,.35); }
     [hidden] { display:none !important; }
     .loading { min-height:240px; display:grid; place-content:center; text-align:center; color:var(--muted); }
@@ -280,7 +299,29 @@
 </head>
 <body class="results-page">
   <main class="results-shell">
-    <nav class="site-nav"><a class="brand" href="index.html" aria-label="Debloat home" style="display: flex; align-items: center; text-decoration: none;"><img src="./assets/icon-192x192.png?v=2" alt="Debloat Logo" style="height: 32px; width: 32px; margin-right: 10px; border-radius: 8px;"><span style="color: #ffffff; font-size: 1.5rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span></a><a class="text-link" href="survey.html">Retake survey</a><a class="text-link" href="docs.html">How it Works</a></nav>
+    <nav class="site-nav">
+      <a class="brand" href="index.html" aria-label="Debloat home" style="display: flex; align-items: center; text-decoration: none;"><img src="./assets/icon-192x192.png?v=2" alt="Debloat Logo" style="height: 32px; width: 32px; margin-right: 10px; border-radius: 8px;"><span style="color: #ffffff; font-size: 1.5rem; font-weight: 700;">debloat<span class="brand-dot" style="color: #00e5ff;">.</span></span></a>
+      <div class="home-nav-actions">
+        <a class="text-link" href="survey.html">Retake survey</a>
+        <a class="text-link" href="docs.html">How it Works</a>
+        <button class="home-menu-button" id="home-menu-button" type="button" aria-expanded="false" aria-controls="home-mobile-menu" aria-label="Open menu">
+          <span class="home-menu-bar" aria-hidden="true"></span>
+          <span class="home-menu-bar" aria-hidden="true"></span>
+          <span class="home-menu-bar" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="home-mobile-menu" id="home-mobile-menu" hidden>
+        <nav aria-label="Mobile navigation">
+          <a href="index.html">Home</a>
+          <a id="home-mobile-account" href="account.html">Account</a>
+          <a href="index.html#how-it-works">How it works</a>
+          <a href="docs.html">Documentation</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a id="home-mobile-auth" href="account.html">Sign in</a>
+        </nav>
+      </div>
+    </nav>
     <section class="dashboard-card">
       <div id="loading" class="loading"><div><h2>Analyzing your scan...</h2><p>Curating your personalized routine.</p></div></div>
       <div id="content" hidden>
